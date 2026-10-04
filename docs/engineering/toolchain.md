@@ -1,5 +1,7 @@
 # P0 工程工具链与边界
 
+本机工具路径、Node PATH 修复、Docker 配置和 5181 验收入口统一见 [本机环境定位](../operations/local-environment.md)。先定位已有工具，不因 shell 找不到 Node 重装环境。
+
 ## 固定版本与兼容性
 
 实际工具链：Node 24.19.0（24 LTS，`.nvmrc`）、pnpm 11.19.0（要求 Node ≥22.13）。Docker Node 固定摘要实测为 24.21.0，同属 24 LTS；本机与镜像分别验证。所有直接依赖为精确版本，完整传递依赖在 `pnpm-lock.yaml`。以 `pnpm install --frozen-lockfile` 安装；`pnpm-workspace.yaml` 只允许 esbuild 的已知构建脚本。

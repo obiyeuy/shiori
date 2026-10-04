@@ -4,6 +4,10 @@
 
 使用 Node 24.19.0、pnpm 11.19.0。依赖版本和操作边界见 [工具链](docs/engineering/toolchain.md)，测试证据见 [P0 验证报告](docs/verification/P0.md)。
 
+## 当前本机环境（先读）
+
+网站已在 Docker 运行，地址为 `http://localhost:5181`。Node 已安装在 Codex runtime 中；shell 找不到时先补 PATH。容器、端口、配置来源、验证与部署限制统一见 [本机环境定位](docs/operations/local-environment.md)。下面的初始化流程适用于新环境，不应在已有实例上重复初始化。
+
 ## 本地运行
 
 1. 将 `.env.example` 复制为 `.env`，替换本地数据库密码和会话密钥；保持 `DATABASE_URL` 中的密码与 `POSTGRES_PASSWORD` 一致。真实密钥不提交到 Git。
@@ -37,7 +41,7 @@ node scripts/verify-retained.mjs --acceptance
 
 ## 单实例容器入口
 
-本机统一使用 `sh ops/site.sh status` 查看，`sh ops/site.sh logs` 查看日志，`sh ops/site.sh deploy` 构建并更新。默认读取不入库的 `.local/site.env`，其他环境用 `SITE_ENV_FILE=/绝对路径/配置文件` 指定。部署成功后尝试移除前一个应用镜像；仍被引用时保留并提示，不强制删除。
+本机使用 `sh ops/site.sh status` 查看，`sh ops/site.sh logs` 查看日志，默认读取不入库的 `.local/site.env`，其他环境用 `SITE_ENV_FILE=/绝对路径/配置文件` 指定。当前 `deploy` 分支包含自动清理，不能直接照用；更新前按 [本机环境定位](docs/operations/local-environment.md) 核查保留产物与删除限制。
 
 项目名固定为 `personal-site`，容器名为 `personal-site-web`、`personal-site-db`，可选排期服务为 `personal-site-scheduler`；应用共用 `personal-site:latest`。不要另设 `-p` 或再创建 preview 项目。每个 Docker 主机只运行一套；本地与生产模板是二选一，不可同时启动。
 

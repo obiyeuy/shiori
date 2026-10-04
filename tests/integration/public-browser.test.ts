@@ -60,3 +60,24 @@ it('loads Giscus only after an explicit click and distinguishes a third-party er
  expect(await (await fetch(base+'/rss.xml')).text()).not.toContain('公开浏览测试');expect(await (await fetch(base+'/sitemap.xml')).text()).not.toContain('browser-new');
  expect(clientErrors).toEqual([]);
 });
+
+it('gives search a usable query row and keeps the query when clearing filters',async()=>{
+ await page.setViewportSize({width:1440,height:1000});
+ await page.goto(base+'/search?q=紫杉&type=article');
+ const input=page.getByLabel('关键词');const box=await input.boundingBox();expect(box!.width).toBeGreaterThan(300);
+ await page.getByRole('link',{name:'清除筛选，保留关键词'}).click();await page.waitForURL('**/search?q=*');
+ expect(await input.inputValue()).toBe('紫杉');expect(await page.getByLabel('文章',{exact:true}).isChecked()).toBe(false);
+ for(const width of [320,768]){
+  await page.setViewportSize({width,height:900});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+});
+it('renders one series title and labels its manually ordered reading list',async()=>{
+ const seriesId=randomUUID();const repo=new ContentRepository(db);
+ const article=await repo.createContent('note');await repo.saveDraft(article,{title:'系列公开笔记',slug:'ordered-series-note',body:'正文'},0);await publish.publishNow(article,{key:randomUUID(),revision:1,expectedScheduleRevision:null});
+ await db.query("INSERT INTO series(id,name,description,status) VALUES($1,'阅读系列','从概念到实践','public')",[seriesId]);
+ await db.query('INSERT INTO series_members(series_id,content_id,position) VALUES($1,$2,0)',[seriesId,article]);
+ await page.goto(base+'/series/'+seriesId);expect(await page.locator('h1').count()).toBe(1);expect(await page.locator('h1').innerText()).toBe('阅读系列');
+ await page.getByText('按系列阅读顺序',{exact:true}).waitFor();
+ await page.getByRole('link',{name:'全部系列'}).click();await page.waitForURL('**/series');await page.getByText('从概念到实践',{exact:true}).waitFor();
+});
