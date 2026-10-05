@@ -1,22 +1,54 @@
 <script lang="ts">
  import type {PublicDetailNavigation} from '$lib/server/public-queries';
  import Comments from './Comments.svelte';import type {GiscusConfig} from '$lib/server/giscus';
+ import NavIcon from './NavIcon.svelte';
  import MarkdownPreview from '$lib/components/editor/MarkdownPreview.svelte';import ReadingContext from './ReadingContext.svelte';import {decorateHeadings} from './reading-context';import {publicHref,publicLabels,publicPaths,type PublicRow} from '$lib/content/public';
  let {item,giscus=null,navigation}:{item:PublicRow;giscus?:GiscusConfig|null;navigation:PublicDetailNavigation}=$props();
  const readingHtml=$derived(decorateHeadings(item.rendered_html));
  const text=(key:string)=>typeof item.payload[key]==='string'?String(item.payload[key]):'';
+ const readingTime=$derived(Math.max(1,Math.ceil((item.body_text??'').trim().length/350)));
+ const tags=$derived((item.tag_names??[]).filter(tag=>tag.trim()));
+ const date=(value:string|Date)=>new Date(value).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'});
+ const updated=$derived(!!item.update_at&&new Date(item.update_at).getTime()>new Date(item.first_published_at).getTime());
 </script>
 <svelte:head><title>{item.title||item.summary||publicLabels[item.type]} · 个人综合站</title><meta name="description" content={item.summary} /><link rel="canonical" href={publicHref(item.type,item.slug)} /></svelte:head>
-<main class={`detail-main detail-${item.type}`}><div class="article-topline"><a class="back" href={`/${publicPaths[item.type]}`}>← 返回{publicLabels[item.type]}</a><span>READING NOTE / 0{item.type.length}</span></div><header class="article-header panel"><p class="eyebrow">{publicLabels[item.type]} · {new Date(item.first_published_at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}</p><h1>{item.title||item.summary||publicLabels[item.type]}</h1><p class="article-lede">{item.summary}</p></header>
-{#if text('cover')}<img class="cover" src={`/media/public/${text('cover')}`} alt={item.title||'内容封面'} />{/if}
-{#if ['tool','resource','project'].includes(item.type)}<div class="content-facts"><p>{text('description')}</p>
-{#if item.type==='tool'}<p>状态：{({available:'可用',maintenance:'维护中',unavailable:'暂不可用',retired:'已停用'})[text('toolStatus')]??'未标记'}</p>{#if text('toolStatus')==='available'&&text('toolUrl')}<a href={text('toolUrl')} rel="noopener noreferrer">打开工具 ↗</a>{:else}<p>{text('unavailableReason')}</p><button disabled>暂不可打开</button>{/if}{/if}
-{#if item.type==='project'}<p>作品状态：{({completed:'已完成','in-progress':'进行中',paused:'暂停',stopped:'已停止'})[text('projectStatus')]??''}</p><div class="actions">{#if text('demoUrl')}<a href={text('demoUrl')} rel="noopener noreferrer">演示 ↗</a>{/if}{#if text('codeUrl')}<a href={text('codeUrl')} rel="noopener noreferrer">源码 ↗</a>{/if}</div>{/if}
-{#if item.type==='resource'}<p>来源：<a href={text('sourceUrl')} rel="noopener noreferrer">{text('sourceName')} ↗</a>{text('sourceUrl').startsWith('http:')?'（非加密链接）':''}</p>{/if}</div>{/if}
-<ReadingContext html={readingHtml} currentId={item.content_id} navigation={navigation}/><div id="reading-body" class="reading-panel"><MarkdownPreview html={readingHtml}/></div>
-{#if item.payload.commentsEnabled===true}{#key JSON.stringify([item.content_id,giscus])}<Comments config={giscus} contentId={item.content_id}/>{/key}{/if}</main>
-<style>main{max-width:var(--reading-max);margin:auto;min-width:0;font-family:var(--font-display)}.detail-main{padding-bottom:24px}.detail-main.detail-article,.detail-main.detail-note,.detail-main.detail-moment{max-width:var(--reading-max)}.article-topline{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:34px;color:var(--muted);font:0.75rem/1.4 var(--font-display);letter-spacing:.08em}.back{display:inline-flex;margin-bottom:0;color:var(--muted);text-decoration:none}.back:hover{color:var(--primary)}.eyebrow{margin:0 0 12px;color:var(--primary);font-family:var(--font-display);font-weight:700;font-size:.8125rem;line-height:1.2;letter-spacing:.12em;text-transform:uppercase}h1{margin:0 0 16px;font-family:var(--font-display);font-weight:600;font-size:clamp(1.875rem,4vw,2.75rem);line-height:1.3;letter-spacing:0}.article-header{position:relative;margin-bottom:28px;border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-sm);padding:clamp(22px,4vw,42px);border:1px solid var(--line)}.article-lede{margin:0;max-width:68ch;color:var(--muted);font-family:var(--font-display);font-weight:400;font-size:1.0625rem;line-height:1.8}.reading-panel{padding:clamp(26px,5vw,52px);border-radius:var(--radius-lg);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm)}.cover{display:block;width:100%;max-width:100%;height:auto;border-radius:var(--radius-md);margin:0 0 28px}.content-facts{display:grid;gap:12px;margin:0 0 28px;padding:18px 20px;border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:0 14px 14px 0;background:color-mix(in srgb,var(--primary) 4%,var(--surface))}.content-facts p{margin:0;color:var(--muted);line-height:1.7}.content-facts a{color:var(--text);font-weight:600}.detail-tool .content-facts,.detail-project .content-facts{grid-template-columns:minmax(0,1fr) auto;align-items:center}.detail-tool .content-facts button{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}@media(max-width:767px){main{padding-inline:4px}.content-facts,.detail-tool .content-facts,.detail-project .content-facts{grid-template-columns:1fr}.reading-panel{padding:22px 18px}.article-topline{margin-bottom:26px;font-size:0.6875rem}.article-topline span{display:none}h1{font-size:1.8125rem}.back{margin-bottom:28px}}
-
-/* Reading pages keep the editorial rhythm: panels frame content with rules, not tiles. */
-.article-header,.reading-panel{border-radius:0;background:transparent;box-shadow:none;border:0;border-top:1px solid var(--line);padding-inline:0}.article-header{padding-top:28px}.reading-panel{padding-top:34px}.cover{border-radius:0}
+<main class={`detail-main detail-${item.type}`}>
+ <div class="article-topline"><a class="back" href={`/${publicPaths[item.type]}`}>← 返回{publicLabels[item.type]}</a><a href="/updates">全部记录</a></div>
+ <article class="article-sheet">
+  <header class="article-header">
+   <h1>{item.title||item.summary||publicLabels[item.type]}</h1>
+   <div class="article-meta">
+    <span><NavIcon name={publicPaths[item.type]} size={13}/>{publicLabels[item.type]}</span>
+    <span><NavIcon name="calendar" size={13}/>{date(item.first_published_at)}</span>
+    <span><NavIcon name="clock" size={13}/>{readingTime} 分钟</span>
+    {#if updated}<span class="updated">更新于 {date(item.update_at!)}</span>{/if}
+   </div>
+   {#if item.summary}<p class="article-lede">{item.summary}</p>{/if}
+   {#if tags.length}<div class="article-tags" aria-label="标签">{#each tags as tag}<span>#{tag}</span>{/each}</div>{/if}
+  </header>
+  {#if text('cover')}<img class="cover" src={`/media/public/${text('cover')}`} alt={item.title||'内容封面'} />{/if}
+  {#if ['tool','resource','project'].includes(item.type)}<section class="content-facts" aria-label="内容信息">
+   {#if text('description')}<p>{text('description')}</p>{/if}
+   {#if item.type==='tool'}<p>状态：{({available:'可用',maintenance:'维护中',unavailable:'暂不可用',retired:'已停用'})[text('toolStatus')]??'未标记'}</p>{#if text('toolStatus')==='available'&&text('toolUrl')}<a href={text('toolUrl')} rel="noopener noreferrer">打开工具 ↗</a>{:else}<p>{text('unavailableReason')}</p><button disabled>暂不可打开</button>{/if}{/if}
+   {#if item.type==='project'}<p>作品状态：{({completed:'已完成','in-progress':'进行中',paused:'暂停',stopped:'已停止'})[text('projectStatus')]??''}</p><div class="actions">{#if text('demoUrl')}<a href={text('demoUrl')} rel="noopener noreferrer">演示 ↗</a>{/if}{#if text('codeUrl')}<a href={text('codeUrl')} rel="noopener noreferrer">源码 ↗</a>{/if}</div>{/if}
+   {#if item.type==='resource'}<p>来源：<a href={text('sourceUrl')} rel="noopener noreferrer">{text('sourceName')} ↗</a>{text('sourceUrl').startsWith('http:')?'（非加密链接）':''}</p>{/if}
+  </section>{/if}
+  <ReadingContext mode="outline" html={readingHtml} currentId={item.content_id} navigation={navigation}/>
+  <div id="reading-body" class="reading-panel"><MarkdownPreview html={readingHtml}/></div>
+ </article>
+ <ReadingContext mode="related" html={readingHtml} currentId={item.content_id} navigation={navigation}/>
+ {#if item.payload.commentsEnabled===true}{#key JSON.stringify([item.content_id,giscus])}<div class="comments-card"><Comments config={giscus} contentId={item.content_id}/></div>{/key}{/if}
+</main>
+<style>
+.detail-main{max-width:var(--reading-max);margin:auto;min-width:0;font-family:var(--font-display)}.article-topline{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px;font-size:.78rem}.article-topline a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none}.article-topline a:hover{color:var(--primary)}
+.article-sheet{padding:24px 26px;border-radius:16px;background:var(--content-card)}.article-header{padding-bottom:22px;margin-bottom:24px;border-bottom:1px solid color-mix(in srgb,var(--primary) 10%,var(--content-card))}
+.article-header h1{position:relative;margin:0;padding-left:14px;font:700 1.5rem/1.4 var(--font-display);overflow-wrap:anywhere;text-wrap:pretty}.article-header h1::before{content:'';position:absolute;left:0;top:.32em;width:3px;height:22px;background:var(--primary);border-radius:99px}
+.article-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-top:14px;color:var(--muted);font:.78rem/1.5 var(--font-display)}.article-meta span{display:inline-flex;align-items:center;gap:7px}.article-meta :global(svg){box-sizing:content-box;padding:4px;border-radius:6px;background:color-mix(in srgb,var(--primary) 7%,var(--content-card));color:var(--primary)}.updated{flex-basis:100%;font-size:.7rem}
+.article-lede{margin:12px 0 0;color:var(--muted);font:.8rem/1.65 var(--font-display)}.article-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.article-tags span{padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--primary) 7%,var(--content-card));color:var(--muted);font:.7rem/1.5 var(--font-display)}
+.article-sheet :global(.reading-context){margin:0 0 20px}.article-sheet :global(.outline){padding:0 14px;background:color-mix(in srgb,var(--primary) 5%,var(--content-card))}
+.cover{display:block;width:100%;max-width:100%;height:auto;border-radius:12px;margin-bottom:24px}.reading-panel{min-width:0;overflow-wrap:anywhere}.reading-panel :global(.markdown){font:1rem/1.85 var(--font-display)}.reading-panel :global(.markdown h2){position:relative;padding-left:12px;margin-top:28px;font-size:1.25rem}.reading-panel :global(.markdown h2::before){content:'';position:absolute;left:0;top:.3em;width:3px;height:18px;border-radius:99px;background:var(--primary)}.reading-panel :global(.markdown h3){font-size:1.1rem}.reading-panel :global(.markdown blockquote){border-radius:0 10px 10px 0;background:color-mix(in srgb,var(--primary) 6%,var(--content-card))}
+.content-facts{display:grid;gap:10px;padding:16px;margin:0 0 24px;border-radius:12px;background:color-mix(in srgb,var(--primary) 6%,var(--content-card));font-size:.8rem}.content-facts p{margin:0;line-height:1.7}.content-facts a{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}.content-facts .actions{gap:16px}.content-facts button{justify-self:start}
+.comments-card{margin-top:14px;padding:20px;border-radius:16px;background:var(--content-card)}.comments-card :global(section){margin:0;border:0;padding:0}.comments-card :global(h2){font-size:1.14rem}.comments-card :global(p){font-size:.8rem}
+@media(min-width:951px){.article-sheet :global(.reading-context){display:none}}
+@media(max-width:760px){.article-sheet{padding:20px 16px}.article-header h1{font-size:1.3rem}.article-header{margin-bottom:20px;padding-bottom:18px}.article-meta{gap:8px 12px}.reading-panel :global(.markdown){font-size:.9375rem;line-height:1.85}.comments-card{padding:18px 16px}}
 </style>

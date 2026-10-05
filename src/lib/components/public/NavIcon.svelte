@@ -1,6 +1,15 @@
 <script lang="ts">
  let {name,size=18}:{name:string;size?:number}=$props();
  const paths:Record<string,string>={
+ calendar:'M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2',
+ clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2',
+ pin:'M9 3h6 M10 3v5l-4 5v2h12v-2l-4-5V3 M12 15v7',
+ music:'M9 18V5l11-2v13 M9 9l11-2 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+ play:'M8 4l13 8-13 8z',pause:'M8 4v16 M16 4v16',
+ previous:'M5 4v16 M19 4L7 12l12 8z',next:'M19 4v16 M5 4l12 8-12 8z',
+ list:'M9 5h12 M9 12h12 M9 19h12 M3 5h1 M3 12h1 M3 19h1',
+ volume:'M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14',
+ close:'M6 6l12 12 M18 6L6 18',collapse:'M6 9l6 6 6-6',
  type:'M3 5h12 M9 5v15 M5 20h8 M15 12h7 M18.5 12v8',
  palette:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.5 1.5 0 0 1 1-2.8H18a4 4 0 0 0 3-4A9 9 0 0 0 12 3 M7 10h.01 M10 7h.01 M15 7h.01 M18 10h.01',
  articles:'M4 3h12l4 4v14H4z M8 8h4 M8 12h8 M8 16h8',

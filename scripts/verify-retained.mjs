@@ -11,7 +11,7 @@ console.log('Retained verification output:',root);
 try{
  await run(['node_modules/@sveltejs/kit/svelte-kit.js','sync']);
  const config=JSON.parse(await readFile('tsconfig.json','utf8'));config.extends=resolve(root,'kit/tsconfig.json');
- config.include=[resolve('src/**/*.ts'),resolve('src/**/*.svelte'),resolve('tests/**/*.ts'),resolve('scripts/**/*.ts'),resolve(root,'kit/types/**/*.d.ts')];
+ config.include=[resolve('src/**/*.ts'),resolve('src/**/*.svelte'),resolve('tests/**/*.ts'),resolve('scripts/**/*.ts'),resolve(root,'kit/types/**/*.d.ts'),resolve(root,'kit/ambient.d.ts')];
  const configPath=resolve(root,'check.tsconfig.json');await writeFile(configPath,JSON.stringify(config,null,2));
  await run(['node_modules/svelte-check/bin/svelte-check','--tsconfig',configPath]);
  if(process.argv.includes('--tests'))await run(['node_modules/vitest/vitest.mjs','run',...process.argv.filter(arg=>arg.endsWith('.test.ts'))]);

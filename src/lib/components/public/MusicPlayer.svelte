@@ -1,40 +1,114 @@
 <script lang="ts">
  import {onMount,tick} from 'svelte';
- import {dismissOnLeave} from './dismiss-on-leave';
- type Track={id:string;title:string;artist:string;streamUrl:string;duration?:number};
- let trigger:HTMLButtonElement;let panel=$state<HTMLDivElement>();let opener:HTMLElement|null=null;
- let tracks=$state<Track[]>([]);let index=$state(0);let audio=$state<HTMLAudioElement>();
- let error=$state('');let loading=$state(true);let playing=$state(false);let buffering=$state(false);
- let progress=$state(0);let duration=$state(0);let volume=$state(1);let expanded=$state(false);let listOpen=$state(false);
+ import {afterNavigate} from '$app/navigation';
+ import {filterTracks,formatTime,readMusicState,MUSIC_STORAGE_KEY,type Track} from '$lib/client/music';
+ import NavIcon from './NavIcon.svelte';
+ let tracks=$state<Track[]>([]),index=$state(0),audio=$state<HTMLAudioElement>(),dialog=$state<HTMLDialogElement>();
+ let loading=$state(true),error=$state(''),playing=$state(false),buffering=$state(false),expanded=$state(false),minimized=$state(false);
+ let progress=$state(0),duration=$state(0),volume=$state(1),view=$state<'now'|'list'>('now'),query=$state(''),failedCover=$state('');
+ let pendingSeek=0,lastSaved=0,ready=false,opener:HTMLElement|null=null;
  const current=$derived(tracks[index]);
- const time=(value:number)=>{if(!Number.isFinite(value)||value<0)return '0:00';const minutes=Math.floor(value/60);const seconds=Math.floor(value%60).toString().padStart(2,'0');return `${minutes}:${seconds}`;};
- async function load(){loading=true;error='';try{const r=await fetch('/api/music/playlist');const j=await r.json();if(!r.ok)throw new Error(j.error);tracks=j.items??[];if(!tracks.length)error='暂无可播放曲目';}catch(e){error=e instanceof Error?e.message:'音乐服务暂不可用';}finally{loading=false;}}
- async function playCurrent(){if(!audio||!current)return;error='';try{await audio.play();playing=true;}catch{playing=false;error='播放失败，请重试';}}
- function toggle(){if(!audio||!current)return;if(audio.paused)void playCurrent();else{audio.pause();playing=false;}}
- async function choose(nextIndex:number,shouldPlay=true){if(nextIndex<0||nextIndex>=tracks.length)return;index=nextIndex;progress=0;duration=0;error='';await tick();audio?.load();if(shouldPlay)await playCurrent();}
+ const filtered=$derived(filterTracks(tracks,query));
+ const total=$derived(duration||current?.duration||0);
+ function persist(){
+  if(!ready||!current)return;
+  try{localStorage.setItem(MUSIC_STORAGE_KEY,JSON.stringify({track:current,progress:audio?.currentTime??progress,volume}));}catch{/* Storage may be unavailable. */}
+ }
+ async function load(){
+  loading=true;error='';
+  try{
+   const response=await fetch('/api/music/playlist');const body=await response.json();
+   if(!response.ok)throw new Error(body.error||'音乐服务暂不可用');
+   const incoming:Track[]=body.items??[];const selected=current;
+   if(selected&&!incoming.some(track=>track.id===selected.id))incoming.unshift(selected);
+   tracks=incoming;index=selected?Math.max(0,tracks.findIndex(track=>track.id===selected.id)):0;
+   if(!tracks.length)error='暂无可播放曲目';
+  }catch(e){error=e instanceof Error?e.message:'音乐服务暂不可用';}finally{loading=false;}
+ }
+ async function playCurrent(){
+  if(!audio||!current)return;error='';
+  try{await audio.play();}catch{playing=false;buffering=false;error='播放失败，请重试或换一首';}
+ }
+ function toggle(){if(!audio||!current)return;if(audio.paused)void playCurrent();else audio.pause();}
+ async function choose(nextIndex:number){
+  if(nextIndex<0||nextIndex>=tracks.length)return;
+  if(nextIndex===index){await playCurrent();return;}
+  pendingSeek=0;progress=0;duration=0;error='';buffering=false;index=nextIndex;
+  await tick();audio?.load();persist();await playCurrent();
+ }
  function next(){if(tracks.length)void choose((index+1)%tracks.length);}
  function previous(){if(tracks.length)void choose((index-1+tracks.length)%tracks.length);}
+ function metadata(){
+  duration=Number.isFinite(audio?.duration)?audio!.duration:current?.duration??0;
+  if(audio&&pendingSeek>0){audio.currentTime=Math.min(pendingSeek,duration||pendingSeek);progress=audio.currentTime;pendingSeek=0;}
+ }
+ function timeupdate(){progress=audio?.currentTime??0;if(Date.now()-lastSaved>5000){persist();lastSaved=Date.now();}}
+ function seek(value:number){if(audio){audio.currentTime=value;progress=value;persist();}}
+ function setVolume(value:number){volume=value;if(audio)audio.volume=value;persist();}
+ async function open(tab:'now'|'list'='now'){
+  opener=document.activeElement instanceof HTMLElement?document.activeElement:null;view=tab;minimized=false;expanded=true;
+  await tick();if(dialog&&!dialog.open)dialog.showModal();
+ }
+ function close(){dialog?.close();}
+ function closed(){expanded=false;if(opener?.isConnected)opener.focus();}
  function retry(){if(current)void playCurrent();else void load();}
- async function open(){opener=document.activeElement instanceof HTMLElement?document.activeElement:null;expanded=true;await tick();panel?.focus();}
- function close(){expanded=false;listOpen=false;(opener?.isConnected?opener:trigger)?.focus();}
- function onKey(event:KeyboardEvent){if(event.key==='Escape'&&expanded)close();}
- onMount(()=>{void load();window.addEventListener('music:open',open);return()=>{window.removeEventListener('music:open',open);audio?.pause();};});
+ function dock(node:HTMLElement){
+  const original=node.parentElement;const media=window.matchMedia('(max-width:760px)');
+  const place=()=>{const target=media.matches?document.body:document.getElementById('music-sidebar-slot');(target??original)?.appendChild(node);};
+  place();media.addEventListener('change',place);
+  return {destroy(){media.removeEventListener('change',place);node.remove();}};
+ }
+ afterNavigate(()=>{if(dialog?.open)close();});
+ onMount(()=>{
+  let saved=null;try{saved=readMusicState(localStorage.getItem(MUSIC_STORAGE_KEY));}catch{/* Continue without saved state. */}
+  if(saved){pendingSeek=saved.progress;progress=saved.progress;volume=saved.volume;tracks=[saved.track];}
+  ready=true;void load();
+  const externalOpen=()=>void open();window.addEventListener('music:open',externalOpen);window.addEventListener('pagehide',persist);
+  return()=>{persist();ready=false;window.removeEventListener('music:open',externalOpen);window.removeEventListener('pagehide',persist);};
+ });
 </script>
-<svelte:window onkeydown={onKey}/>
-{#if current}<audio bind:this={audio} src={current.streamUrl} volume={volume} onloadedmetadata={()=>duration=audio?.duration||current.duration||0} ontimeupdate={()=>progress=audio?.currentTime??0} onplay={()=>playing=true} onpause={()=>playing=false} onwaiting={()=>buffering=true} oncanplay={()=>buffering=false} onerror={()=>{buffering=false;playing=false;error='曲目暂不可播放，请重试';}} onended={next} preload="metadata"></audio>{/if}
-<section use:dismissOnLeave={{open:expanded,close:()=>{expanded=false;listOpen=false;}}} class="music-player" class:expanded aria-label="音乐播放器">
- <button bind:this={trigger} class="player-orb" type="button" aria-expanded={expanded} aria-label={expanded?'收起音乐播放器':'展开音乐播放器'} onclick={()=>expanded?close():void open()}><span class:spinning={playing}>♪</span></button>
- {#if !expanded && current}<div class="compact-panel"><span class="compact-title">{current.title}</span><button type="button" class="compact-toggle" aria-label={playing?'暂停当前曲目':'播放当前曲目'} onclick={toggle}>{playing?'Ⅱ':'▶'}</button></div>{/if}
- {#if expanded}<div bind:this={panel} tabindex="-1" class="player-panel" role="dialog" aria-label="音乐播放控制"><div class="player-head"><div><p class="kicker">LISTENING ROOM</p>{#if current}<strong>{current.title}</strong><small>{current.artist}</small>{:else if loading}<small role="status">正在读取音乐…</small>{:else}<small role="alert">{error}</small>{/if}</div></div>
-  {#if current}
-   <div class="timeline"><span>{time(progress)}</span><input aria-label="播放进度" type="range" min="0" max={duration||current.duration||1} value={progress} oninput={e=>{if(audio)audio.currentTime=Number(e.currentTarget.value)}}/><span>{time(duration||current.duration||0)}</span></div>
-   <div class="controls"><button type="button" onclick={previous} aria-label="上一首">‹</button><button class="primary-control" type="button" onclick={toggle} aria-label={playing?'暂停':'播放'}>{buffering?'…':playing?'Ⅱ':'▶'}</button><button type="button" onclick={next} aria-label="下一首">›</button><label class="volume"><span aria-hidden="true">音量</span><input aria-label="音量" type="range" min="0" max="1" step=".05" value={volume} oninput={e=>{volume=Number(e.currentTarget.value);if(audio)audio.volume=volume}}/></label></div>
-   {#if error}<div class="player-error" role="alert"><span>{error}</span><button type="button" onclick={retry}>重试</button></div>{/if}
-   <div class="track-meta"><span>{index+1} / {tracks.length}</span><button type="button" aria-expanded={listOpen} onclick={()=>listOpen=!listOpen}>{listOpen?'收起列表':'播放列表'}</button></div>
-   {#if listOpen&&tracks.length>1}<ol>{#each tracks as track,i}<li class:current={i===index}><button type="button" onclick={()=>{void choose(i);listOpen=false;}}><span>{track.title}</span><small>{track.artist}</small></button></li>{/each}</ol>{/if}
-  {:else if !loading}<div class="player-error" role="alert"><span>{error||'音乐服务暂不可用'}</span><button type="button" onclick={retry}>重试</button></div>{/if}
- </div>{/if}
+{#if current}
+ <audio bind:this={audio} src={current.streamUrl} volume={volume} preload="metadata" onloadedmetadata={metadata} ontimeupdate={timeupdate} onplay={()=>{playing=true;persist();}} onpause={()=>{playing=false;persist();}} onwaiting={()=>buffering=true} oncanplay={()=>buffering=false} onerror={()=>{buffering=false;playing=false;error='曲目暂不可播放，请重试或换一首';}} onended={next}></audio>
+{/if}
+{#snippet artwork(track:Track|undefined,large=false)}
+ <span class="artwork" class:large >
+  {#if track?.coverUrl&&failedCover!==track.coverUrl}<img src={track.coverUrl} alt="" width="160" height="160" onerror={()=>failedCover=track.coverUrl??''}/>{:else}<span class="disc"><NavIcon name="music" size={large?36:18}/></span>{/if}
+ </span>
+{/snippet}
+<section use:dock class="music-player" class:minimized aria-label="音乐播放器">
+ <div class="compact-player">
+  <button class="song-entry" type="button" aria-label={`展开播放器：${current?.title??'音乐空间'}`} aria-expanded={expanded} onclick={()=>void open()}>
+   {@render artwork(current)}<span class="compact-copy"><span class="music-kicker">音乐空间</span><strong>{current?.title??(loading?'正在读取音乐…':'听一首喜欢的歌')}</strong><small>{error||current?.artist||'随时播放，陪伴阅读'}</small></span>
+  </button>
+  <button class="icon-button play-button" type="button" disabled={!current} aria-label={playing?'暂停当前曲目':'播放当前曲目'} onclick={toggle}><NavIcon name={playing?'pause':'play'} size={18}/></button>
+  <button class="icon-button list-button" type="button" aria-label="打开歌曲列表" onclick={()=>void open('list')}><NavIcon name="list" size={19}/></button>
+  <button class="icon-button minimize-button" type="button" aria-label={minimized?'展开迷你播放器':'缩小迷你播放器'} onclick={()=>minimized=!minimized}><NavIcon name={minimized?'music':'collapse'} size={17}/></button>
+ </div>
+ <div class="compact-footer"><span>{playing?(buffering?'缓冲中…':'正在播放'):'给阅读一点背景音乐'}</span><button type="button" onclick={()=>void open('list')}>歌曲列表 <span>{tracks.length||'—'}</span></button></div>
 </section>
+<dialog bind:this={dialog} class="player-dialog" aria-label="音乐空间" onclose={closed} oncancel={()=>expanded=false} onclick={e=>{if(e.target===dialog){const box=dialog.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)close();}}}>
+ <div class="sheet-handle" aria-hidden="true"></div>
+ <header class="panel-header"><div><span class="music-kicker">LISTENING ROOM</span><h2>音乐空间</h2></div><button class="icon-button" type="button" aria-label="收起音乐播放器" onclick={close}><NavIcon name="close" size={20}/></button></header>
+ <div class="player-tabs" role="group" aria-label="播放器视图"><button class:active={view==='now'} type="button" aria-pressed={view==='now'} onclick={()=>view='now'}>正在播放</button><button class:active={view==='list'} type="button" aria-pressed={view==='list'} onclick={()=>view='list'}>歌曲列表 <span>{tracks.length}</span></button></div>
+ {#if view==='now'}
+  <div class="now-playing">
+   {@render artwork(current,true)}
+   <h3>{current?.title??'听一首喜欢的歌'}</h3><p class="artist">{current?.artist??'从歌曲列表中选择一首'}{#if current?.album}<span> · {current.album}</span>{/if}</p>
+   <div class="timeline"><input aria-label="播放进度" type="range" disabled={!current||!total} min="0" max={total||1} step="1" value={Math.min(progress,total||progress)} oninput={e=>seek(Number(e.currentTarget.value))}/><div><span>{formatTime(progress)}</span><span>{formatTime(total)}</span></div></div>
+   <div class="controls"><button class="icon-button" type="button" disabled={!current} aria-label="上一首" onclick={previous}><NavIcon name="previous" size={22}/></button><button class="icon-button main-play" type="button" disabled={!current} aria-label={playing?'暂停':'播放'} onclick={toggle}><NavIcon name={playing?'pause':'play'} size={25}/></button><button class="icon-button" type="button" disabled={!current} aria-label="下一首" onclick={next}><NavIcon name="next" size={22}/></button></div>
+   {#if buffering}<p class="player-status" role="status">正在缓冲…</p>{/if}
+   <label class="volume"><NavIcon name="volume" size={18}/><span class="sr-only">音量</span><input aria-label="音量" type="range" min="0" max="1" step=".01" value={volume} oninput={e=>setVolume(Number(e.currentTarget.value))}/><span>{Math.round(volume*100)}%</span></label>
+  </div>
+ {:else}
+  <label class="search-label" for="music-search">查找歌曲</label><div class="music-search"><NavIcon name="search" size={17}/><input id="music-search" type="search" bind:value={query} placeholder="歌名、歌手或专辑"/></div>
+  {#if loading}<p class="player-status" role="status">正在读取歌曲…</p>{/if}
+  <ol class="track-list">{#each filtered as track (track.id)}<li><button type="button" class:current={track.id===current?.id} aria-current={track.id===current?.id?'true':undefined} onclick={()=>void choose(tracks.findIndex(item=>item.id===track.id))}><span class="track-indicator"><NavIcon name={track.id===current?.id?'music':'play'} size={16}/></span><span class="track-copy"><strong>{track.title}</strong><small>{track.artist}{#if track.album} · {track.album}{/if}</small></span><span class="track-duration">{formatTime(track.duration??0)}</span></button></li>{/each}</ol>
+  {#if !loading&&!filtered.length}<p class="player-status" role="status">{query?'没有找到匹配的歌曲，试试其他关键词。':'暂无歌曲。'}</p>{/if}
+ {/if}
+ {#if error}<div class="player-error" role="alert"><span>{error}</span><button type="button" onclick={retry}>重试</button></div>{/if}
+ <p class="panel-note">收起面板后，音乐仍会继续播放。</p>
+</dialog>
 <style>
-.music-player{position:fixed;right:24px;bottom:24px;z-index:35;font-family:var(--font-display);font-size:.75rem}.player-orb{width:50px;height:50px;border:1px solid color-mix(in srgb,var(--primary) 45%,var(--line));border-radius:50%;background:var(--surface);color:var(--primary);box-shadow:0 10px 30px #17233b25;font-size:1.375rem;cursor:pointer}.player-orb span{display:block}.spinning{animation:spin 3s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.compact-panel{position:absolute;right:0;bottom:58px;display:flex;align-items:center;gap:8px;width:220px;padding:8px 10px;background:var(--surface-raised);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-sm)}.compact-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}.compact-toggle{margin-left:auto;flex:none;border:0;border-radius:50%;width:44px;height:44px;min-height:44px;padding:0;background:var(--soft);color:var(--text)}.player-panel{position:absolute;right:0;bottom:62px;width:min(320px,calc(100vw - 28px));max-height:min(72vh,560px);overflow:auto;padding:16px;background:var(--surface-raised);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 46px #17233b30}.player-head{display:flex;justify-content:space-between;gap:10px}.kicker{margin:0 0 5px;color:var(--primary);font:0.625rem/1.4 var(--font-display);letter-spacing:.14em}.player-head strong{display:block;font-family:var(--font-display);font-weight:600;line-height:1.4;overflow-wrap:anywhere}.player-head small{display:block;color:var(--muted);font-family:var(--font-display);font-size:.75rem}.track-meta button,.player-error button{border:0;background:none;color:var(--muted);cursor:pointer}.timeline{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px;margin-top:14px;color:var(--muted);font:0.625rem/1 var(--font-display)}.timeline input,.volume input{min-width:0;padding:0;border:0;background:transparent;accent-color:var(--primary)}.controls{font-family:var(--font-display);display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}.controls button{flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:color-mix(in srgb,var(--primary) 10%,var(--surface));color:var(--text);cursor:pointer}.controls .primary-control{background:var(--primary);color:var(--on-primary)}.volume{font-family:var(--font-display);display:flex;align-items:center;gap:7px;flex:1;min-width:100px;margin:0;padding:0;color:var(--muted);font-size:.625rem}.track-meta{font-family:var(--font-display);display:flex;justify-content:space-between;color:var(--muted);font-size:.625rem;margin-top:11px}.player-error{font-family:var(--font-display);display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:12px;padding:9px 10px;background:color-mix(in srgb,var(--error) 10%,var(--surface));border-radius:9px;color:var(--error);line-height:1.4}.player-error button{color:var(--focus);font-weight:700;white-space:nowrap}.player-panel ol{max-height:180px;overflow:auto;padding:7px 0 0;margin:7px 0 0;border-top:1px solid var(--line);list-style:none}.player-panel li button{font-family:var(--font-display);width:100%;border:0;background:none;text-align:left;padding:8px;border-radius:7px;color:var(--text);cursor:pointer}.player-panel li.current button,.player-panel li button:hover{background:var(--soft)}.player-panel li span,.player-panel li small{display:block;overflow-wrap:anywhere}.player-panel li small{color:var(--muted);font-size:.625rem}@media(max-width:760px){.music-player{right:14px;bottom:14px}.compact-panel{width:min(250px,calc(100vw - 28px))}}@media(prefers-reduced-motion:reduce){.spinning{animation:none}}
+.music-player,.player-dialog{font-family:var(--font-display);color:var(--text);background:var(--content-card);border:1px solid var(--card-line);border-radius:18px;box-shadow:0 5px 18px #17233b0d}.music-player{margin-top:14px;min-width:0;padding:12px}.compact-player{display:flex;align-items:center;gap:3px}.song-entry{min-height:44px;display:flex;align-items:center;gap:10px;min-width:0;flex:1;text-align:left;border:0;background:none;padding:0;color:inherit;cursor:pointer}.artwork{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:12px;overflow:hidden;background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--primary)}.artwork img{width:100%;height:100%;object-fit:cover}.disc{width:80%;height:80%;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--primary) 25%,transparent);border-radius:50%}.compact-copy{display:block;min-width:0}.music-kicker{display:block;color:var(--primary);font-size:.625rem;letter-spacing:.12em;line-height:1.5}.compact-copy strong,.compact-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.compact-copy strong{font-size:.8rem;font-weight:600;margin-top:2px}.compact-copy small{color:var(--muted);font-size:.6875rem;margin-top:2px}.icon-button{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;flex:none;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}.icon-button:hover{color:var(--primary);background:color-mix(in srgb,var(--primary) 8%,transparent)}.icon-button:disabled{opacity:.4;cursor:default}.play-button{color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent)}.list-button,.minimize-button{display:none}.compact-footer{display:flex;justify-content:space-between;align-items:center;gap:6px;border-top:1px solid var(--card-line);margin-top:12px;padding-top:7px;font-size:.6875rem;color:var(--muted)}.compact-footer button{min-height:36px;padding:0;border:0;background:none;color:var(--primary);cursor:pointer;font:inherit}.compact-footer button span{margin-left:4px;opacity:.7}.player-dialog{position:fixed;width:min(400px,calc(100vw - 32px));max-height:min(85dvh,720px);margin:auto;padding:20px;overflow:auto}.player-dialog::backdrop{background:#10162666;backdrop-filter:blur(3px)}.panel-header{display:flex;justify-content:space-between;align-items:center;gap:12px}.panel-header h2{margin:4px 0 0;font-size:1.05rem;font-weight:600}.player-tabs{display:flex;gap:6px;background:color-mix(in srgb,var(--primary) 6%,transparent);padding:4px;border-radius:12px;margin:18px 0}.player-tabs button{flex:1;border:0;border-radius:9px;background:none;min-height:40px;padding:7px 8px;color:var(--muted);font:.8125rem/1.4 var(--font-display);cursor:pointer}.player-tabs button.active{background:var(--content-card);color:var(--primary);box-shadow:0 2px 6px #17233b0a}.player-tabs button span{font-size:.6875rem;margin-left:4px;opacity:.7}.now-playing{text-align:center}.artwork.large{width:140px;height:140px;margin:22px auto 18px;border-radius:24px;box-shadow:0 12px 30px color-mix(in srgb,var(--primary) 12%,transparent)}.now-playing h3{margin:0;font-size:1.0625rem;font-weight:600;overflow-wrap:anywhere}.artist{margin:7px 0;color:var(--muted);font-size:.75rem;line-height:1.6}.timeline{margin-top:12px}.timeline>div{display:flex;justify-content:space-between;color:var(--muted);font-size:.6875rem;margin-top:-3px}input[type='range']{display:block;width:100%;min-width:0;min-height:36px;padding:0;border:0;background:transparent;accent-color:var(--primary);cursor:pointer;box-shadow:none}.controls{display:flex;justify-content:center;align-items:center;gap:26px;margin:14px 0}.controls .main-play{width:58px;height:58px;background:var(--primary);color:var(--on-primary);box-shadow:0 5px 14px color-mix(in srgb,var(--primary) 22%,transparent)}.volume{display:flex;align-items:center;gap:10px;margin:12px auto 0;max-width:240px;min-height:44px;padding:0;color:var(--muted);font-size:.6875rem}.volume input{flex:1;width:100px}.volume>span:last-child{min-width:30px}.search-label{display:block;font-size:.75rem;color:var(--muted);margin-bottom:7px}.music-search{display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--card-line);border-radius:10px;color:var(--muted)}.music-search input{min-width:0;width:100%;border:0;min-height:44px;padding:8px 0;background:none;color:var(--text);box-shadow:none;font-size:.875rem}.track-list{list-style:none;margin:12px -6px 0;padding:0;max-height:350px;overflow:auto;overscroll-behavior:contain}.track-list li button{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:9px 8px;border:0;border-radius:10px;background:none;color:var(--text);text-align:left;cursor:pointer}.track-list li button.current,.track-list li button:hover{background:color-mix(in srgb,var(--primary) 8%,transparent)}.track-indicator{display:grid;place-items:center;width:28px;flex:none;color:var(--primary)}.track-copy{min-width:0;flex:1}.track-copy strong,.track-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.track-copy strong{font-size:.8125rem;font-weight:500}.track-copy small{font-size:.6875rem;color:var(--muted);margin-top:4px}.track-duration{font-size:.6875rem;color:var(--muted)}.player-error{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px;background:color-mix(in srgb,var(--primary) 7%,transparent);border-radius:10px;font-size:.75rem;margin-top:10px}.player-error button{border:0;background:none;min-height:44px;color:var(--primary);white-space:nowrap;cursor:pointer}.player-status,.panel-note{font-size:.75rem;color:var(--muted);text-align:center;line-height:1.6}.panel-note{font-size:.6875rem;margin:14px 0 0}.sheet-handle{display:none}:global(body:has(.player-dialog[open])){overflow:hidden}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:760px){.music-player{position:fixed;z-index:70;inset:auto 10px calc(10px + env(safe-area-inset-bottom));margin:0;padding:7px 8px;border-radius:18px;box-shadow:0 5px 24px #17233b26}.compact-player{gap:2px}.artwork{width:40px;height:40px;border-radius:11px}.compact-copy .music-kicker{display:none}.compact-copy strong{font-size:.8125rem}.compact-copy small{font-size:.6875rem}.list-button,.minimize-button{display:grid}.compact-footer{display:none}.minimize-button{width:44px;min-width:44px}.music-player.minimized{left:auto;width:auto;border-radius:999px;padding:5px}.minimized .compact-copy,.minimized .list-button,.minimized .song-entry{display:none}.player-dialog{inset:auto 0 0;width:100%;max-width:none;max-height:88dvh;margin:0;border-radius:24px 24px 0 0;border-bottom:0;padding:10px 20px calc(18px + env(safe-area-inset-bottom));box-sizing:border-box}.sheet-handle{display:block;width:34px;height:4px;border-radius:99px;margin:0 auto 12px;background:var(--line)}.artwork.large{width:120px;height:120px;margin:16px auto}.player-tabs button{min-height:44px}.track-list{max-height:45dvh}input[type='range']{min-height:44px}}
 </style>

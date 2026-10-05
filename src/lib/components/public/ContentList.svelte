@@ -1,14 +1,111 @@
-<script lang="ts">import {publicHref,publicLabels,type PublicRow} from '$lib/content/public';let {items,variant='list',fullWidth=false}:{items:PublicRow[];variant?:'list'|'article'|'featured'|'projects'|'moments'|'notes'|'home';fullWidth?:boolean}=$props();const date=(value:string|Date)=>new Date(value).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'});const updated=(item:PublicRow)=>!!item.update_at&&new Date(item.update_at).getTime()>new Date(item.first_published_at).getTime();const statusLabel=(value:unknown)=>({completed:'已完成','in-progress':'进行中',paused:'暂停',stopped:'已停止'})[String(value)]??'';</script>
-{#if !items.length}<div class="empty" role="status" aria-live="polite"><span aria-hidden="true">✦</span><p>这个栏目暂时还没有公开内容。</p></div>{:else}<ul class={`${variant} content-list`} class:home-rail={fullWidth}>{#each items as item,index}{#if variant==='projects'}<li class="project-entry">{#if typeof item.payload.cover==='string'&&item.payload.cover}<div class="project-cover"><img src={`/media/public/${item.payload.cover}`} alt="" width="640" height="400" loading="lazy" /></div>{/if}<span class="project-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><div class="project-body"><p class="project-meta"><span class="type">{publicLabels[item.type]}</span><span aria-hidden="true">·</span>{updated(item)?'更新于 ':''}{date(item.update_at??item.first_published_at??item.published_at)}</p><a class="item-title" href={publicHref(item.type,item.slug)}><h3>{item.title||item.summary||publicLabels[item.type]}</h3></a>{#if item.summary}<p class="summary">{item.summary}</p>{/if}</div><div class="project-footer"><span>{statusLabel(item.payload.projectStatus)}</span></div></li>{:else}<li class:lead={(variant==='list'||variant==='article'||variant==='home')&&index===0}><div class="item-copy"><p class="meta"><span class="type">{publicLabels[item.type]}</span><span aria-hidden="true">·</span>{updated(item)?'更新于 ':''}{date(item.update_at??item.first_published_at??item.published_at)}</p><a class="item-title" href={publicHref(item.type,item.slug)}><h3>{item.title||item.summary||publicLabels[item.type]}</h3></a>{#if item.summary}<p class="summary">{item.summary}</p>{/if}</div></li>{/if}{/each}</ul>{/if}
+<script lang="ts">
+ import {publicHref,publicLabels,publicPaths,type PublicRow} from '$lib/content/public';
+ import NavIcon from './NavIcon.svelte';
+ import ContentIllustration from './ContentIllustration.svelte';
+ import type {CardCover} from './demo-content-covers';
+ let {items,variant='list',fullWidth=false,demoCovers={}}:{items:PublicRow[];variant?:'list'|'article'|'featured'|'projects'|'moments'|'notes'|'home';fullWidth?:boolean;demoCovers?:Record<string,CardCover>}=$props();
+ let failedCovers=$state<Record<string,boolean>>({});
+ const coverFor=(item:PublicRow):CardCover|null=>typeof item.payload.cover==='string'&&item.payload.cover?{src:`/media/public/${item.payload.cover}`}:demoCovers[item.slug]??null;
+ const date=(value:string|Date)=>new Date(value).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'});
+ const updated=(item:PublicRow)=>!!item.update_at&&new Date(item.update_at).getTime()>new Date(item.first_published_at).getTime();
+ const statusLabel=(value:unknown)=>({completed:'已完成','in-progress':'进行中',paused:'暂停',stopped:'已停止'})[String(value)]??'';
+ const tags=(item:PublicRow)=>Array.isArray(item.tag_names)?item.tag_names.filter(tag=>typeof tag==='string'&&tag.trim()).slice(0,4):[];
+ const readingTime=(item:PublicRow)=>Math.max(1,Math.ceil((item.body_text??'').trim().length/350));
+</script>
+{#if !items.length}
+ <div class="empty" role="status" aria-live="polite"><NavIcon name="articles" size={24}/><p>这个栏目暂时还没有公开内容。</p></div>
+{:else}
+ <ul class={`${variant} content-list`} class:home-rail={fullWidth}>
+  {#each items as item (item.version_id)}
+   {@const cover=coverFor(item)}
+   <li class:inset-cover={fullWidth&&!!cover&&!failedCovers[cover.src]}>
+    <div class="item-copy">
+     <div class="title-row">
+      <a class="item-title" href={publicHref(item.type,item.slug)}><h3>{item.title||item.summary||publicLabels[item.type]}</h3></a>
+      {#if variant==='featured'}<span class="pin-mark" title="精选内容" aria-label="精选"><NavIcon name="pin" size={14}/><span>精选</span></span>{/if}
+     </div>
+     <p class="meta">
+      <span class="meta-type"><NavIcon name={publicPaths[item.type]} size={13}/>{publicLabels[item.type]}</span>
+      <span class="meta-item"><NavIcon name="calendar" size={13}/><span>{updated(item)?'更新于 ':''}{date(item.update_at??item.first_published_at??item.published_at)}</span></span>
+      {#if item.type==='project'&&statusLabel(item.payload.projectStatus)}
+       <span class="meta-item project-status"><span class="status-dot"></span>{statusLabel(item.payload.projectStatus)}</span>
+      {:else}<span class="meta-item"><NavIcon name="clock" size={13}/>{readingTime(item)} 分钟</span>{/if}
+     </p>
+     {#if item.summary}<p class="summary">{item.summary}</p>{/if}
+     {#if tags(item).length}<div class="tag-row" aria-label="标签">{#each tags(item) as tag}<span>#{tag}</span>{/each}</div>{/if}
+    </div>
+    {#if cover&&!failedCovers[cover.src]}
+     <a class="card-visual real-cover" href={publicHref(item.type,item.slug)} tabindex="-1" aria-hidden="true"><img src={cover.src} style:object-position={cover.position??'center'} alt="" width="224" height="176" loading="lazy" onerror={()=>failedCovers[cover.src]=true}/></a>
+    {:else if fullWidth}
+     <div class="card-visual type-visual" aria-hidden="true"><ContentIllustration type={item.type}/></div>
+    {/if}
+   </li>
+  {/each}
+ </ul>
+{/if}
 <style>
-ul{list-style:none;padding:0;margin:0}.content-list{width:100%;max-width:720px;margin-inline:auto;min-width:0}.content-list.home-rail{max-width:none}.home.content-list{max-width:none}li{position:relative;min-width:0;border-bottom:1px solid var(--line)}.item-copy,.project-body{min-width:0}.meta,.project-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;color:var(--muted);font:.6875rem/1.45 var(--font-display)}.type{color:var(--primary);font-weight:700}.item-title{color:var(--text);text-decoration:none}.item-title h3{margin:0;font-family:var(--font-display);font-weight:600;font-size:1.15rem;line-height:1.45;overflow-wrap:break-word;text-wrap:pretty}.item-title:hover h3,.content-list li:hover .item-title h3{color:var(--primary)}.summary{margin:7px 0 0;color:var(--muted);font-family:var(--font-display);font-weight:400;font-size:.9375rem;line-height:1.7;max-width:66ch;overflow-wrap:break-word}.empty{display:grid;place-items:center;gap:4px;max-width:720px;margin:18px auto;padding:38px 20px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);color:var(--muted)}.empty span{color:var(--primary);font-size:1.375rem}.empty p{margin:0}
-/* One shared editorial rail for articles, updates, and featured entries. */
-.article.content-list,.home.content-list,.featured.content-list{border-top:1px solid var(--line)}.article.content-list li,.home.content-list li,.featured.content-list li{display:block;padding:24px 0;border-bottom:1px solid var(--line);background:transparent;transition:background .2s ease}.article.content-list li:hover,.home.content-list li:hover,.featured.content-list li:hover{background:color-mix(in srgb,var(--primary) 4%,transparent)}.article.content-list li.lead,.home.content-list li.lead{padding-top:28px;padding-bottom:30px}.article.content-list li.lead .item-title h3,.home.content-list li.lead .item-title h3{max-width:30ch;font-size:clamp(1.45rem,2.4vw,2.05rem);line-height:1.2;letter-spacing:0}.article.content-list .item-copy,.home.content-list .item-copy{max-width:66ch}.featured.content-list{counter-reset:featured}.featured.content-list li{padding-left:2.75rem}.featured.content-list li::before{content:counter(featured,decimal-leading-zero);counter-increment:featured;position:absolute;left:0;top:27px;color:var(--primary);font:700 .6875rem/1 var(--font-display);letter-spacing:.12em}.featured.content-list .item-title h3{font-size:1.1rem}
-/* Homepage lists share the title-only highlight used by projects. */
-.home-rail.content-list li:hover{background:transparent}
-/* Projects use a fixed archive grid so number, body, and status share stable columns. */
-.projects.content-list{border-top:1px solid var(--line)}.projects.content-list .project-entry{display:grid;grid-template-columns:2.75rem minmax(0,1fr) auto;gap:16px;align-items:start;padding:23px 0}.projects.content-list .project-entry:has(.project-cover){grid-template-columns:112px 2.75rem minmax(0,1fr) auto}.projects.content-list .project-cover{grid-column:1;width:100%;aspect-ratio:1/1;overflow:hidden;background:var(--soft)}.projects.content-list .project-cover img{display:block;width:100%;height:100%;object-fit:cover}.projects.content-list .project-index{grid-column:1;color:var(--section-tone,var(--primary));font:500 .6875rem/1.4 var(--font-display);letter-spacing:.12em;padding-top:2px}.projects.content-list .project-entry:has(.project-cover) .project-index{grid-column:2}.projects.content-list .project-body{grid-column:2}.projects.content-list .project-entry:has(.project-cover) .project-body{grid-column:3}.projects.content-list .project-meta{margin-bottom:7px}.projects.content-list .project-entry .item-title h3{font-size:1.18rem;line-height:1.4}.projects.content-list .project-footer{grid-column:3;display:flex;align-items:flex-start;justify-content:flex-end;min-width:4.5rem;padding-top:2px;color:var(--muted);font-size:.75rem;line-height:1.4}.projects.content-list .project-entry:has(.project-cover) .project-footer{grid-column:4}.projects.content-list .project-footer span{padding-left:10px;border-left:2px solid var(--section-tone,var(--primary));white-space:nowrap}
-/* Moments keep the date rail while notes remain a compact single stream. */
-.moments.content-list{border-top:1px solid var(--line)}.moments.content-list li{padding:26px 0 28px;padding-left:18px}.moments.content-list li::before{content:'';position:absolute;left:0;top:0;bottom:0;border-left:1px dashed var(--soft-strong)}.moments.content-list li::after{content:'';position:absolute;left:-4px;top:32px;width:9px;height:9px;border-radius:50%;background:var(--accent-pink);box-shadow:0 0 0 4px var(--surface)}.moments.content-list .item-title h3{font-size:1.25rem}.moments.content-list .summary{display:block;-webkit-line-clamp:initial;line-clamp:initial;overflow:visible}.notes.content-list{border-top:1px solid var(--line)}.notes.content-list li{padding:20px 0}.notes.content-list li::before{content:'NOTE';display:block;margin-bottom:10px;color:var(--primary);font:700 .625rem/1 var(--font-display);letter-spacing:.16em}
-@media(max-width:760px){.content-list{max-width:100%}.article.content-list li,.home.content-list li,.featured.content-list li{padding-block:20px}.article.content-list li.lead,.home.content-list li.lead{padding-block:23px 25px}.article.content-list li.lead .item-title h3,.home.content-list li.lead .item-title h3{font-size:1.45rem}.featured.content-list li{padding-left:2.5rem}.projects.content-list .project-entry{grid-template-columns:2.25rem minmax(0,1fr);gap:12px;padding:20px 0}.projects.content-list .project-entry:has(.project-cover){grid-template-columns:76px 2.25rem minmax(0,1fr)}.projects.content-list .project-cover{grid-column:1}.projects.content-list .project-index{grid-column:1}.projects.content-list .project-entry:has(.project-cover) .project-index{grid-column:2}.projects.content-list .project-body,.projects.content-list .project-entry:has(.project-cover) .project-body{grid-column:2}.projects.content-list .project-entry:has(.project-cover) .project-body{grid-column:3}.projects.content-list .project-footer,.projects.content-list .project-entry:has(.project-cover) .project-footer{grid-column:2;justify-content:flex-start;min-width:0;padding-top:8px}.projects.content-list .project-entry:has(.project-cover) .project-footer{grid-column:3}.projects.content-list .project-entry .item-title h3{font-size:1.08rem}.projects.content-list .project-entry .summary{font-size:.9rem}.moments.content-list li{padding-left:18px}.moments.content-list .item-title h3{font-size:1.12rem}}
+.content-list{--card-muted:color-mix(in srgb,var(--text) 65%,var(--content-card));list-style:none;padding:0;width:100%;max-width:720px;margin:0 auto;min-width:0}
+.content-list li{display:flex;align-items:center;gap:20px;min-width:0;padding:24px 0;border-bottom:1px solid var(--line)}
+.item-copy{min-width:0;flex:1}
+.title-row{display:flex;align-items:center;gap:10px}
+.item-title{display:flex;align-items:flex-start;gap:12px;min-width:0;text-decoration:none;color:var(--text)}
+.item-title::before{content:'';flex:none;width:3px;height:18px;margin-top:6px;border-radius:99px;background:var(--primary)}
+.item-title h3{margin:0;font:700 1.35rem/1.28 var(--font-display);letter-spacing:.005em;overflow-wrap:anywhere;text-wrap:pretty}
+.item-title:hover{color:var(--primary)}
+.pin-mark{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--primary);font:500 .6875rem/1.4 var(--font-body)}
+.meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;margin:12px 0 0;color:var(--card-muted);font:600 .875rem/1.55 var(--font-body);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.meta-item,.meta-type{display:inline-flex;align-items:center;gap:7px}
+.meta :global(svg){width:14px;height:14px;box-sizing:content-box;padding:4px;border-radius:7px;background:color-mix(in srgb,var(--primary) 8%,var(--content-card));color:var(--card-muted)}
+.meta-type :global(svg){color:var(--primary)}
+.status-dot{width:5px;height:5px;background:var(--primary);border-radius:50%}
+.summary{margin:12px 0 0;color:color-mix(in srgb,var(--card-muted) 88%,var(--content-card));font:.8125rem/1.7 var(--font-display);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.tag-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.tag-row span{padding:3px 9px;border-radius:7px;background:color-mix(in srgb,var(--primary) 7%,var(--content-card));color:var(--card-muted);font:.75rem/1.45 var(--font-body)}
+.card-visual{position:relative;flex:0 0 96px;width:96px;height:96px}
+.real-cover{flex-basis:112px;width:112px;height:88px;border-radius:10px;overflow:hidden;background:var(--content-card)}
+.real-cover img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .25s ease}
+.type-visual{color:var(--primary)}
+.empty{display:grid;place-items:center;gap:8px;padding:32px 16px;color:var(--muted)}
+.empty p{margin:0}
+.home-rail.content-list{max-width:none;display:grid;gap:14px}
+.home-rail.content-list li{min-height:0;padding:15px 16px;border:0;border-radius:16px;background:var(--content-card);box-shadow:none}
+.home-rail.content-list li:hover{background:var(--content-card)}
+.home-rail .item-copy{display:flex;flex-direction:column;align-self:stretch}
+.home-rail .meta{gap:7px 12px;margin-top:10px;font-size:.78rem;line-height:1.5}
+.home-rail .meta :global(svg){width:12px;height:12px;padding:3px}
+.home-rail .item-title h3{font-size:1.14rem;line-height:1.38}
+.home-rail.content-list .summary{max-inline-size:44em;margin-top:9px;font-size:.8rem}
+.home-rail .tag-row{margin-top:10px;padding-top:0}
+.home-rail .tag-row span{padding:2px 7px;font-size:.7rem}
+.home-rail.content-list li.inset-cover{display:grid;grid-template-columns:minmax(0,1fr) clamp(156px,28%,224px);align-items:stretch;gap:22px;padding:8px 8px 8px 20px;overflow:hidden}
+.home-rail .inset-cover .item-copy{padding:10px 0}
+.home-rail .inset-cover .real-cover{align-self:stretch;width:auto;height:auto;min-height:0;border-radius:10px}
+.home-rail .inset-cover .real-cover img{position:absolute;inset:0}
+.home-rail .real-cover:hover img{transform:scale(1.035)}
+.moments.content-list{border-top:1px solid var(--line)}
+.moments.content-list li{padding:26px 0 28px;padding-left:18px}
+.moments.content-list .summary{display:block;-webkit-line-clamp:initial;line-clamp:initial;overflow:visible}
+@media(max-width:760px){
+ .content-list li{gap:12px;padding-block:18px}
+ .home-rail.content-list{gap:10px}
+ .home-rail.content-list li{min-height:0;padding:15px 16px;border-radius:16px}
+ .home-rail.content-list li.inset-cover{display:flex;gap:0;min-height:0;padding:15px 16px}
+ .home-rail .item-copy{display:block}
+ .home-rail .inset-cover .item-copy{padding:0}
+ .item-title{gap:9px}
+ .item-title h3{font-size:1.14rem;line-height:1.38}
+ .item-title::before{height:16px;margin-top:5px}
+ .meta{gap:7px 12px;margin-top:10px;font-size:.78rem;line-height:1.5}
+ .meta :global(svg){width:12px;height:12px;padding:3px}
+ .summary{margin-top:9px;font-size:.8rem;line-height:1.65}
+ .home-rail .meta{margin-top:10px}
+ .home-rail .item-title h3{font-size:1.14rem;line-height:1.38}
+ .home-rail.content-list .summary{margin-top:9px;font-size:.8rem}
+ .tag-row{margin-top:11px;gap:5px}
+ .home-rail .tag-row{margin-top:10px;padding-top:0}
+ .tag-row span{padding:2px 7px;font-size:.7rem}
+ .type-visual,.real-cover{display:none}
+ .pin-mark span{display:none}
+}
+@media(prefers-reduced-motion:reduce){.real-cover img{transition:none}.home-rail .real-cover:hover img{transform:none}}
 </style>

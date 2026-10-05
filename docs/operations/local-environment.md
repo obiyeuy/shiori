@@ -82,9 +82,9 @@ pnpm lint
 
 ### 部署脚本的当前限制
 
-`sh ops/site.sh status` 可用于只读核查。但当前 `deploy` 分支含 `--remove-orphans` 和 `docker image rm`，Dockerfile 构建步骤也使用普通 `pnpm build`。这些入口涉及清理，不能因为历史文档曾写过部署授权，就绕过当前禁止批量删除与删除目录的规则。
+`sh ops/site.sh status` 可用于只读核查。但当前 `deploy` 分支仍含 `--remove-orphans` 和 `docker image rm`，不能因为历史文档曾写过部署授权，就绕过当前禁止批量删除与删除目录的规则。Dockerfile 已将构建输出隔离到 `/app/.local/docker-build`，使用 `retain-generated.cjs` 拦截清理请求，并从该目录复制运行产物。容器内的临时 TypeScript 配置也指向同一输出目录；宿主机配置不变。
 
-在审查并形成符合保留要求的构建/更新方式前，不直接执行 `sh ops/site.sh deploy`，不执行 down、prune 或镜像/卷清理。本文只核验并记录环境，没有更新容器、迁移数据库或删除资源。后续部署仍需核对实际操作授权、目标镜像和保留规则。
+页面更新使用项目协作规则中的 Compose `build web` 和 `up -d --wait web`。不直接执行 `sh ops/site.sh deploy`，不执行 down、prune 或镜像/卷清理。后续部署仍需核对实际操作授权、目标镜像和保留规则。
 
 ## 后续会话起手顺序
 
