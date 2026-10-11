@@ -41,7 +41,7 @@ node scripts/verify-retained.mjs --acceptance
 
 ## 单实例容器入口
 
-本机使用 `sh ops/site.sh status` 查看，`sh ops/site.sh logs` 查看日志，默认读取不入库的 `.local/site.env`，其他环境用 `SITE_ENV_FILE=/绝对路径/配置文件` 指定。当前 `deploy` 分支包含自动清理，不能直接照用；更新前按 [本机环境定位](docs/operations/local-environment.md) 核查保留产物与删除限制。
+本机使用 `sh ops/site.sh status` 查看，`sh ops/site.sh logs` 查看日志，默认读取不入库的 `.local/site.env`，其他环境用 `SITE_ENV_FILE=/绝对路径/配置文件` 指定。`deploy` 已移除自动清理，仅更新 Web 并保留旧镜像；本项目页面验收仍按 [本机环境定位](docs/operations/local-environment.md) 的显式 Compose 流程执行。
 
 项目名固定为 `personal-site`，容器名为 `personal-site-web`、`personal-site-db`，可选排期服务为 `personal-site-scheduler`；应用共用 `personal-site:latest`。不要另设 `-p` 或再创建 preview 项目。每个 Docker 主机只运行一套；本地与生产模板是二选一，不可同时启动。
 

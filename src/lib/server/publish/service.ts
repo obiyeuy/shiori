@@ -2,17 +2,18 @@ import {recordReferences} from '../media/references.js';
 import {randomUUID,createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {transaction} from '../db/transaction.js';
-import {validateDraft} from '../content/validation.js';
 import type {DraftInput} from '../content/types.js';
-import {renderMarkdown,type RenderedDocument,type MediaReference} from '../markdown/render.js';
 import {MediaService} from '../media/service.js';
 import {audit} from '../audit/events.js';
+import {publicHref} from '../../content/public.js';
+import {preflightPublication} from './preflight.js';
+import {PreflightError,type PreflightResult} from './types.js';
+import {validateOperationKey,validatePublishOptions,validateScheduleOptions,validateWithdrawalOptions} from './input.js';
+export {PreflightError,type PreflightResult} from './types.js';
 export type PublishOptions={key:string;revision:number;expectedScheduleRevision:number|null;keepSchedule?:boolean;important?:boolean};
+export type WithdrawOptions={key:string;expectedPublicVersionId:string|null;expectedScheduleRevision:number|null};
 export type PublicationResult={versionId:string;rssId:string;publishedAt:string;url:string;schedule:'kept'|'cancelled'|'none'};
-export type PreflightResult={ok:boolean;errors:{field:string;message:string}[];summary:string;document:RenderedDocument;media:MediaReference[];alreadyPublic:string[]};
-export class PreflightError extends Error{}
 const open="status IN ('pending','running','retrying','failed')";
-const paths={article:'articles',note:'notes',moment:'moments',project:'projects',tool:'tools',resource:'resources'};
 export class PublicationService{
  constructor(private pool:Pool,private mediaRoot=process.env.MEDIA_ROOT??''){}
  private async lock(c:PoolClient,id:string){const r=(await c.query('SELECT * FROM content_items WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r)throw new Error('内容不存在');return r;}
@@ -20,34 +21,17 @@ export class PublicationService{
  private async confirm(c:PoolClient,id:string,expected:number|null){const s=await this.active(c,id);if((s?.revision??null)!==expected)throw new PreflightError('排期状态已变化，请重新核对');return s;}
  private async draft(c:PoolClient,id:string,revision:number){const r=(await c.query('SELECT * FROM drafts WHERE content_id=$1',[id])).rows[0];if(!r||r.revision!==revision)throw new PreflightError('修订已变化，请重新核对');return r.payload as DraftInput;}
  private async preflight(c:PoolClient,id:string,payload:DraftInput):Promise<PreflightResult>{
-  const validation=validateDraft(payload,'publish');const errors=[...validation.errors];
-  const document=await renderMarkdown(payload.body??'','public');
-  if(['article','note','moment','project'].includes(payload.type)&&!document.hasContent)errors.push({field:'body',message:'正文没有可渲染内容'});
-  for(const reference of document.unresolved)errors.push({field:'body',message:`未解析的媒体引用：${reference}`});
-  const reserved=await c.query('SELECT content_id FROM url_aliases WHERE type=$1 AND slug=$2',[payload.type,payload.slug]);
-  if(reserved.rowCount&&reserved.rows[0].content_id!==id)errors.push({field:'slug',message:'地址已被当前或历史内容使用'});
-  const media=[...document.media,...(payload.cover?[{key:payload.cover,variant:'display' as const,description:'封面'}]:[]),...(payload.gallery??[]).map(key=>({key,variant:'display' as const,description:'作品图'}))];
-  const alreadyPublic:string[]=[];
-  for(const ref of media){
-   const row=(await c.query('SELECT m.state,v.public_at FROM media m LEFT JOIN media_variants v ON v.media_key=m.key AND v.variant=$2 WHERE m.key=$1',[ref.key,ref.variant])).rows[0];
-   if(!row||row.state!=='ready'){errors.push({field:'body',message:`媒体 ${ref.key} 尚未就绪`});continue;}
-   if(!ref.description.trim())errors.push({field:'body',message:'图片需要描述；装饰图请明确填写“装饰图”'});
-   try{await new MediaService(this.pool,this.mediaRoot).authorizeMedia(true,ref.key,ref.variant,c);}catch{errors.push({field:'body',message:`媒体 ${ref.key} 指定文件不可读取；动画或附件请明确选择原文件公开`});}
-   if(row.public_at)alreadyPublic.push(ref.key);
-  }
-  for(const tag of payload.tags??[])if(!(await c.query('SELECT id FROM tags WHERE id=$1',[tag])).rowCount)errors.push({field:'tags',message:'标签不存在'});
-  const summary=payload.summary?.trim()||payload.description?.trim()||[...document.text].slice(0,160).join('');
-  return {ok:!errors.length,errors,summary,document,media,alreadyPublic};
+  return preflightPublication(c,id,payload,(key,variant,client)=>new MediaService(this.pool,this.mediaRoot).authorizeMedia(true,key,variant,client));
  }
  async runPreflight(id:string,revision:number){return transaction(this.pool,async c=>{await this.lock(c,id);return this.preflight(c,id,await this.draft(c,id,revision));});}
  private fingerprint(value:unknown){return createHash('sha256').update(JSON.stringify(value)).digest('hex');}
  private async replay(c:PoolClient,id:string,key:string,fingerprint:string){
-  if(!/^[0-9a-f-]{36}$/.test(key))throw new PreflightError('无效操作键');
+  validateOperationKey(key);
   const row=(await c.query('SELECT * FROM publication_operations WHERE key=$1',[key])).rows[0];
   if(row&&(row.content_id!==id||row.fingerprint!==fingerprint))throw new PreflightError('操作键已用于不同请求');return row?.result;
  }
  private async remember(c:PoolClient,id:string,key:string,fingerprint:string,result:unknown){await c.query('INSERT INTO publication_operations(key,content_id,fingerprint,result) VALUES($1,$2,$3,$4)',[key,id,fingerprint,result]);}
- async operationResult(id:string,key:string){return (await this.pool.query('SELECT result FROM publication_operations WHERE key=$1 AND content_id=$2',[key,id])).rows[0]?.result??null;}
+ async operationResult(id:string,key:string){validateOperationKey(key);return (await this.pool.query('SELECT result FROM publication_operations WHERE key=$1 AND content_id=$2',[key,id])).rows[0]?.result??null;}
  private async snapshot(c:PoolClient,id:string,revision:number,payload:DraftInput,source:string){const version=randomUUID();await c.query('INSERT INTO versions(id,content_id,revision,payload,published_at,source) VALUES($1,$2,$3,$4,clock_timestamp(),$5)',[version,id,revision,payload,source]);await recordReferences(c,id,payload,revision,version);return version;}
  private async publishVersion(c:PoolClient,id:string,versionId:string,payload:DraftInput,important:boolean,preflight:PreflightResult):Promise<PublicationResult>{
   if(!preflight.ok)throw new PreflightError(preflight.errors.map(e=>e.message).join('；'));
@@ -63,9 +47,10 @@ export class PublicationService{
   for(const tag of payload.tags??[])await c.query('INSERT INTO version_tags(version_id,tag_id,name_snapshot) SELECT $1,id,name FROM tags WHERE id=$2 ON CONFLICT DO NOTHING',[versionId,tag]);
   await c.query('INSERT INTO publication_events(id,content_id,version_id,kind) VALUES($1,$2,$3,$4)',[randomUUID(),id,versionId,first?'first':important?'important':'revision']);
   await audit(c,'content.publish',{contentId:id,versionId,important});
-  return {versionId,rssId,publishedAt:now.toISOString(),url:`/${paths[payload.type]}/${payload.slug}`,schedule:'none'};
+  return {versionId,rssId,publishedAt:now.toISOString(),url:publicHref(payload.type,payload.slug!),schedule:'none'};
  }
  async publishNow(id:string,options:PublishOptions):Promise<PublicationResult>{
+  validatePublishOptions(options);
   return transaction(this.pool,async c=>{
    await this.lock(c,id);const hash=this.fingerprint({action:'publish',...options});const old=await this.replay(c,id,options.key,hash);if(old)return old;
    const schedule=await this.confirm(c,id,options.expectedScheduleRevision);const payload=await this.draft(c,id,options.revision);const pf=await this.preflight(c,id,payload);if(!pf.ok)throw new PreflightError(pf.errors.map(e=>e.message).join('；'));
@@ -75,6 +60,7 @@ export class PublicationService{
   });
  }
  async createSchedule(id:string,options:PublishOptions&{runAt:Date}):Promise<{id:string;revision:number}>{
+  validateScheduleOptions(options);
   return transaction(this.pool,async c=>{
    await this.lock(c,id);const hash=this.fingerprint({action:'schedule',...options});const old=await this.replay(c,id,options.key,hash);if(old)return old;
    if(!Number.isFinite(options.runAt.getTime())||options.runAt.getTime()<=Date.now())throw new PreflightError('排期必须晚于当前时间');
@@ -86,7 +72,14 @@ export class PublicationService{
    await audit(c,'schedule.create',{contentId:id,scheduleId:schedule});const result={id:schedule,revision:scheduleRevision};await this.remember(c,id,options.key,hash,result);return result;
   });
  }
- async withdrawPublication(id:string){return transaction(this.pool,async c=>{await this.lock(c,id);await c.query('UPDATE content_items SET public_version_id=NULL WHERE id=$1',[id]);await c.query('DELETE FROM public_content WHERE content_id=$1',[id]);await c.query(`UPDATE schedules SET status='cancelled',revision=revision+1 WHERE content_id=$1 AND ${open}`,[id]);await audit(c,'content.withdraw',{contentId:id});});}
+ async withdrawPublication(id:string,options:WithdrawOptions){validateWithdrawalOptions(options);return transaction(this.pool,async c=>{
+  const item=await this.lock(c,id);const hash=this.fingerprint({action:'withdraw',...options});const old=await this.replay(c,id,options.key,hash);if(old)return old;
+  if((item.public_version_id??null)!==(options.expectedPublicVersionId??null))throw new PreflightError('公开版本已变化，请重新核对');
+  const schedule=await this.active(c,id);if((schedule?.revision??null)!==(options.expectedScheduleRevision??null))throw new PreflightError('排期状态已变化，请重新核对');
+  await c.query('UPDATE content_items SET public_version_id=NULL WHERE id=$1',[id]);await c.query('DELETE FROM public_content WHERE content_id=$1',[id]);
+  if(schedule)await c.query(`UPDATE schedules SET status='cancelled',revision=revision+1 WHERE id=$1`,[schedule.id]);
+  await audit(c,'content.withdraw',{contentId:id});const result={withdrawn:true};await this.remember(c,id,options.key,hash,result);return result;
+ });}
  async updateSchedule(scheduleId:string,revision:number,action:'cancel'|'retry'|'time'|'version',value?:Date|number){
   const info=(await this.pool.query('SELECT content_id FROM schedules WHERE id=$1',[scheduleId])).rows[0];if(!info)throw new PreflightError('排期不存在');
   return transaction(this.pool,async c=>{

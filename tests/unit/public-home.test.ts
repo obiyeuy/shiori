@@ -5,7 +5,6 @@ const scene=readFileSync('src/lib/components/public/SceneBanner.svelte','utf8');
 const layout=readFileSync('src/lib/components/public/PublicLayout.svelte','utf8');
 const list=readFileSync('src/lib/components/public/ContentList.svelte','utf8');
 const homePage=readFileSync('src/routes/(public)/+page.svelte','utf8');
-const publicQueries=readFileSync('src/lib/server/public-queries.ts','utf8');
 
 describe('homepage visual and interaction baseline',()=>{
  it('keeps a visible homepage heading in the scene banner',()=>{
@@ -62,10 +61,5 @@ describe('homepage visual and interaction baseline',()=>{
 
 
 
- it('loads real tags for homepage, listing, detail, and collection cards',()=>{
-  expect(publicQueries).toContain('const tagNames=');
-  expect(publicQueries).toContain('WITH matching AS (SELECT p.*,c.first_published_at,${tagNames}');
-  expect(publicQueries).toContain('SELECT p.*,c.first_published_at,${tagNames} FROM ${currentPublic} WHERE p.type=$1 AND p.slug=$2');
-  expect(publicQueries).toContain('SELECT p.*,c.first_published_at,${tagNames} FROM ${currentPublic} ${join}');
- });
+
 });

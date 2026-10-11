@@ -1,8 +1,8 @@
 <script lang="ts">
  import PageHeading from './PageHeading.svelte';
  import {demoContentCovers} from './demo-content-covers';
- import ContentList from './ContentList.svelte';import type {PublicRow} from '$lib/content/public';
- let {title,items,page,total,path,tags=[],selected=[],variant='list',description='',cover=null}:{title:string;items:PublicRow[];page:number;total:number;path:string;tags?:{id:string;name:string}[];selected?:string[];variant?:'list'|'article'|'projects'|'moments'|'notes';description?:string;cover?:string|null}=$props();
+ import ContentList from './ContentList.svelte';import type {PublicCard,PublicRow} from '$lib/content/public';
+ let {title,items,page,total,path,tags=[],selected=[],variant='list',description='',cover=null}:{title:string;items:(PublicRow|PublicCard)[];page:number;total:number;path:string;tags?:{id:string;name:string}[];selected?:string[];variant?:'list'|'article'|'projects'|'moments'|'notes';description?:string;cover?:string|null}=$props();
  const moods:Record<string,{eyebrow:string;intro:string;icon:string;tone:string}>={
  '/articles':{eyebrow:'ESSAYS & IDEAS',intro:'把一个问题想透，把值得分享的思考写下来。',icon:'articles',tone:'var(--primary)'},
  '/notes':{eyebrow:'FIELD NOTES',intro:'边学边记。留下思路、方法和下一次能用上的线索。',icon:'notes',tone:'var(--primary)'},

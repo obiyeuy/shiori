@@ -2,9 +2,9 @@
  import NavIcon from './NavIcon.svelte';
  import {onMount} from 'svelte';
  import {scenePullState,sceneGesture} from './scene-pull';
- export type SceneMode = 'home' | 'section' | 'detail';
+ import {shouldTypeHomeTitle,type SceneMode} from './scene-motion';
  export type Banner = {desktop:string|null;mobile:string|null;x:number;y:number;credit:string;source:string};
- let {siteName,banner=null,mode='home',sectionLabel='',sectionIcon='',fullHeight=false}:{fullHeight?:boolean;siteName:string;banner?:Banner|null;mode?:SceneMode;sectionLabel?:string;sectionIcon?:string}=$props();
+ let {banner=null,mode='home',sectionLabel='',sectionIcon='',fullHeight=false}:{fullHeight?:boolean;siteName:string;banner?:Banner|null;mode?:SceneMode;sectionLabel?:string;sectionIcon?:string}=$props();
  let failed=$state(false);
  const custom=$derived(Boolean(banner?.desktop));
  const src=$derived(custom?`/media/public/${banner!.desktop}`:'/images/makeine-img_visual03.jpg');
@@ -14,13 +14,13 @@
  const titleLineTwoAccent=Array.from('慢慢生长。');
  const titleLines=[titleLineOne,[...titleLineTwoLead,...titleLineTwoAccent]];
  let typedLine=$state(0);
- let typedStep=$state(0);
  let typedText=$state(['','']);
  let typingStarted=$state(false);
  let typingDone=$state(false);
  let lineTransitioning=$state(false);
  let pullDistance=$state(0);
  let pulling=$state(false);
+ let reducedMotion=$state(false);
  const pullState=$derived(scenePullState(pullDistance));
  function updatePull(distance:number,direct:boolean){
   pullDistance=distance;pulling=direct;
@@ -48,22 +48,29 @@
  }
 
  onMount(()=>{
-  const reduceMotion=document.documentElement.dataset.motion==='reduced'||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(reduceMotion)return;
-  typingStarted=true;
-  typingDone=false;
-  typedLine=0;
-  typedStep=0;
-  typedText=['',''];
+  const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const update=()=>{reducedMotion=document.documentElement.dataset.motion==='reduced'||media.matches;};
+  update();
+  media.addEventListener('change',update);
+  const observer=new MutationObserver(update);
+  observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-motion']});
+  return ()=>{media.removeEventListener('change',update);observer.disconnect();};
+ });
+
+ $effect(()=>{
+  if(!shouldTypeHomeTitle(mode,reducedMotion)){
+   typingStarted=false;typingDone=false;typedLine=0;typedText=['',''];lineTransitioning=false;
+   return;
+  }
+  typingStarted=true;typingDone=false;typedLine=0;typedText=['',''];
   let line=0;
   let step=0;
-  let timer:ReturnType<typeof setTimeout>;
+  let timer:ReturnType<typeof setTimeout>|undefined;
   let transitionTimer:ReturnType<typeof setTimeout>|undefined;
   const typeNext=()=>{
    const current=titleLines[line][step];
    step+=1;
    typedLine=line;
-   typedStep=step;
    typedText[line]=titleLines[line].slice(0,step).join('');
    if(step<titleLines[line].length){
     const pause=current==='，'?560:current==='。'?820:current==='、'?300:132;
@@ -76,7 +83,6 @@
      line+=1;
      step=0;
      typedLine=line;
-     typedStep=0;
      typedText[line]='';
      transitionTimer=setTimeout(()=>{lineTransitioning=false},540);
      timer=setTimeout(typeNext,220);
@@ -86,14 +92,11 @@
    typingDone=true;
   };
   timer=setTimeout(typeNext,260);
-  return ()=>{
-   clearTimeout(timer);
-   if(transitionTimer)clearTimeout(transitionTimer);
-  };
+  return ()=>{if(timer)clearTimeout(timer);if(transitionTimer)clearTimeout(transitionTimer);};
  });
 
- onMount(()=>{
-  const controller=sceneGesture(document.body,{enabled:mode==='home',onChange:updatePull});
+ $effect(()=>{
+  const controller=sceneGesture(document.body,{enabled:mode==='home'&&!reducedMotion,onChange:updatePull});
   return ()=>controller.destroy();
  });
 </script>

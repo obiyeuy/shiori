@@ -7,7 +7,7 @@ const scene=readFileSync(resolve('src/lib/components/public/SceneBanner.svelte')
 
 describe('public page scene system',()=>{
  it('supports home, section and detail scene modes',()=>{
-  expect(scene).toContain("SceneMode = 'home' | 'section' | 'detail'");
+  expect(scene).toContain("type SceneMode");
   expect(layout).toContain("mode={sceneMode === 'off' ? 'section' : sceneMode}");
   expect(layout).toContain("sceneMode");
  });

@@ -9,8 +9,9 @@ import {testDatabase} from '../helpers/database.js';
 import {initializeOwner} from '../../src/lib/server/auth/service.js';
 import {ContentRepository} from '../../src/lib/server/content/repository.js';
 let db:Pool;let server:ChildProcess;let browser:BrowserContext;let page:Page;let id:string;let serverLog='';
-const base='http://127.0.0.1:5201';const evidence='.superpowers/sdd/个人综合站-实施计划-P1-内容生产链';
+const base='http://127.0.0.1:5201';const evidence=resolve(process.env.SITE_VERIFY_ROOT??'.local','editor-browser');
 beforeAll(async()=>{
+ await mkdir(evidence,{recursive:true});
  db=await testDatabase();await initializeOwner(db,{password:'p1-browser-owner-password'});
  const repo=new ContentRepository(db);id=await repo.createContent('article');await repo.saveDraft(id,{title:'浏览器测试',body:'# 正文\n\n开始',slug:'browser-example'},0);
  const verificationRoot=process.env.SITE_VERIFY_ROOT?resolve(process.env.SITE_VERIFY_ROOT,'editor-browser'):undefined;
@@ -49,4 +50,17 @@ it('keeps two-tab conflicts and server restore from leaving stale metadata in a 
  await page.getByLabel('标题',{exact:true}).fill('first tab title');await page.waitForFunction(()=>document.querySelector('[role="status"]')?.textContent?.includes('已保存'));
  await other.getByLabel('标题',{exact:true}).fill('second tab local');await other.getByRole('heading',{name:'两份稿件发生冲突'}).waitFor();
  expect(await other.getByLabel('标题',{exact:true}).inputValue()).toBe('second tab local');await other.close();
+});
+it('shows malformed publication input as a definite rejection without querying an operation result',async()=>{
+ const repo=new ContentRepository(db);const rejectedId=await repo.createContent('article');await repo.saveDraft(rejectedId,{title:'格式拒绝验收',slug:'browser-invalid-publication',body:'不能公开'},0);
+ await page.goto(`${base}/workspace/content/${rejectedId}/publish`);
+ const requests:string[]=[];const track=(request:import('@playwright/test').Request)=>{if(request.url().includes(`/content/${rejectedId}/publish/api`))requests.push(request.method());};page.on('request',track);
+ try{
+  await page.route('**/publish/api',async route=>{
+   const input=JSON.parse(route.request().postData()!);const response=await route.fetch({postData:JSON.stringify({...input,important:'true'})});await route.fulfill({response});
+  },{times:1});
+  await page.getByRole('button',{name:'确认发布',exact:true}).click();await page.getByText('发布请求格式无效',{exact:true}).waitFor();
+  expect(requests).toEqual(['POST']);expect(await page.getByRole('button',{name:'再次查询操作结果'}).count()).toBe(0);
+  expect((await db.query('SELECT public_version_id FROM content_items WHERE id=$1',[rejectedId])).rows[0].public_version_id).toBeNull();expect((await db.query('SELECT * FROM publication_operations WHERE content_id=$1',[rejectedId])).rowCount).toBe(0);
+ }finally{page.off('request',track);}
 });

@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import sharp from 'sharp';
 import {testDatabase} from '../helpers/database.js';
+import {getTestDatabaseUrl} from '../../scripts/integration-database.mjs';
 import {MediaService} from '../../src/lib/server/media/service.js';
 vi.mock('node:fs/promises',async(importOriginal)=>{const real=await importOriginal<typeof import('node:fs/promises')>();return {...real,statfs:async(path:string)=>({...await real.statfs(path),blocks:100,bavail:50})};});
 const pool=await testDatabase();afterAll(()=>pool.end());
@@ -33,7 +34,7 @@ it('failed processing retains bytes for retry and serializes processors',async()
  expect((await pool.query('SELECT * FROM media_variants WHERE media_key=$1',[item.key])).rowCount).toBe(2);
 });
 it('processes with a one-connection pool without nested-pool deadlock',async()=>{
- const {Pool}=await import('pg');const single=new Pool({connectionString:process.env.DATABASE_URL,options:pool.options.options,max:1,connectionTimeoutMillis:150});
+ const {Pool}=await import('pg');const single=new Pool({connectionString:getTestDatabaseUrl(),options:pool.options.options,max:1,connectionTimeoutMillis:150});
  try{const root=await mkdtemp(join(tmpdir(),'personal-site-p1-single-'));const service=new MediaService(single,root);const bytes=await sharp({create:{width:2,height:2,channels:3,background:'#fff'}}).png().toBuffer();const item=await service.stageUpload({name:'x.png',bytes});await service.process(item.key);expect((await service.get(item.key)).state).toBe('ready');}finally{await single.end();}
 });
 it('tracks draft, history and scheduled references without publishing their variants',async()=>{

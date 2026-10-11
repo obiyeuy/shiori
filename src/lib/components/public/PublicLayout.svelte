@@ -7,7 +7,7 @@
  import {afterNavigate} from '$app/navigation';
  import type {PublicRow} from '$lib/content/public';
  import {publicLabels} from '$lib/content/public';
- import type {PublicDetailNavigation} from '$lib/server/public-queries';
+ import type {PublicDetailNavigation} from '$lib/content/public';
  import CategoryBar from './CategoryBar.svelte';
  import ReadingSidebar from './ReadingSidebar.svelte';
  import {page} from '$app/state';
@@ -15,8 +15,11 @@
  import SceneBanner, {type Banner} from './SceneBanner.svelte';
  import ContextSidebar from './ContextSidebar.svelte';
  import MusicPlayer from './MusicPlayer.svelte';
- let {children,tools=false,siteName='个人综合站',intro='记录想法、分享作品，收藏日常。',banner=null,status=null,socialLinks=[],contextKind='listing'}:{children:Snippet;tools?:boolean;siteName?:string;intro?:string;banner?:Banner|null;status?:{text:string;updatedAt:string|null}|null;socialLinks?:{label:string;url:string}[];contextKind?:'home'|'listing'|'detail'|'collection'|'search'|'static'}=$props();
- let theme=$state('system');let hue=$state(275);let fontSize=$state('normal');let menuOpen=$state(false);let scrollY=$state(0);let settingsOpen=$state(false);let backdrop=$state(true);let reducedMotion=$state(false);let menuButton:HTMLButtonElement;let colorButton:HTMLButtonElement;
+ type PublicTheme={accent:'purple'|'blue'|'pink'|'yellow'|'graphite';hue:number;mode:'system'|'light'|'dark';sceneBackground:boolean};
+ const defaultPublicTheme:PublicTheme={accent:'purple',hue:275,mode:'system',sceneBackground:true};
+ let {children,tools=false,publicTheme=defaultPublicTheme,siteName='个人综合站',intro='记录想法、分享作品，收藏日常。',banner=null,status=null,socialLinks=[],contextKind='listing'}:{children:Snippet;tools?:boolean;publicTheme?:PublicTheme;siteName?:string;intro?:string;banner?:Banner|null;status?:{text:string;updatedAt:string|null}|null;socialLinks?:{label:string;url:string}[];contextKind?:'home'|'listing'|'detail'|'collection'|'search'|'static'}=$props();
+ const themeBootstrap=$derived('<script>(function(){var p='+JSON.stringify(publicTheme)+',r=document.documentElement;r.dataset.color=p.accent;r.dataset.theme=p.mode;r.style.setProperty("--palette-hue",p.hue);try{var t=localStorage.getItem("theme"),h=localStorage.getItem("color-hue");if(["system","light","dark"].includes(t))r.dataset.theme=t;if(h!==null&&Number.isFinite(Number(h)))r.style.setProperty("--palette-hue",Number(h));}catch(e){}})();<'+'/script>');
+ let theme=$state('system');let hue=$state(275);let fontSize=$state('normal');let menuOpen=$state(false);let scrollY=$state(0);let settingsOpen=$state(false);let backdrop=$state(true);let menuButton:HTMLButtonElement;let colorButton:HTMLButtonElement;
  const home=$derived(page.url.pathname === '/');
  const homeStats=$derived([
   {label:'近期记录',value:Array.isArray(page.data.updates)?page.data.updates.length:0},
@@ -39,7 +42,6 @@
  });
  onMount(()=>()=>entryAnimation?.cancel());
  const showScene=$derived(sceneMode !== 'off');
- function setBackdrop(value:boolean){backdrop=value;document.documentElement.dataset.sceneBackground=String(value);try{localStorage.setItem('scene-background',String(value));}catch{/* optional */}}
  const links=[['/','首页','home'],['/articles','文章','articles'],['/notes','笔记','notes'],['/moments','动态','moments'],['/projects','作品','projects']];
  const extraLinks=[['/resources','资源','resources'],['/tags','标签','tags'],['/series','系列','series'],['/about','关于','about']];
  let moreOpen=$state(false);
@@ -50,9 +52,9 @@
  $effect(()=>{void page.url.pathname;moreOpen=false;settingsOpen=false;menuOpen=false;});
  const activePath=$derived(page.url.pathname);
  const isActive=(href:string)=>activePath===href||activePath.startsWith(`${href}/`);
- function setHue(value:number){hue=value;document.documentElement.style.setProperty('--palette-hue',String(value));try{localStorage.setItem('color-hue',String(value));}catch{/* optional */}}
+ function setHue(value:number,persist=true){hue=value;document.documentElement.style.setProperty('--palette-hue',String(value));if(persist)try{localStorage.setItem('color-hue',String(value));}catch{/* optional */}}
  function setFontSize(value:string){fontSize=value;document.documentElement.dataset.fontSize=value;try{localStorage.setItem('font-size',value);localStorage.setItem('font-scale-version','2');}catch{/* optional */}}
- function setTheme(value:string){theme=value;document.documentElement.dataset.theme=value;try{localStorage.setItem('theme',value);}catch{/* optional */}}
+ function setTheme(value:string,persist=true){theme=value;document.documentElement.dataset.theme=value;if(persist)try{localStorage.setItem('theme',value);}catch{/* optional */}}
  const themeOptions=[{value:'system',label:'跟随系统',icon:'system'},{value:'light',label:'浅色',icon:'sun'},{value:'dark',label:'深色',icon:'moon'}];
  const themeIndex=$derived(Math.max(0,themeOptions.findIndex(item=>item.value===theme)));
  const currentTheme=$derived(themeOptions[themeIndex]);
@@ -63,13 +65,13 @@
  const fontIndex=$derived(Math.max(0,fontOptions.findIndex(item=>item.value===fontSize)));
  const fontHint=$derived('字号：'+fontOptions[fontIndex].label+'；点击切换为'+fontOptions[(fontIndex+1)%3].label);
  function cycleFont(){setFontSize(fontOptions[(fontIndex+1)%3].value);}
- function setMotion(value:boolean){reducedMotion=value;document.documentElement.dataset.motion=value?'reduced':'full';try{localStorage.setItem('motion',value?'reduced':'full');}catch{/* optional */}}
+ function setMotion(value:boolean){document.documentElement.dataset.motion=value?'reduced':'full';try{localStorage.setItem('motion',value?'reduced':'full');}catch{/* optional */}}
  function closeMenu(){menuOpen=false;menuButton?.focus();}
  function closeColorSettings(){settingsOpen=false;colorButton?.focus();}
- onMount(()=>{try{const value=localStorage.getItem('theme');if(value&&['light','dark','system'].includes(value))setTheme(value);const savedBackdrop=localStorage.getItem('scene-background');if(savedBackdrop!==null)backdrop=savedBackdrop!=='false';document.documentElement.dataset.sceneBackground=String(backdrop);const motion=localStorage.getItem('motion');if(motion==='reduced')setMotion(true);const savedHue=localStorage.getItem('color-hue');if(savedHue&&Number.isFinite(Number(savedHue)))setHue(Number(savedHue));const savedFont=localStorage.getItem('font-size');const oldScale=localStorage.getItem('font-scale-version')!=='2';if(savedFont&&['small','normal','large'].includes(savedFont))setFontSize(oldScale&&savedFont==='large'?'normal':savedFont);}catch{/* optional */}});
+ onMount(()=>{try{setTheme(publicTheme.mode,false);setHue(publicTheme.hue,false);backdrop=publicTheme.sceneBackground;document.documentElement.dataset.color=publicTheme.accent;document.documentElement.dataset.sceneBackground=String(backdrop);const value=localStorage.getItem('theme');if(value&&['light','dark','system'].includes(value))setTheme(value);const savedBackdrop=localStorage.getItem('scene-background');if(savedBackdrop!==null)backdrop=savedBackdrop!=='false';document.documentElement.dataset.sceneBackground=String(backdrop);const motion=localStorage.getItem('motion');if(motion==='reduced')setMotion(true);const savedHue=localStorage.getItem('color-hue');if(savedHue&&Number.isFinite(Number(savedHue)))setHue(Number(savedHue));const savedFont=localStorage.getItem('font-size');const oldScale=localStorage.getItem('font-scale-version')!=='2';if(savedFont&&['small','normal','large'].includes(savedFont))setFontSize(oldScale&&savedFont==='large'?'normal':savedFont);}catch{/* optional */}});
 </script>
 <svelte:window bind:scrollY onkeydown={e=>{if(e.key==='Escape'){if(settingsOpen)closeColorSettings();else if(menuOpen)closeMenu();else moreOpen=false;}}} />
-<svelte:head><meta name="color-scheme" content="light dark" /></svelte:head>
+<svelte:head><meta name="color-scheme" content="light dark" />{@html themeBootstrap}</svelte:head>
 <a class="skip" href="#public-main">跳到主要内容</a>
 <header use:dismissOnLeave={{open:menuOpen,close:()=>menuOpen=false}} class="site-header" class:scene-header={showScene} class:over-scene={showScene && scrollY<sceneThreshold && !menuOpen}>
  <div class="nav-inner">

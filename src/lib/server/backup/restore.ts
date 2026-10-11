@@ -4,7 +4,11 @@ export async function runIsolatedRestore(input:{directory:string;encryptionKey:B
  const started=Date.now(),verified=await verifyBackupSet(input.directory,input.encryptionKey,input.publicKey);const url=new URL(input.adminUrl);if(url.search)throw new Error('恢复连接不允许查询参数覆盖');if(!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw new Error('演练仅允许本机独立数据库');
  const name='restore_'+randomUUID().replaceAll('-',''),output=resolve(input.outputRoot,name);await mkdir(output,{recursive:true,mode:0o700});
  if(verified.database.tables.some(t=>!order.includes(t.name)))throw new Error('备份含未知表，必须先升级恢复工具');
- const admin=new Pool({connectionString:input.adminUrl});try{await admin.query(`CREATE DATABASE ${name}`);}finally{await admin.end();}
+ const admin=new Pool({connectionString:input.adminUrl});try{
+  const {rows:[role]}=await admin.query("SELECT rolsuper,rolcreatedb FROM pg_roles WHERE rolname=current_user");
+  if(!role?.rolsuper&&!role?.rolcreatedb)throw new Error('恢复演练需要 PostgreSQL CREATEDB 权限；当前角色不能创建隔离数据库');
+  await admin.query(`CREATE DATABASE ${name}`);
+ }finally{await admin.end();}
  url.pathname='/'+name;const pool=new Pool({connectionString:url.href});
  try{
   for(const migration of verified.database.migrations)await applyMigration(pool,migration.name,migration.sql);

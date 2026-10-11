@@ -8,7 +8,7 @@
   xhr.onerror=()=>{uploadStatus='上传结果待确认，文件可能已接收；请核对媒体记录';};xhr.onabort=()=>{uploadStatus='传输已取消，已接收文件不会删除';};xhr.send(file);
  }
  async function retry(){if(!item)return;uploadStatus='处理中';try{const r=await fetch(`/workspace/uploads?retry=${item.key}`,{method:'POST'});const data=await r.json();if(!r.ok)throw new Error(data.error);item=data;uploadStatus=data.state==='ready'?'就绪':'失败';}catch(e){uploadStatus=e instanceof Error?e.message:'重试失败';}}
- function insert(){if(!item)return;const download=!item.mime.startsWith('image/')||item.animated||original;oninsert(`${download?'':'!'}[${description.replace(/[\[\]\\]/g,'')||'附件'}](media:${item.key}${download?'/original':''})`);}
+ function insert(){if(!item)return;const download=!item.mime.startsWith('image/')||item.animated||original;oninsert(`${download?'':'!'}[${description.replace(/[[\]\\]/g,'')||'附件'}](media:${item.key}${download?'/original':''})`);}
 </script>
 <section class="media-insert" aria-label="插入媒体">
  <h3>媒体</h3><p class="muted">原图受保护。展示图在发布成功后公开；动画、PDF、视频需明确公开原文件。</p>

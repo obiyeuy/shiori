@@ -1,40 +1,48 @@
 <script lang="ts">
  import {onMount,tick} from 'svelte';
  import {afterNavigate} from '$app/navigation';
- import {filterTracks,formatTime,readMusicState,MUSIC_STORAGE_KEY,type Track} from '$lib/client/music';
+ import {filterTracks,formatTime,parsePlaylistResponse,playlistFailureMessage,readMusicState,MUSIC_STORAGE_KEY,type Track} from '$lib/client/music';
  import NavIcon from './NavIcon.svelte';
- let tracks=$state<Track[]>([]),index=$state(0),audio=$state<HTMLAudioElement>(),dialog=$state<HTMLDialogElement>();
+ let tracks=$state<Track[]>([]),index=$state(0),audio=$state<HTMLAudioElement>(),dialog=$state<HTMLDialogElement>(),sourceId=$state<string|null>(null);
  let loading=$state(true),error=$state(''),playing=$state(false),buffering=$state(false),expanded=$state(false),minimized=$state(false);
  let progress=$state(0),duration=$state(0),volume=$state(1),view=$state<'now'|'list'>('now'),query=$state(''),failedCover=$state('');
- let pendingSeek=0,lastSaved=0,ready=false,opener:HTMLElement|null=null;
+ let pendingSeek=0,lastSaved=0,ready=false,opener:HTMLElement|null=null,playbackGeneration=0,activePlaybackGeneration=0;
+ let playlistError=$state('');
+ const displayError=$derived(error||playlistError);
  const current=$derived(tracks[index]);
  const filtered=$derived(filterTracks(tracks,query));
  const total=$derived(duration||current?.duration||0);
  function persist(){
   if(!ready||!current)return;
-  try{localStorage.setItem(MUSIC_STORAGE_KEY,JSON.stringify({track:current,progress:audio?.currentTime??progress,volume}));}catch{/* Storage may be unavailable. */}
+  try{const currentTime=pendingSeek>0?pendingSeek:audio&&sourceId===current.id&&audio.readyState>=1?audio.currentTime:progress;localStorage.setItem(MUSIC_STORAGE_KEY,JSON.stringify({track:current,progress:currentTime,volume}));}catch{/* Storage may be unavailable. */}
  }
  async function load(){
-  loading=true;error='';
+  loading=true;playlistError='';
   try{
-   const response=await fetch('/api/music/playlist');const body=await response.json();
-   if(!response.ok)throw new Error(body.error||'音乐服务暂不可用');
-   const incoming:Track[]=body.items??[];const selected=current;
+   const response=await fetch('/api/music/playlist');const body:unknown=await response.json();
+   if(!response.ok)throw new Error(playlistFailureMessage(body));
+   const incoming=parsePlaylistResponse(body);const selected=current;
    if(selected&&!incoming.some(track=>track.id===selected.id))incoming.unshift(selected);
    tracks=incoming;index=selected?Math.max(0,tracks.findIndex(track=>track.id===selected.id)):0;
-   if(!tracks.length)error='暂无可播放曲目';
-  }catch(e){error=e instanceof Error?e.message:'音乐服务暂不可用';}finally{loading=false;}
+   return true;
+  }catch(e){playlistError=e instanceof Error?playlistFailureMessage({error:e.message}):'音乐服务暂不可用';return false;}finally{loading=false;}
  }
  async function playCurrent(){
   if(!audio||!current)return;error='';
-  try{await audio.play();}catch{playing=false;buffering=false;error='播放失败，请重试或换一首';}
+  const generation=playbackGeneration;
+  try{
+   if(sourceId!==current.id){sourceId=current.id;activePlaybackGeneration=0;await tick();audio.load();}
+   if(generation!==playbackGeneration||!audio||!current||sourceId!==current.id)return;
+   await audio.play();
+   if(generation===playbackGeneration)activePlaybackGeneration=generation;
+  }catch{if(generation===playbackGeneration){playing=false;buffering=false;error='播放失败，请重试或换一首';}}
  }
  function toggle(){if(!audio||!current)return;if(audio.paused)void playCurrent();else audio.pause();}
  async function choose(nextIndex:number){
   if(nextIndex<0||nextIndex>=tracks.length)return;
   if(nextIndex===index){await playCurrent();return;}
-  pendingSeek=0;progress=0;duration=0;error='';buffering=false;index=nextIndex;
-  await tick();audio?.load();persist();await playCurrent();
+  playbackGeneration++;pendingSeek=0;progress=0;duration=0;error='';buffering=false;index=nextIndex;sourceId=null;if(audio)audio.currentTime=0;
+  await tick();persist();await playCurrent();
  }
  function next(){if(tracks.length)void choose((index+1)%tracks.length);}
  function previous(){if(tracks.length)void choose((index-1+tracks.length)%tracks.length);}
@@ -42,8 +50,8 @@
   duration=Number.isFinite(audio?.duration)?audio!.duration:current?.duration??0;
   if(audio&&pendingSeek>0){audio.currentTime=Math.min(pendingSeek,duration||pendingSeek);progress=audio.currentTime;pendingSeek=0;}
  }
- function timeupdate(){progress=audio?.currentTime??0;if(Date.now()-lastSaved>5000){persist();lastSaved=Date.now();}}
- function seek(value:number){if(audio){audio.currentTime=value;progress=value;persist();}}
+ function timeupdate(){if(!audio||sourceId!==current?.id||audio.readyState<1||pendingSeek>0)return;progress=audio.currentTime;if(Date.now()-lastSaved>5000){persist();lastSaved=Date.now();}}
+ function seek(value:number){progress=value;if(audio&&sourceId===current?.id&&audio.readyState>=1){audio.currentTime=value;pendingSeek=0;}else pendingSeek=value;persist();}
  function setVolume(value:number){volume=value;if(audio)audio.volume=value;persist();}
  async function open(tab:'now'|'list'='now'){
   opener=document.activeElement instanceof HTMLElement?document.activeElement:null;view=tab;minimized=false;expanded=true;
@@ -51,7 +59,11 @@
  }
  function close(){dialog?.close();}
  function closed(){expanded=false;if(opener?.isConnected)opener.focus();}
- function retry(){if(current)void playCurrent();else void load();}
+ async function retry(){
+  if(error&&current){pendingSeek=progress;playbackGeneration++;sourceId=null;await tick();await playCurrent();}
+  else await load();
+ }
+ function audioError(){if(activePlaybackGeneration!==playbackGeneration||sourceId!==current?.id)return;buffering=false;playing=false;error='曲目暂不可播放，请重试或换一首';}
  function dock(node:HTMLElement){
   const original=node.parentElement;const media=window.matchMedia('(max-width:760px)');
   const place=()=>{const target=media.matches?document.body:document.getElementById('music-sidebar-slot');(target??original)?.appendChild(node);};
@@ -68,7 +80,7 @@
  });
 </script>
 {#if current}
- <audio bind:this={audio} src={current.streamUrl} volume={volume} preload="metadata" onloadedmetadata={metadata} ontimeupdate={timeupdate} onplay={()=>{playing=true;persist();}} onpause={()=>{playing=false;persist();}} onwaiting={()=>buffering=true} oncanplay={()=>buffering=false} onerror={()=>{buffering=false;playing=false;error='曲目暂不可播放，请重试或换一首';}} onended={next}></audio>
+ <audio bind:this={audio} src={sourceId===current.id?current.streamUrl:undefined} volume={volume} preload="none" onloadedmetadata={metadata} ontimeupdate={timeupdate} onplay={()=>{playing=true;persist();}} onpause={()=>{playing=false;persist();}} onwaiting={()=>buffering=true} oncanplay={()=>buffering=false} onerror={audioError} onended={next}></audio>
 {/if}
 {#snippet artwork(track:Track|undefined,large=false)}
  <span class="artwork" class:large >
@@ -78,7 +90,7 @@
 <section use:dock class="music-player" class:minimized aria-label="音乐播放器">
  <div class="compact-player">
   <button class="song-entry" type="button" aria-label={`展开播放器：${current?.title??'音乐空间'}`} aria-expanded={expanded} onclick={()=>void open()}>
-   {@render artwork(current)}<span class="compact-copy"><span class="music-kicker">音乐空间</span><strong>{current?.title??(loading?'正在读取音乐…':'听一首喜欢的歌')}</strong><small>{error||current?.artist||'随时播放，陪伴阅读'}</small></span>
+   {@render artwork(current)}<span class="compact-copy"><span class="music-kicker">音乐空间</span><strong>{current?.title??(loading?'正在读取音乐…':'听一首喜欢的歌')}</strong><small>{displayError||current?.artist||'随时播放，陪伴阅读'}</small></span>
   </button>
   <button class="icon-button play-button" type="button" disabled={!current} aria-label={playing?'暂停当前曲目':'播放当前曲目'} onclick={toggle}><NavIcon name={playing?'pause':'play'} size={18}/></button>
   <button class="icon-button list-button" type="button" aria-label="打开歌曲列表" onclick={()=>void open('list')}><NavIcon name="list" size={19}/></button>
@@ -103,9 +115,9 @@
   <label class="search-label" for="music-search">查找歌曲</label><div class="music-search"><NavIcon name="search" size={17}/><input id="music-search" type="search" bind:value={query} placeholder="歌名、歌手或专辑"/></div>
   {#if loading}<p class="player-status" role="status">正在读取歌曲…</p>{/if}
   <ol class="track-list">{#each filtered as track (track.id)}<li><button type="button" class:current={track.id===current?.id} aria-current={track.id===current?.id?'true':undefined} onclick={()=>void choose(tracks.findIndex(item=>item.id===track.id))}><span class="track-indicator"><NavIcon name={track.id===current?.id?'music':'play'} size={16}/></span><span class="track-copy"><strong>{track.title}</strong><small>{track.artist}{#if track.album} · {track.album}{/if}</small></span><span class="track-duration">{formatTime(track.duration??0)}</span></button></li>{/each}</ol>
-  {#if !loading&&!filtered.length}<p class="player-status" role="status">{query?'没有找到匹配的歌曲，试试其他关键词。':'暂无歌曲。'}</p>{/if}
+  {#if !loading&&!playlistError&&!filtered.length}<p class="player-status" role="status">{query?'没有找到匹配的歌曲，试试其他关键词。':'暂无歌曲。'}</p>{/if}
  {/if}
- {#if error}<div class="player-error" role="alert"><span>{error}</span><button type="button" onclick={retry}>重试</button></div>{/if}
+ {#if displayError}<div class="player-error" role="alert"><span>{displayError}</span><button type="button" onclick={retry}>重试</button></div>{/if}
  <p class="panel-note">收起面板后，音乐仍会继续播放。</p>
 </dialog>
 <style>

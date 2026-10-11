@@ -9,7 +9,8 @@ it('only current pointers reach home/list/details; aliases use correct type path
  const id=await repo.createContent('resource');await repo.saveDraft(id,{title:'公开资源',slug:'old',description:'描述',sourceName:'来源',sourceUrl:'https://example.com'},0);await pub.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});
  await repo.saveDraft(id,{slug:'new'},1);await pub.publishNow(id,{key:randomUUID(),revision:2,expectedScheduleRevision:null});
  expect(await getPublicDetail(db,'resource','old')).toEqual({redirect:'/resources/new'});
- await pub.withdrawPublication(id);expect(await getPublicDetail(db,'resource','new')).toBeNull();
+ const current=(await db.query('SELECT public_version_id FROM content_items WHERE id=$1',[id])).rows[0].public_version_id;
+ await pub.withdrawPublication(id,{key:randomUUID(),expectedPublicVersionId:current,expectedScheduleRevision:null});expect(await getPublicDetail(db,'resource','new')).toBeNull();
  // Deliberately stale projection must not grant visibility after withdrawal.
  const v=(await db.query('SELECT * FROM versions WHERE content_id=$1 ORDER BY created_at DESC LIMIT 1',[id])).rows[0];
  await db.query("INSERT INTO public_content(content_id,version_id,type,slug,title,summary,body_text,rendered_html,payload,published_at,rss_id) VALUES($1,$2,'resource','new','stale','s','','',$3,now(),$4)",[id,v.id,v.payload,`urn:uuid:${id}`]);

@@ -24,7 +24,8 @@ beforeAll(async()=>{
   const id=await repo.createContent(payload.type);ids[label]=id;await repo.saveDraft(id,{...payload,slug:label.toLowerCase()},0);
   if(label!=='E')await publish.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});
  }
- await publish.withdrawPublication(ids.F);
+ const current=(await db.query('SELECT public_version_id FROM content_items WHERE id=$1',[ids.F])).rows[0].public_version_id;
+ await publish.withdrawPublication(ids.F,{key:randomUUID(),expectedPublicVersionId:current,expectedScheduleRevision:null});
  await db.query("INSERT INTO service_links(id,name,url,status) VALUES($1,'服务唯一词松针','http://localhost','unchecked')",[randomUUID()]);
 });
 const resultIds=async(q:string,type?:string[],tags?:string[])=>(await searchPublic(db,{q,type,tag:tags})).items.map(x=>x.content_id);

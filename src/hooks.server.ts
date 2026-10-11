@@ -8,6 +8,14 @@ const privateHeaders={
  'referrer-policy':'same-origin',
  'x-content-type-options':'nosniff'
 };
+const localHosts=new Set(['localhost','127.0.0.1','[::1]']);
+function localAliasRedirect(event:Parameters<Handle>[0]['event'],canonical:string):Response|null{
+ if(!['GET','HEAD'].includes(event.request.method))return null;
+ const host=event.request.headers.get('host');if(!host||!/^(localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(host))return null;
+ let requested:URL,trusted:URL;try{trusted=new URL(canonical);requested=new URL(`${trusted.protocol}//${host}`);}catch{return null;}
+ if(!localHosts.has(trusted.hostname)||requested.port!==trusted.port||requested.hostname===trusted.hostname)return null;
+ return new Response(null,{status:303,headers:{...privateHeaders,location:`${canonical}${event.url.pathname}${event.url.search}`} });
+}
 export const handle:Handle=async({event,resolve})=>{
  let path:string;
  try{path=event.route.id ?? decodeURI(event.url.pathname);}catch{throw error(400,'无效路径');}
@@ -16,6 +24,7 @@ export const handle:Handle=async({event,resolve})=>{
  event.locals.owner=null;
  if(!privatePath&&!authPath)return resolve(event);
  const config=runtimeConfigFromEnv();
+ const aliasRedirect=localAliasRedirect(event,config.publicSiteUrl);if(aliasRedirect)return aliasRedirect;
  if(!['GET','HEAD','OPTIONS'].includes(event.request.method) && !verifyCsrf(event.request.headers.get('origin'),config.publicSiteUrl)){
   return new Response('请求来源无效',{status:403,headers:privateHeaders});
  }

@@ -13,7 +13,7 @@ beforeAll(async()=>{
 afterAll(async()=>{await browser?.close();if(server?.exitCode===null){server.kill('SIGTERM');await new Promise<void>(r=>server.once('exit',()=>r()));}await db?.end();});
 it('protects every workspace page and renders meaningful empty operational states',async()=>{
  for(const route of ['content','media','schedules','tags','series','comments','services','settings','security']){expect((await fetch(base+'/workspace/'+route,{redirect:'manual'})).status).toBe(303);await page.goto(base+'/workspace/'+route);expect(await page.locator('h1').count()).toBe(1);}
- await page.goto(base+'/workspace');await page.getByText('未配置',{exact:true}).first().waitFor();await page.getByText('尚无记录',{exact:true}).waitFor();
+ await page.goto(base+'/workspace');await page.locator('summary').filter({hasText:'运行状态'}).click();await page.getByText('未配置',{exact:true}).first().waitFor();await page.getByText('尚无记录',{exact:true}).waitFor();
  const response=await page.request.post(base+'/workspace/tags',{headers:{origin:'https://evil.example'},form:{name:'不应写入'}});expect(response.status()).toBe(403);
  expect((await db.query("SELECT count(*) FROM tags WHERE name='不应写入'")).rows[0].count).toBe('0');expect(errors).toEqual([]);
 });
@@ -31,7 +31,7 @@ it('uses a separate mobile drawer with focus return and tolerates enlarged text'
  expect(errors).toEqual([]);
 });
 it('saves site identity and preserves settings when reauthentication is required',async()=>{
- await page.setViewportSize({width:1440,height:1000});await page.goto(base+'/workspace/settings');await page.getByLabel('站点名称',{exact:true}).fill('浏览器站点');await page.getByRole('button',{name:'保存站点设置',exact:true}).click();await page.getByText('站点设置已保存',{exact:true}).waitFor().catch(async()=>{throw new Error(await page.locator('body').innerText()+' SERVER '+log);});
+ await page.setViewportSize({width:1440,height:1000});await page.goto(base+'/workspace/settings');await page.getByLabel('站点名称',{exact:true}).fill('浏览器站点');await page.getByRole('button',{name:'保存公开站设置',exact:true}).click();await page.getByText('公开站设置已保存',{exact:true}).waitFor().catch(async()=>{throw new Error(await page.locator('body').innerText()+' SERVER '+log);});
  await page.goto(base);expect(await page.getByRole('link',{name:'浏览器站点首页',exact:true}).count()).toBe(1);
- await db.query("UPDATE sessions SET reauthenticated_at=now()-interval '11 minutes'");await page.goto(base+'/workspace/settings');await page.getByLabel('站点名称',{exact:true}).fill('保留输入');await page.getByRole('button',{name:'保存站点设置',exact:true}).click();await page.getByRole('alert').waitFor();expect(await page.getByLabel('站点名称',{exact:true}).inputValue()).toBe('保留输入');
+ await db.query("UPDATE sessions SET reauthenticated_at=now()-interval '11 minutes'");await page.goto(base+'/workspace/settings');await page.getByLabel('站点名称',{exact:true}).fill('保留输入');await page.getByRole('button',{name:'保存公开站设置',exact:true}).click();await page.getByRole('alert').waitFor();expect(await page.getByLabel('站点名称',{exact:true}).inputValue()).toBe('保留输入');
 });

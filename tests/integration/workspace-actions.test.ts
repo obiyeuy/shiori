@@ -62,3 +62,12 @@ it('requires explicit authorization before site banner grants a public display v
  await expect(workspace.saveSettings(owner,input)).rejects.toThrow('公开授权');
  await workspace.saveSettings(owner,{...input,grantBanner:true});expect((await db.query("SELECT public_at FROM media_variants WHERE media_key=$1 AND variant='display'",[key])).rows[0].public_at).toBeInstanceOf(Date);
 });
+
+it('persists public theme and rejects unknown presets or out of range hue',async()=>{
+ const input={siteName:'个人站',intro:'介绍',featured:[],projects:[],giscus:{enabled:false},publicTheme:{accent:'blue',hue:235,mode:'light',sceneBackground:false}};
+ await db.query('UPDATE sessions SET reauthenticated_at=now() WHERE id=$1',[owner.sessionId]);
+ await workspace.saveSettings(owner,input);
+ expect((await db.query("SELECT value FROM site_settings WHERE key='public_theme'")).rows[0].value).toEqual(input.publicTheme);
+ await expect(workspace.saveSettings(owner,{...input,publicTheme:{...input.publicTheme,hue:361}})).rejects.toThrow();
+ await expect(workspace.saveSettings(owner,{...input,publicTheme:{...input.publicTheme,accent:'unknown'}})).rejects.toThrow();
+});

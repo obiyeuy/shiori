@@ -1,7 +1,7 @@
 <script lang="ts">
  import type {PublicRow} from '$lib/content/public';
  import {publicLabels} from '$lib/content/public';
- import type {PublicDetailNavigation} from '$lib/server/public-queries';
+ import type {PublicDetailNavigation} from '$lib/content/public';
  import ReadingContext from './ReadingContext.svelte';
  import ContextSidebar from './ContextSidebar.svelte';
  import {decorateHeadings} from './reading-context';

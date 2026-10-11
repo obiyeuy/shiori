@@ -1,5 +1,5 @@
-export const contentTypes = ['article', 'note', 'moment', 'project', 'tool', 'resource'] as const;
-export type ContentType = (typeof contentTypes)[number];
+import type {ContentType} from '../../content/types.js';
+export {contentTypes,type ContentType} from '../../content/types.js';
 
 export type DraftInput = {
   type: ContentType;

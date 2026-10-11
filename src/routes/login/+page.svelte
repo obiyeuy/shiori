@@ -1,5 +1,64 @@
-<script lang="ts">import type {ActionData} from './$types';let {form}:{form:ActionData}=$props();</script>
-<svelte:head><title>站长登录</title></svelte:head>
-<main class="login-page"><div class="login-scene" aria-hidden="true"><img src="/images/chihiro-night.webp" alt="" /></div><a class="back" href="/">← 返回公开站</a><section class="login-card"><p class="eyebrow">PRIVATE AREA</p><h1>欢迎回来。</h1><p class="muted">登录后进入内容编辑与站点管理。</p>{#if form?.message}<p id="login-message" class="alert" role="alert" aria-live="assertive">{form.message}</p>{/if}<form method="post"><label for="password">站长密码<input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby={form?.message ? 'login-message' : undefined} maxlength="1024" /></label><button class="primary" type="submit">登录工作台 <span aria-hidden="true">→</span></button></form><div class="divider"><span>或</span></div><a class="github" href="/auth/github">使用 GitHub 登录</a></section></main>
-<style>:global(body){background:var(--canvas)}.login-page{position:relative;overflow:hidden;min-height:100dvh;display:grid;place-items:center;padding:24px}.back{position:absolute;top:24px;left:24px;color:var(--muted);text-decoration:none}.login-scene{position:absolute;inset:0;opacity:.18}.login-scene img{width:100%;height:100%;object-fit:cover}.login-card{position:relative;z-index:1;width:min(100%,440px);padding:40px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-md)}.eyebrow{margin:0 0 12px;color:var(--primary);font:700 12px/1.2 'JetBrains Mono',monospace;letter-spacing:.14em}.login-card h1{margin:0;font-size:42px;letter-spacing:-.05em}.login-card>.muted{margin:10px 0 28px}.alert{padding:12px 14px;border-radius:var(--radius-sm);background:color-mix(in srgb,var(--error) 12%,var(--surface));color:var(--error)}form{display:grid;gap:20px}label{margin:0;font-weight:700}label input{margin-top:7px}.primary{width:100%;background:var(--primary);color:var(--on-primary);border-color:transparent;font-weight:700}.divider{display:flex;align-items:center;gap:12px;margin:24px 0;color:var(--muted);font-size:13px}.divider::before,.divider::after{content:'';height:1px;flex:1;background:var(--line)}.github{display:flex;justify-content:center;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);color:var(--text);text-decoration:none;font-weight:700}.github:hover{background:var(--soft)}.login-card :is(input,button,a):focus-visible{outline:3px solid color-mix(in srgb,var(--focus) 70%,transparent);outline-offset:3px}.login-scene::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,color-mix(in srgb,var(--canvas) 86%,transparent),color-mix(in srgb,var(--primary) 24%,transparent));mix-blend-mode:multiply}.alert{border-left:3px solid var(--error)}@media(max-width:767px){.login-page{padding:16px}.login-card{padding:28px 20px}.back{top:16px;left:16px}.login-card h1{font-size:36px}}
+<script lang="ts">
+ import '$lib/components/ui/tokens.css';
+ import {themeBootstrap} from '$lib/components/ui/theme-bootstrap';
+ import type {ActionData,PageData} from './$types';
+
+ let {form,data}:{form:ActionData;data:PageData}=$props();
+</script>
+
+<svelte:head><title>站长登录</title>{@html themeBootstrap}</svelte:head>
+
+<main class="login-page">
+ <a class="back" href="/"><span>返回公开站</span></a>
+ <div class="login-layout">
+  <section class="login-art" aria-label="败犬女主系列主题插画">
+   <img src="/images/makeine-img_visual09.jpg" alt="" loading="eager" decoding="async" />
+   <div class="art-caption">
+    <p class="art-kicker">PRIVATE AREA</p>
+    <p class="art-copy">把灵感留在这里。</p>
+   </div>
+  </section>
+
+  <section class="login-card" aria-labelledby="login-title">
+   <div class="panel-meta" aria-hidden="true"><span>PRIVATE AREA</span><span>01 / 01</span></div>
+   <div class="login-brand">
+    <img src="/images/makeine-anna.png" alt="" width="36" height="36" aria-hidden="true" />
+    <div><span>站长工作台</span><h1 id="login-title">欢迎回来。</h1></div>
+   </div>
+   <p class="panel-note">仅供站点管理使用</p>
+   {#if form?.message}
+    <p id="login-message" class="alert" role="alert" aria-live="assertive">{form.message}</p>
+   {/if}
+   <form method="post">
+    <label for="password">站长密码<input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby={form?.message ? 'login-message' : undefined} maxlength="1024" /></label>
+    <button class="primary" type="submit">进入工作台</button>
+   </form>
+   {#if data.githubEnabled}
+    <div class="divider"><span>或</span></div>
+    <a class="github" href="/auth/github">使用 GitHub 登录</a>
+   {/if}
+  </section>
+ </div>
+</main>
+
+<style>
+ :global(body){background:#171521}
+ .login-page{position:relative;isolation:isolate;overflow:hidden;min-height:100dvh;background:#171521;color:#fff;font-family:var(--font-display)}
+ .login-page::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--canvas)}
+ .back{position:absolute;top:28px;left:clamp(20px,4vw,64px);z-index:4;display:inline-flex;align-items:center;min-height:44px;color:rgba(255,255,255,.86);text-decoration:none;font-size:.9375rem;transition:color .2s ease}.back:hover{color:#fff}
+ .login-layout{position:relative;z-index:1;width:100%;min-height:100dvh;padding:0;display:block}
+ .login-art{position:absolute;inset:0;isolation:isolate;overflow:hidden;background:#221f2c}
+ .login-art::after{content:'';position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(18,16,28,.04) 0%,rgba(18,16,28,.08) 44%,rgba(18,16,28,.78) 100%),linear-gradient(180deg,rgba(18,16,28,.08) 0%,transparent 35%,rgba(18,16,28,.72) 100%)}
+ .login-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 28%}
+ .art-caption{position:absolute;z-index:2;left:clamp(24px,5vw,80px);bottom:clamp(28px,5vw,64px);color:#fff}.art-kicker{margin:0 0 8px;font:600 .6875rem/1.2 var(--font-mono);letter-spacing:.17em}.art-copy{margin:0;font-size:clamp(1.35rem,2.3vw,1.9rem);font-weight:600;text-shadow:0 2px 18px rgba(0,0,0,.26)}
+ .login-card{--login-ink:#fff;--login-accent:color-mix(in srgb,#e8bd78 70%,var(--primary));position:absolute;right:clamp(36px,8vw,150px);top:50%;z-index:3;transform:translateY(-50%);width:min(36vw,420px);padding:30px 0 30px 36px;display:block;color:var(--login-ink)}
+ .login-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:1px;background:linear-gradient(180deg,transparent,var(--login-accent) 18%,rgba(255,255,255,.45) 50%,transparent 84%)}
+ .login-card::after{content:'';position:absolute;left:-3px;top:0;width:7px;height:56px;border-radius:0 6px 6px 0;background:var(--login-accent);box-shadow:0 0 24px color-mix(in srgb,var(--login-accent) 55%,transparent)}
+ .login-card>*{position:relative;z-index:1}.panel-meta{display:flex;gap:18px;margin-bottom:30px;color:rgba(255,255,255,.64);font:600 .625rem/1.2 var(--font-mono);letter-spacing:.16em}.panel-meta span+span{color:rgba(255,255,255,.4)}
+ .login-brand{display:flex;align-items:center;gap:12px;margin-bottom:16px}.login-brand img{width:40px;height:40px;object-fit:cover;border-radius:var(--radius-sm)}.login-brand div{display:grid;gap:4px}.login-brand span{color:rgba(255,255,255,.65);font:600 .6875rem/1.2 var(--font-mono);letter-spacing:.12em;text-transform:uppercase}.login-card h1{margin:0;color:#fff;font-size:clamp(1.9rem,3vw,2.7rem);letter-spacing:-.05em;line-height:1.2}.panel-note{margin:0 0 30px;color:rgba(255,255,255,.68);font-size:.875rem}
+ .login-card form{display:grid;gap:16px}label{display:grid;gap:7px;margin:0;color:rgba(255,255,255,.82);font-weight:700;font-size:.8125rem}label input{width:100%;margin:0;min-height:48px;padding:8px 0;border:0;border-bottom:1px solid color-mix(in srgb,var(--login-accent) 72%,rgba(255,255,255,.28));border-radius:0;background:transparent;color:#fff;box-shadow:none;appearance:none}label input:focus{border-color:var(--login-accent);box-shadow:0 3px 0 -1px var(--login-accent)}.primary{display:flex;align-items:center;justify-content:center;width:max-content;min-width:144px;min-height:46px;padding:8px 22px;border:0;border-radius:999px;background:var(--login-accent);color:#2a2030;font-weight:700;box-shadow:0 10px 26px rgba(8,6,18,.24)}.primary:hover{background:color-mix(in srgb,var(--login-accent) 78%,#fff);transform:translateY(-1px)}
+ .alert{margin:0 0 18px;padding:10px 14px;border:1px solid rgba(255,255,255,.28);border-left:3px solid var(--error);border-radius:var(--radius-sm);background:rgba(20,16,30,.32);color:#fff;font-size:.8125rem}.divider{display:flex;align-items:center;gap:12px;margin:20px 0 12px;color:rgba(255,255,255,.64);font-size:.75rem}.divider::before,.divider::after{content:'';height:1px;flex:1;background:rgba(255,255,255,.24)}.github{display:flex;justify-content:center;align-items:center;min-height:44px;padding:8px 12px;border:1px solid rgba(255,255,255,.45);border-radius:999px;color:#fff;text-decoration:none;font-weight:700}.github:hover{background:rgba(255,255,255,.12);border-color:#fff}.login-card :is(input,button,a):focus-visible{outline:3px solid color-mix(in srgb,var(--focus) 60%,#fff);outline-offset:3px}.login-card input:focus-visible{outline:0!important;outline-offset:0;box-shadow:0 3px 0 -1px var(--login-accent)!important}
+ @media(max-width:820px){.login-art::after{background:linear-gradient(180deg,rgba(18,16,28,.12),rgba(18,16,28,.04) 30%,rgba(18,16,28,.62) 74%,rgba(18,16,28,.9) 100%)}.login-art img{object-position:42% 24%}.art-caption{left:24px;top:88px;bottom:auto}.login-card{left:20px;right:20px;top:auto;bottom:24px;transform:none;width:auto;padding:22px 0 0 22px}.login-card::before{top:0;bottom:0}.login-card::after{top:0;height:44px}.panel-meta{margin-bottom:18px}.login-brand{margin-bottom:12px}.login-brand img{width:36px;height:36px}.login-card h1{font-size:1.65rem}.panel-note{margin-bottom:20px;font-size:.8125rem}.login-card form{gap:14px}.primary{width:100%;min-width:0}.divider,.github{margin-right:22px}}
+ @media(max-width:480px){.back{top:20px;left:18px}.login-card{left:20px;right:20px;bottom:20px;padding-left:18px}.art-caption{left:20px}.art-copy{font-size:1.3rem}.login-card h1{font-size:1.5rem}}
+ @media(prefers-reduced-motion:reduce){.primary{transition:none}.primary:hover{transform:none}}
 </style>

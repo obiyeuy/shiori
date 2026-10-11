@@ -1,8 +1,9 @@
 import type {Pool} from 'pg';
 import {normalizeSearch,searchTerms,buildSnippet,escapeHtml} from './normalize.js';
-import {publicPaths,type PublicRow} from '../../content/public.js';
+import {publicPaths,type PublicCard,readingMinutes} from '../../content/public.js';
+import {publicCardColumns,publicTagColumns,currentPublic} from '../public-card.js';
 export type SearchInput={q:string;type?:string[];tag?:string[];page?:number};
-export type SearchPage={terms:string[];total:number|null;page:number;items:(PublicRow&{snippet:string})[];error:string|null};
+export type SearchPage={terms:string[];total:number|null;page:number;items:(PublicCard&{snippet:string})[];error:string|null};
 export async function searchPublic(pool:Pool,input:SearchInput):Promise<SearchPage>{
  const query=normalizeSearch(input.q),terms=searchTerms(query),page=input.page??1;
  if(!Number.isSafeInteger(page)||page<1||page>10000)throw new Error('无效页码');
@@ -40,9 +41,9 @@ export async function searchPublic(pool:Pool,input:SearchInput):Promise<SearchPa
    FROM documents WHERE NOT EXISTS(SELECT 1 FROM unnest($1::text[]) t WHERE strpos(nt,t)=0 AND strpos(ng,t)=0 AND strpos(ns,t)=0 AND strpos(nb,t)=0)
   ), page_rows AS (
    SELECT * FROM ranked ORDER BY title_score DESC,tag_score DESC,summary_score DESC,body_score DESC,(strpos(nt,$4)>0) DESC,first_published_at DESC,content_id LIMIT 20 OFFSET $5
-  ) SELECT (SELECT count(*) FROM ranked) AS total,COALESCE((SELECT json_agg(result) FROM (SELECT p.*,r.first_published_at FROM page_rows r JOIN public_content p ON p.content_id=r.content_id ORDER BY r.title_score DESC,r.tag_score DESC,r.summary_score DESC,r.body_score DESC,(strpos(r.nt,$4)>0) DESC,r.first_published_at DESC,r.content_id) result),'[]'::json) AS items`,[terms,types,tags,query,(page-1)*20,...patterns]);
+  ) SELECT (SELECT count(*) FROM ranked) AS total,COALESCE((SELECT json_agg(result) FROM (SELECT ${publicCardColumns},${publicTagColumns},COALESCE(p.payload->>'body',p.body_text) AS __search_body,p.body_text AS __reading_body FROM ${currentPublic} JOIN page_rows r ON p.content_id=r.content_id ORDER BY r.title_score DESC,r.tag_score DESC,r.summary_score DESC,r.body_score DESC,(strpos(r.nt,$4)>0) DESC,r.first_published_at DESC,r.content_id) result),'[]'::json) AS items`,[terms,types,tags,query,(page-1)*20,...patterns]);
   await client.query('COMMIT');
-  return {terms,total:Number(rows[0].total),page,error:null,items:rows[0].items.map((r:PublicRow)=>({...r,snippet:buildSnippet(String(r.payload.body??r.body_text),terms)||escapeHtml(r.summary)}))};
+  return {terms,total:Number(rows[0].total),page,error:null,items:rows[0].items.map((r:PublicCard&{__search_body?:string;__reading_body?:string})=>{const {__search_body,__reading_body,...item}=r;return {...item,reading_minutes:readingMinutes(__reading_body??''),snippet:buildSnippet(__search_body??'',terms)||escapeHtml(r.summary)}})};
  }catch(e){await client.query('ROLLBACK').catch(()=>undefined);if(e instanceof Error&&e.message==='无效标签')throw e;return {terms,total:null,page,items:[],error:'搜索未完成，请重试或缩小查询范围。'};}
  finally{client.release();}
 }

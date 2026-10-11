@@ -5,12 +5,12 @@
  import NavIcon from '$lib/components/public/NavIcon.svelte';
  import {publicHref,publicLabels,publicPaths,type PublicType} from '$lib/content/public';
  let {data}=$props();
- const identity=$derived(data.identity as {siteName:string;intro?:string;banner?:import('$lib/components/public/SceneBanner.svelte').Banner|null;status?:{text:string;updatedAt:string|null}|null;socialLinks?:{label:string;url:string}[]});
+ const identity=$derived(data.identity as {siteName:string;intro?:string;publicTheme?:{accent:'purple'|'blue'|'pink'|'yellow'|'graphite';hue:number;mode:'system'|'light'|'dark';sceneBackground:boolean};banner?:import('$lib/components/public/SceneBanner.svelte').Banner|null;status?:{text:string;updatedAt:string|null}|null;socialLinks?:{label:string;url:string}[]});
  const selectedCount=$derived(data.input.type.length+data.input.tag.length);
  function pageHref(page:number){return searchPageHref(data.input,page);}
 </script>
 <svelte:head><title>搜索 · 个人综合站</title><meta name="robots" content="noindex,follow" /></svelte:head>
-<PublicLayout tools={data.hasTools} siteName={identity.siteName} intro={identity.intro ?? ''} banner={identity.banner ?? null} status={identity.status ?? null} socialLinks={identity.socialLinks ?? []} contextKind="search">
+<PublicLayout tools={data.hasTools} publicTheme={identity.publicTheme} siteName={identity.siteName} intro={identity.intro ?? ''} banner={identity.banner ?? null} status={identity.status ?? null} socialLinks={identity.socialLinks ?? []} contextKind="search">
  <main class="search-page search-workspace">
   <PageHeading title="搜索公开内容" eyebrow="FIND SOMETHING" intro="按关键词、类型和标签找到值得回看的记录。" icon="search"/>
   <form method="GET" action="/search" class="search-filters">
@@ -32,7 +32,7 @@
     {:else}<ol>
      {#each data.result.items as item (item.version_id)}
       <li><a class="result-title" href={publicHref(item.type as PublicType,item.slug)}><h2>{item.title||item.summary||publicLabels[item.type]}</h2></a>
-       <p class="result-meta"><span><NavIcon name={publicPaths[item.type]} size={12}/>{publicLabels[item.type]}</span><span><NavIcon name="calendar" size={12}/>{new Date(item.first_published_at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}</span><span><NavIcon name="clock" size={12}/>{Math.max(1,Math.ceil((item.body_text??'').trim().length/350))} 分钟</span></p>
+       <p class="result-meta"><span><NavIcon name={publicPaths[item.type]} size={12}/>{publicLabels[item.type]}</span><span><NavIcon name="calendar" size={12}/>{new Date(item.first_published_at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}</span><span><NavIcon name="clock" size={12}/>{item.reading_minutes} 分钟</span></p>
        <p class="result-snippet">{@html item.snippet}</p>
       </li>
      {/each}

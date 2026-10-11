@@ -1,4 +1,13 @@
 name: personal-site
+x-application-environment: &application
+  NODE_ENV: production
+  DATABASE_URL: postgres://personal_site:${POSTGRES_PASSWORD}@db:5432/personal_site
+  SESSION_SECRET: ${SESSION_SECRET:?required}
+  PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?required}
+  ORIGIN: ${PUBLIC_SITE_URL:?required}
+  MEDIA_ROOT: /data/media
+  BACKUP_STATUS_ROOT: /data/status
+  BODY_SIZE_LIMIT: 110M
 services:
   db:
     container_name: personal-site-db
@@ -30,15 +39,14 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    environment: &application
-      NODE_ENV: production
-      DATABASE_URL: postgres://personal_site:${POSTGRES_PASSWORD}@db:5432/personal_site
-      SESSION_SECRET: ${SESSION_SECRET:?required}
-      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?required}
-      ORIGIN: ${PUBLIC_SITE_URL:?required}
-      MEDIA_ROOT: /data/media
-      BACKUP_STATUS_ROOT: /data/status
-      BODY_SIZE_LIMIT: 110M
+    environment:
+      <<: *application
+      NAVIDROME_URL: ${NAVIDROME_URL:-}
+      NAVIDROME_USER: ${NAVIDROME_USER:-}
+      NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_OWNER_ID: ${GITHUB_OWNER_ID:-}
     ports: ["127.0.0.1:${SITE_PORT:-5180}:3000"]
     volumes: ["${MEDIA_PATH:?required}:/data/media", "${STATUS_PATH:?required}:/data/status:ro"]
     networks: [site-internal]

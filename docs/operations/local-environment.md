@@ -80,9 +80,9 @@ pnpm lint
 
 该脚本为每次验证创建新的 `.local/verification/` 输出，并通过 `scripts/retain-generated.cjs` 拦截删除请求。全量测试需先配置独立数据库；只改本文档无需运行应用构建。
 
-### 部署脚本的当前限制
+### 部署脚本与验收边界
 
-`sh ops/site.sh status` 可用于只读核查。但当前 `deploy` 分支仍含 `--remove-orphans` 和 `docker image rm`，不能因为历史文档曾写过部署授权，就绕过当前禁止批量删除与删除目录的规则。Dockerfile 已将构建输出隔离到 `/app/.local/docker-build`，使用 `retain-generated.cjs` 拦截清理请求，并从该目录复制运行产物。容器内的临时 TypeScript 配置也指向同一输出目录；宿主机配置不变。
+`sh ops/site.sh status` 可用于只读核查。2026-10-05 已将 `deploy` 改为配置校验、`build web`、`up -d --wait --wait-timeout 120 web` 和状态查询；不再移除孤立容器或旧镜像。命令轨迹由独立测试验证。根 `AGENTS.md` 仍要求页面验收使用显式 Compose 顺序，本次继续按该顺序操作，不直接调用 deploy。Dockerfile 已将构建输出隔离到 `/app/.local/docker-build`，使用 `retain-generated.cjs` 拦截清理请求，并从该目录复制运行产物。容器内的临时 TypeScript 配置也指向同一输出目录；宿主机配置不变。
 
 页面更新使用项目协作规则中的 Compose `build web` 和 `up -d --wait web`。不直接执行 `sh ops/site.sh deploy`，不执行 down、prune 或镜像/卷清理。后续部署仍需核对实际操作授权、目标镜像和保留规则。
 

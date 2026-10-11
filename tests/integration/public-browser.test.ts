@@ -56,7 +56,7 @@ it('loads Giscus only after an explicit click and distinguishes a third-party er
  await db.query("INSERT INTO site_settings(key,value) VALUES('giscus',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[{enabled:true,repo:'test-owner/test-repo',repoId:'R_test',categoryId:'DIC_test'}]);
  let requests=0;await page.route('https://giscus.app/**',async route=>{requests++;await route.abort();});
  await page.goto(base+'/articles/browser-new');await page.getByRole('button',{name:'加载评论',exact:true}).waitFor({timeout:5000}).catch(async()=>{throw new Error('Giscus button: '+await page.locator('body').innerText()+' '+log);});expect(requests).toBe(0);await page.getByRole('button',{name:'加载评论',exact:true}).click();await page.getByText('评论暂时无法加载。',{exact:true}).waitFor({timeout:5000}).catch(async()=>{throw new Error('Giscus requests '+requests+' '+await page.locator('body').innerText());});expect(requests).toBe(1);
- await publish.withdrawPublication(id);expect((await fetch(base+'/articles/browser-new')).status).toBe(404);expect((await fetch(base+'/articles/browser-old')).status).toBe(404);
+ const current=(await db.query('SELECT public_version_id FROM content_items WHERE id=$1',[id])).rows[0].public_version_id;await publish.withdrawPublication(id,{key:randomUUID(),expectedPublicVersionId:current,expectedScheduleRevision:null});expect((await fetch(base+'/articles/browser-new')).status).toBe(404);expect((await fetch(base+'/articles/browser-old')).status).toBe(404);
  expect(await (await fetch(base+'/rss.xml')).text()).not.toContain('公开浏览测试');expect(await (await fetch(base+'/sitemap.xml')).text()).not.toContain('browser-new');
  expect(clientErrors).toEqual([]);
 });
@@ -65,7 +65,10 @@ it('gives search a usable query row and keeps the query when clearing filters',a
  await page.setViewportSize({width:1440,height:1000});
  await page.goto(base+'/search?q=紫杉&type=article');
  const input=page.getByLabel('关键词');const box=await input.boundingBox();expect(box!.width).toBeGreaterThan(300);
- await page.getByRole('link',{name:'清除筛选，保留关键词'}).click();await page.waitForURL('**/search?q=*');
+ await Promise.all([
+  page.waitForURL(url=>url.pathname==='/search'&&url.search==='?q=%E7%B4%AB%E6%9D%89'),
+  page.getByRole('link',{name:'清除筛选，保留关键词'}).click()
+ ]);
  expect(await input.inputValue()).toBe('紫杉');expect(await page.getByLabel('文章',{exact:true}).isChecked()).toBe(false);
  for(const width of [320,768]){
   await page.setViewportSize({width,height:900});await page.evaluate(()=>document.documentElement.style.fontSize='200%');

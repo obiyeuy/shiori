@@ -5,6 +5,7 @@ import {transaction} from '../db/transaction.js';
 import {audit} from '../audit/events.js';
 import type {OwnerContext} from '../auth/service.js';
 import {contentTypes} from '../content/types.js';
+import {publicThemeSchema} from './identity.js';
 const uuid=z.string().uuid();
 const name=z.string().trim().min(1).max(100);
 const safeUrl=z.string().url().max(2048).refine(value=>{try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password;}catch{return false;}},'仅允许不含账号密码的 HTTP(S) 地址');
@@ -52,14 +53,24 @@ export class WorkspaceService{
   return transaction(this.pool,async db=>{await requireWorkspaceSession(db,owner);const id=value.id??randomUUID();if(value.id){if(!(await db.query('UPDATE service_links SET name=$2,url=$3,status=$4,status_updated_at=clock_timestamp() WHERE id=$1 RETURNING id',[id,value.name,value.url,value.status])).rowCount)throw new Error('服务不存在');}else await db.query('INSERT INTO service_links(id,name,url,status) VALUES($1,$2,$3,$4)',[id,value.name,value.url,value.status]);await audit(db,'service.saved',{id,status:value.status},owner.userId);return id;});
  }
  async saveSettings(owner:OwnerContext,input:unknown){
-  const value=z.object({siteName:name,intro:z.string().max(1000),banner:z.object({desktop:uuid.nullable(),mobile:uuid.nullable(),x:z.number().min(0).max(100),y:z.number().min(0).max(100),credit:z.string().max(200),source:z.union([safeUrl,z.literal('')])}).optional(),grantBanner:z.boolean().default(false),featured:z.array(uuid).max(3),projects:z.array(uuid).max(3),giscus:z.object({enabled:z.boolean(),repo:z.string().regex(/^[\w.-]+\/[\w.-]+$/).optional(),repoId:z.string().regex(/^[\w=-]{1,200}$/).optional(),categoryId:z.string().regex(/^[\w=-]{1,200}$/).optional()}).strict()}).strict().parse(input);
+  const value=z.object({siteName:name,intro:z.string().max(1000),publicTheme:publicThemeSchema.optional(),banner:z.object({desktop:uuid.nullable(),mobile:uuid.nullable(),x:z.number().min(0).max(100),y:z.number().min(0).max(100),credit:z.string().max(200),source:z.union([safeUrl,z.literal('')])}).optional(),grantBanner:z.boolean().default(false),featured:z.array(uuid).max(3),projects:z.array(uuid).max(3),giscus:z.object({enabled:z.boolean(),repo:z.string().regex(/^[\w.-]+\/[\w.-]+$/).optional(),repoId:z.string().regex(/^[\w=-]{1,200}$/).optional(),categoryId:z.string().regex(/^[\w=-]{1,200}$/).optional()}).strict()}).strict().parse(input);
   if(value.giscus.enabled&&(!value.giscus.repo||!value.giscus.repoId||!value.giscus.categoryId))throw new Error('启用评论需要完整配置');
   if(new Set(value.featured).size!==value.featured.length||new Set(value.projects).size!==value.projects.length)throw new Error('首页内容不能重复');
   return transaction(this.pool,async db=>{await requireWorkspaceSession(db,owner,true);
    if(value.banner){for(const key of [...new Set([value.banner.desktop,value.banner.mobile].filter(Boolean))]){const media=(await db.query("SELECT v.public_at FROM media_variants v JOIN media m ON m.key=v.media_key WHERE m.key=$1 AND m.state='ready' AND v.variant='display' FOR UPDATE OF v",[key])).rows[0];if(!media)throw new Error('Banner 图片尚未就绪');if(!media.public_at&&!value.grantBanner)throw new Error('Banner 需要明确公开授权');await db.query("UPDATE media_variants SET public_at=COALESCE(public_at,now()) WHERE media_key=$1 AND variant='display'",[key]);}await db.query("INSERT INTO site_settings(key,value) VALUES('banner',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[JSON.stringify(value.banner)]);}
    for(const [ids,types] of [[value.featured,['article','note']],[value.projects,['project']]] as const){const found=await db.query('SELECT id FROM content_items WHERE id=ANY($1::uuid[]) AND type=ANY($2::text[]) AND public_version_id IS NOT NULL',[ids,types]);if(found.rowCount!==ids.length)throw new Error('首页只能选择对应类型的公开内容');}
    for(const [key,data] of [['identity',{siteName:value.siteName,intro:value.intro}],['featured-content',value.featured],['home-projects',value.projects],['giscus',value.giscus]])await db.query('INSERT INTO site_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value',[key,JSON.stringify(data)]);
+   if(value.publicTheme)await db.query("INSERT INTO site_settings(key,value) VALUES('public_theme',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[JSON.stringify(value.publicTheme)]);
    await audit(db,'site.settings.saved',{},owner.userId);
+  });
+ }
+
+ async savePublicTheme(owner:OwnerContext,input:unknown){
+  const value=publicThemeSchema.parse(input);
+  return transaction(this.pool,async db=>{
+   await requireWorkspaceSession(db,owner,true);
+   await db.query("INSERT INTO site_settings(key,value) VALUES('public_theme',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[JSON.stringify(value)]);
+   await audit(db,'site.public_theme.saved',{},owner.userId);
   });
  }
 }

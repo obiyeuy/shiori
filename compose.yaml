@@ -37,6 +37,9 @@ services:
       NAVIDROME_URL: ${NAVIDROME_URL:-http://49.233.199.110:4533}
       NAVIDROME_USER: ${NAVIDROME_USER:-}
       NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_OWNER_ID: ${GITHUB_OWNER_ID:-}
     volumes: ["${MEDIA_ROOT_PATH:-./.local/media}:/data/media"]
     ports: ["127.0.0.1:${SITE_PORT:-5173}:3000"]
     depends_on:
