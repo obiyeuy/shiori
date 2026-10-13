@@ -64,7 +64,9 @@ export class MediaService {
   const r=(await db.query('SELECT v.*,m.name FROM media_variants v JOIN media m ON m.key=v.media_key WHERE media_key=$1 AND variant=$2',[key,variant])).rows[0];
   if(!r||(!owner&&!r.public_at))throw new Error('媒体不存在或未公开');
   const root=await realpath(this.root);const path=await realpath(join(root,r.file_key));
-  if(!path.startsWith(root+sep)||!(await stat(path)).isFile())throw new Error('媒体不可读取');
-  return {path,mime:r.mime,bytes:Number(r.bytes),name:r.name};
+  if(!path.startsWith(root+sep))throw new Error('媒体不可读取');
+  const file=await stat(path);const bytes=Number(r.bytes);
+  if(!file.isFile()||!Number.isSafeInteger(bytes)||bytes<0||file.size!==bytes)throw new Error('媒体不可读取');
+  return {path,mime:r.mime,bytes,name:r.name};
  }
 }
