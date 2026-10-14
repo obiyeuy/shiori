@@ -9,7 +9,7 @@ function event(host:string,method='GET',path='/login?next=%2Fworkspace%2Fcontent
 }
 async function response(host:string,method='GET',path?:string,canonical?:string){return handle({event:event(host,method,path,canonical),resolve:async()=>new Response('resolved')});}
 it.each(['127.0.0.1:5181','[::1]:5181'])('redirects local alias %s before rendering the login form',async host=>{
- const r=await response(host);expect(r.status).toBe(303);expect(r.headers.get('location')).toBe('http://localhost:5181/login?next=%2Fworkspace%2Fcontent');expect(r.headers.get('cache-control')).toContain('no-store');
+ const r=await response(host);expect(r.status).toBe(303);expect(r.headers.get('location')).toBe('http://localhost:5181/login?next=%2Fworkspace%2Fcontent');expect(r.headers.get('cache-control')).toContain('no-store');expect(r.headers.get('referrer-policy')).toBe('same-origin');expect(r.headers.get('x-content-type-options')).toBe('nosniff');
 });
 it('uses the raw Host even when adapter ORIGIN already normalized the request URL',async()=>{
  const e=event('127.0.0.1:5181');expect(e.url.origin).toBe('http://localhost:5181');
@@ -28,4 +28,11 @@ it('never redirects public pages, production domains, or mutation requests',asyn
  for(const method of ['POST','PUT','DELETE']){
   const r=await response('127.0.0.1:5181',method);expect(r.status).toBe(403);expect(r.headers.get('location')).toBeNull();
  }
+});
+it('adds baseline safety headers to public responses without replacing route headers',async()=>{
+ const e=event('localhost:5181','GET','/articles');
+ const r=await handle({event:e,resolve:async()=>new Response('public',{headers:{'cache-control':'public, max-age=300'}})});
+ expect(r.headers.get('referrer-policy')).toBe('same-origin');
+ expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+ expect(r.headers.get('cache-control')).toBe('public, max-age=300');
 });

@@ -3,10 +3,13 @@ import { runtimeConfigFromEnv } from './lib/server/config.js';
 import { getDb } from './lib/server/db/client.js';
 import { resolveSession } from './lib/server/auth/service.js';
 import { verifyCsrf } from './lib/server/auth/session.js';
-const privateHeaders={
- 'cache-control':'private, no-store',
+const sharedHeaders={
  'referrer-policy':'same-origin',
  'x-content-type-options':'nosniff'
+};
+const privateHeaders={
+ 'cache-control':'private, no-store',
+ ...sharedHeaders
 };
 const localHosts=new Set(['localhost','127.0.0.1','[::1]']);
 function localAliasRedirect(event:Parameters<Handle>[0]['event'],canonical:string):Response|null{
@@ -22,7 +25,12 @@ export const handle:Handle=async({event,resolve})=>{
  const privatePath=/^\/(workspace|preview|media\/private)(\/|$)/.test(path);
  const authPath=/^\/(login|logout|auth)(\/|$)/.test(path);
  event.locals.owner=null;
- if(!privatePath&&!authPath)return resolve(event);
+ if(!privatePath&&!authPath){
+  const response=await resolve(event);
+  const secured=new Response(response.body,response);
+  for(const [name,value] of Object.entries(sharedHeaders))secured.headers.set(name,value);
+  return secured;
+ }
  const config=runtimeConfigFromEnv();
  const aliasRedirect=localAliasRedirect(event,config.publicSiteUrl);if(aliasRedirect)return aliasRedirect;
  if(!['GET','HEAD','OPTIONS'].includes(event.request.method) && !verifyCsrf(event.request.headers.get('origin'),config.publicSiteUrl)){
