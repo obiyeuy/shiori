@@ -1,6 +1,6 @@
 # 公开查询与搜索契约
 
-公开读取必须同时匹配 `content_items.public_version_id` 与 `public_content.version_id`。仅存在投影行不授予公开权限；撤回后历史别名也返回 404。公开 HTML、搜索、RSS 和 sitemap 使用 no-store，避免撤回后继续分发陈旧缓存。
+公开读取必须同时匹配 `content_items.public_version_id` 与 `public_content.version_id`。仅存在投影行不授予公开权限；撤回后历史别名也返回 404。公开 HTML 和搜索使用 no-store；RSS 与 sitemap 当前使用 `public, max-age=300, stale-while-revalidate=600`，因此发布或撤回后，分发端可能在短暂缓存窗口内继续提供旧响应。
 
 搜索以 NFKC、小写、空白合并处理输入，超过 100 Unicode 字符或 8 片段拒绝。片段 AND；类型/标签各组内 OR，组间 AND。SQL 使用参数化的转义 LIKE 候选和 strpos 精确字面判定，保留 `%`、`_`、C++ 等含义。排名为标题、当前标签名称、摘要、正文、完整短语标题、首次发布时间、UUID；20 条分页，2 秒事务查询超时。失败返回 total=null 与可重试错误，不冒充零结果。
 
