@@ -78,6 +78,8 @@ node scripts/verify-retained.mjs --build
 pnpm lint
 ```
 
+`--tests` 后的参数会原样传给 Vitest，因此既可以传单个测试文件，也可以传 `tests/unit` 或其他目录筛选；`--build`、`--acceptance` 仍作为验证入口选项处理。
+
 该脚本为每次验证创建新的 `.local/verification/` 输出，并通过 `scripts/retain-generated.cjs` 拦截删除请求。全量测试需先配置独立数据库；只改本文档无需运行应用构建。
 
 ### 部署脚本与验收边界

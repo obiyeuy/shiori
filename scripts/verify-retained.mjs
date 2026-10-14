@@ -9,12 +9,15 @@ const env={...process.env,TMPDIR:resolve(root,'tmp'),SITE_VERIFY_ROOT:root,NODE_
 async function run(args){return new Promise((resolveRun,reject)=>{const child=spawn(process.execPath,args,{env,stdio:'inherit'});child.once('error',reject);child.once('exit',code=>code===0?resolveRun():reject(new Error(`Verification exited ${code}`)));});}
 console.log('Retained verification output:',root);
 try{
+ const argumentsList=process.argv.slice(2);
+ const testsIndex=argumentsList.indexOf('--tests');
+ const testArguments=testsIndex<0?[]:argumentsList.slice(testsIndex+1).filter(argument=>argument!=='--build'&&argument!=='--acceptance');
  await run(['node_modules/@sveltejs/kit/svelte-kit.js','sync']);
  const config=JSON.parse(await readFile('tsconfig.json','utf8'));config.extends=resolve(root,'kit/tsconfig.json');
  config.include=[resolve('src/**/*.ts'),resolve('src/**/*.svelte'),resolve('tests/**/*.ts'),resolve('scripts/**/*.ts'),resolve(root,'kit/types/**/*.d.ts'),resolve(root,'kit/ambient.d.ts')];
  const configPath=resolve(root,'check.tsconfig.json');await writeFile(configPath,JSON.stringify(config,null,2));
  await run(['node_modules/svelte-check/bin/svelte-check','--tsconfig',configPath]);
- if(process.argv.includes('--tests'))await run(['node_modules/vitest/vitest.mjs','run',...process.argv.filter(arg=>arg.endsWith('.test.ts'))]);
- if(process.argv.includes('--build')||process.argv.includes('--acceptance'))await run(['node_modules/vite/bin/vite.js','build']);
- if(process.argv.includes('--acceptance'))await run(['--import','tsx','scripts/acceptance.ts']);
+ if(testsIndex>=0)await run(['node_modules/vitest/vitest.mjs','run',...testArguments]);
+ if(argumentsList.includes('--build')||argumentsList.includes('--acceptance'))await run(['node_modules/vite/bin/vite.js','build']);
+ if(argumentsList.includes('--acceptance'))await run(['--import','tsx','scripts/acceptance.ts']);
 }catch(error){console.error(error.message);process.exitCode=1;}
