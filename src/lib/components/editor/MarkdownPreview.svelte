@@ -1,6 +1,7 @@
 <script lang="ts">
  import DOMPurify from 'dompurify';
  import 'katex/dist/katex.min.css';
+ import './markdown-content.css';
  let {html}:{html:string}=$props();let host:HTMLDivElement;let sequence=0;
  $effect(()=>{void html;const current=++sequence;queueMicrotask(()=>void enhance(current));});
  async function enhance(current:number){
@@ -23,7 +24,7 @@
   }
   const blocks=host.querySelectorAll<HTMLElement>('.mermaid-block');if(!blocks.length)return;
   const {default:mermaid}=await import('mermaid');
-  mermaid.initialize({startOnLoad:false,securityLevel:'strict',htmlLabels:false,maxTextSize:50_000,suppressErrorRendering:true,flowchart:{htmlLabels:false}});
+  mermaid.initialize({startOnLoad:false,securityLevel:'strict',fontFamily:'"LXGW WenKai", serif',htmlLabels:false,maxTextSize:50_000,suppressErrorRendering:true,flowchart:{htmlLabels:false}});
   for(const block of blocks){
    if(current!==sequence||!block.isConnected)return;const source=block.querySelector('code')?.textContent??'';
    try{
@@ -36,12 +37,12 @@
   }
  }
 </script>
-<div class="markdown" bind:this={host}>{@html html}</div>
+<div class="markdown markdown-content" bind:this={host}>{@html html}</div>
 <style>
- .markdown :global(.code-block){position:relative;margin:16px 0 20px;overflow:hidden;border:1px solid color-mix(in srgb,var(--muted) 18%,transparent);border-radius:10px;background:color-mix(in srgb,var(--primary) 3%,var(--surface));}
+ .markdown :global(.code-block){position:relative;margin:16px 0 20px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--markdown-code-bg);color:var(--markdown-code-text);}
  .markdown :global(.code-toolbar){display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 4px 0 14px;border-bottom:1px solid color-mix(in srgb,var(--muted) 10%,transparent);}
- .markdown :global(.code-label){color:var(--muted);font:500 10px/1 var(--font-mono);letter-spacing:.1em;}
- .markdown :global(.code-copy){display:grid;place-items:center;width:36px;min-width:36px;height:36px;min-height:36px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--muted);}
+ .markdown :global(.code-label){color:#57606a;font:500 10px/1 var(--font-mono);letter-spacing:.1em;}
+ .markdown :global(.code-copy){display:grid;place-items:center;width:36px;min-width:36px;height:36px;min-height:36px;padding:0;border:0;border-radius:7px;background:transparent;color:#57606a;}
  .markdown :global(.code-copy:hover){color:var(--primary);background:color-mix(in srgb,var(--primary) 9%,transparent);}
  .markdown :global(.code-copy:focus-visible){outline:2px solid var(--focus);outline-offset:-3px;}
  .markdown :global(.code-copy[data-state=done]){color:var(--primary);}
@@ -50,6 +51,5 @@
  .markdown :global(.code-copy-status){position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
  .markdown :global(.code-block pre){margin:0!important;padding:12px 14px!important;max-height:300px;overflow:auto;border-radius:0;background:transparent!important;font:13px/1.6 var(--font-mono)!important;tab-size:2;}
  .markdown :global(.code-block code){font:inherit;}
- .markdown :global(img){display:block;margin:20px auto;border-radius:12px;}
  @media(max-width:760px){.markdown :global(.code-copy){width:44px;min-width:44px;height:44px;min-height:44px;}.markdown :global(.code-block pre){padding:10px 12px!important;font-size:12px!important;max-height:260px;}}
 </style>

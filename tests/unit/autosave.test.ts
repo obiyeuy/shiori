@@ -1,6 +1,32 @@
 import {it,expect,vi,afterEach} from 'vitest';
 import {Autosave} from '../../src/lib/editor/autosave.js';
 afterEach(()=>vi.useRealTimers());
+it('immediately sends the latest draft when its deadline expires during a slow save',async()=>{
+ vi.useFakeTimers();let complete!:(value:{revision:number;savedAt:string})=>void;
+ const sent:{text:string;revision:number}[]=[];
+ const auto=new Autosave(1,async(text,revision)=>{
+  sent.push({text,revision});
+  return sent.length===1?new Promise(resolve=>complete=resolve):{revision:revision+1,savedAt:'now'};
+ });
+ auto.change('first');await vi.advanceTimersByTimeAsync(2000);
+ for(let i=0;i<17;i++){auto.change(`typing-${i}`);await vi.advanceTimersByTimeAsync(1000);}
+ expect(sent).toHaveLength(1);
+ complete({revision:2,savedAt:'first'});await vi.advanceTimersByTimeAsync(0);
+ expect(sent).toEqual([{text:'first',revision:1},{text:'typing-16',revision:2}]);
+ expect(auto.state).toBe('saved');expect(auto.dirty).toBe(false);
+ auto.dispose();
+});
+it('does not send a queued overdue draft after disposal or a conflicting response',async()=>{
+ for(const end of ['dispose','conflict'] as const){
+  vi.useFakeTimers();let complete!:(value:import('../../src/lib/editor/autosave').SaveResponse)=>void;
+  const send=vi.fn(()=>new Promise<import('../../src/lib/editor/autosave').SaveResponse>(resolve=>complete=resolve));
+  const auto=new Autosave(1,send);auto.change('first');await vi.advanceTimersByTimeAsync(2000);
+  auto.change('latest');await vi.advanceTimersByTimeAsync(16000);
+  if(end==='dispose')auto.dispose();
+  complete(end==='conflict'?{kind:'conflict',serverRevision:2,serverDraft:{}}:{revision:2,savedAt:'now'});
+  await vi.advanceTimersByTimeAsync(20000);expect(send).toHaveBeenCalledTimes(1);auto.dispose();vi.useRealTimers();
+ }
+});
 it('saves after 2s idle, forces a save by 15s of typing and never sends overlapping saves',async()=>{
  vi.useFakeTimers();const sent:{text:string;revision:number}[]=[];
  const auto=new Autosave(1,async(text,revision)=>{sent.push({text,revision});return {revision:revision+1,savedAt:'2026-09-26T00:00:00Z'};});

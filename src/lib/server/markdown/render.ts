@@ -55,6 +55,7 @@ export async function renderMarkdown(source:string,mode:'public'|'preview'):Prom
  const math=await unified().use(rehypeKatex,{trust:false,strict:'error',maxExpand:1000}).run(sanitized) as HtmlRoot;
  const jobs:Promise<void>[]=[];
  visit(math,'element',(node,index,parent)=>{
+  if(node.tagName==='img'){node.properties.loading='lazy';node.properties.decoding='async';}
   if(node.tagName==='table'&&parent&&index!==undefined){parent.children[index]={type:'element',tagName:'div',properties:{className:['table-scroll'],tabIndex:0,role:'region',ariaLabel:'表格，可横向滚动'},children:[node]};return 'skip';}
   if(node.tagName!=='pre'||!parent||index===undefined)return;
   const code=node.children[0];if(code?.type!=='element'||code.tagName!=='code')return;

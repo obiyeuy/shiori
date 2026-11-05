@@ -1,4 +1,7 @@
 <script lang="ts">
+ import Field from '$lib/components/ui/Field.svelte';
+ import {formatDateTime} from '$lib/presentation/format';
+ import Select from '$lib/components/ui/Select.svelte';
  import {invalidateAll} from '$app/navigation';
  import {publicPaths as paths} from '$lib/content/public';
  import '$lib/components/ui/tokens.css';
@@ -28,13 +31,13 @@
  <div class="preflight"><h2>本次公开文件</h2>{#if !data.preflight.media.length}<p>未引用站内媒体</p>{:else}<ul>{#each data.preflight.media as media}<li>{media.description} · {media.variant==='original'?'原文件将公开':'仅展示图公开，原图保持私有'} · {media.key}</li>{/each}</ul>{/if}
  {#if data.preflight.alreadyPublic.length}<p class="notice">存在已公开文件。撤回正文无法让这些文件或外部缓存重新保密。</p>{/if}
  </div><fieldset disabled={['submitting','unknown','success','withdrawn'].includes(status)}><legend>发布选择</legend>
- <label>发布方式<select bind:value={mode}><option value="publish">立即发布</option><option value="schedule" disabled={!!data.schedule}>指定时间</option></select></label>
+ <Field label="发布方式">{#snippet children(control)}<Select {...control} bind:value={mode}><option value="publish">立即发布</option><option value="schedule" disabled={!!data.schedule}>指定时间</option></Select>{/snippet}</Field>
  {#if mode==='schedule'}<label>时间（Asia/Shanghai，UTC+08:00）<input type="datetime-local" bind:value={time} required /></label>{/if}
  <label class="check"><input type="checkbox" bind:checked={important} />标记为重要更新，更新首页事件时间</label>
- {#if data.schedule}<p>已有排期：{new Date(data.schedule.run_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})} · {data.schedule.status}</p><label class="check"><input type="checkbox" bind:checked={keep} />保留原排期（默认取消）</label>{#if keep}<p class="notice">原排期到期后会用固定旧快照替换本次公开内容。</p>{/if}<a href={`/workspace/schedules/${data.schedule.id}`}>管理现有排期</a>{/if}
+ {#if data.schedule}<p>已有排期：{formatDateTime(data.schedule.run_at,{second:'2-digit'})} · {data.schedule.status}</p><label class="check"><input type="checkbox" bind:checked={keep} />保留原排期（默认取消）</label>{#if keep}<p class="notice">原排期到期后会用固定旧快照替换本次公开内容。</p>{/if}<a href={`/workspace/schedules/${data.schedule.id}`}>管理现有排期</a>{/if}
  <button class="primary" disabled={!data.preflight.ok||(mode==='schedule'&&!time)} onclick={submit}>{mode==='schedule'?'创建固定版本排期':data.schedule?(keep?'发布并保留排期':'发布并取消排期'):'确认发布'}</button></fieldset>
  {#if message}<p role="status" class="notice">{message}</p>{/if}{#if status==='unknown'&&key}<button onclick={query}>再次查询操作结果</button>{/if}
- {#if result}<div class="notice">{#if result.url}<p>实际发布时间：{result.publishedAt?new Date(result.publishedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):''}</p><a href={result.url}>查看公开地址</a><p>排期处理：{result.schedule==='kept'?'已保留':result.schedule==='cancelled'?'已取消':'无'}</p>{:else if result.id}<a href={`/workspace/schedules/${result.id}`}>查看排期</a>{/if}</div>{/if}
+ {#if result}<div class="notice">{#if result.url}<p>实际发布时间：{result.publishedAt?formatDateTime(result.publishedAt,{second:'2-digit'}):''}</p><a href={result.url}>查看公开地址</a><p>排期处理：{result.schedule==='kept'?'已保留':result.schedule==='cancelled'?'已取消':'无'}</p>{:else if result.id}<a href={`/workspace/schedules/${result.id}`}>查看排期</a>{/if}</div>{/if}
  <hr /><button class="danger" disabled={status==='submitting'||status==='unknown'} onclick={()=>withdrawing=true}>撤回公开内容</button>
  {#if withdrawing}<section class="notice"><h2>确认撤回</h2><p>撤回将停止本站正文、搜索和 RSS 分发，并取消未结束排期。已公开附件、外部副本与 GitHub 讨论无法保证撤回。</p><div class="actions"><button class="danger" disabled={status==='submitting'||status==='unknown'} onclick={withdraw}>确认撤回并取消排期</button><button onclick={()=>withdrawing=false}>返回</button></div></section>{/if}
  </section></main>
