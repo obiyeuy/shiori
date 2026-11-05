@@ -1,0 +1,37 @@
+import {maxDocumentBytes} from '../../document-metadata.js';
+import {processDocument} from './process.js';
+const headers={'cache-control':'no-store','x-content-type-options':'nosniff'};
+let active=0;
+class RequestFailure extends Error{constructor(public status:number,message:string){super(message);}}
+function sameOrigin(request:Request){
+ const origin=request.headers.get('origin');if(!origin)return true;
+ try{const actual=new URL(origin),expected=new URL(request.url);if(actual.origin===expected.origin)return true;const local=new Set(['localhost','127.0.0.1','[::1]']);return local.has(actual.hostname)&&local.has(expected.hostname)&&actual.protocol===expected.protocol&&actual.port===expected.port;}catch{return false;}
+}
+async function formData(request:Request){
+ const max=maxDocumentBytes+1024*1024;
+ if(Number(request.headers.get('content-length'))>max)throw new RequestFailure(413,'文件不能超过 50 MiB');
+ const type=request.headers.get('content-type')??'';if(!type.startsWith('multipart/form-data;'))throw new RequestFailure(400,'请使用文件上传表单');
+ const reader=request.body?.getReader();if(!reader)throw new RequestFailure(400,'请选择文件');
+ const chunks:Uint8Array[]=[];let size=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw new RequestFailure(413,'文件不能超过 50 MiB');}chunks.push(value);}}finally{reader.releaseLock();}
+ try{return await new Response(Buffer.concat(chunks),{headers:{'content-type':type}}).formData();}catch{throw new RequestFailure(400,'文件上传表单无效，请重新选择文件');}
+}
+export async function metadataRequest(request:Request,mode:'analyze'|'write'):Promise<Response>{
+ if(!sameOrigin(request))return Response.json({error:'请求来源无效'},{status:403,headers});
+ if(active>=2)return Response.json({error:'正在处理其他文档，请稍后重试'},{status:429,headers:{...headers,'retry-after':'5'}});
+ active++;
+ try{
+  const form=await formData(request);const file=form.get('file');
+  if(!(file instanceof File)||!file.size)throw new RequestFailure(400,'请选择非空文件');
+  if(file.size>maxDocumentBytes)throw new RequestFailure(413,'文件不能超过 50 MiB');
+  if(form.getAll('file').length!==1)throw new RequestFailure(400,'每次只能处理一个文件');
+  let patch:unknown;
+  if(mode==='write'){const text=form.get('metadata');if(typeof text!=='string'||text.length>100000)throw new RequestFailure(400,'元数据字段格式无效');try{patch=JSON.parse(text);}catch{throw new RequestFailure(400,'元数据字段格式无效');}}
+  const result=await processDocument(mode,Buffer.from(await file.arrayBuffer()),file.name,patch);
+  if('bytes'in result)return new Response(new Uint8Array(result.bytes),{headers:{...headers,'content-type':result.mime,'content-disposition':`attachment; filename="document-metadata-edited.${result.name.split('.').at(-1)}"; filename*=UTF-8''${encodeURIComponent(result.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())}`}});
+  return Response.json(result,{headers});
+ }catch(error){
+  const message=error instanceof Error&&/[\u4e00-\u9fff]/.test(error.message)?error.message:'文档处理失败，请确认文件完整且未加密';
+  return Response.json({error:message},{status:error instanceof RequestFailure?error.status:400,headers});
+ }finally{active--;}
+}
