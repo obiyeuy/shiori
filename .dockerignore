@@ -8,3 +8,9 @@ node_modules
 build
 docs
 outputs
+output
+.playwright-cli
+.github
+tests
+_tmp_*
+.DS_Store
