@@ -1,14 +1,17 @@
 // Query fragments use aliases p (public_content) and c (content_items).
 // Keep publication visibility and list fields consistent across all public readers.
 export const currentPublic='public_content p JOIN content_items c ON c.id=p.content_id AND c.public_version_id=p.version_id';
-export const publicTagColumns=`COALESCE((SELECT array_agg(t.name ORDER BY t.name) FROM version_tags vt JOIN tags t ON t.id=vt.tag_id WHERE vt.version_id=p.version_id),'{}'::text[]) AS tag_names`;
+export const publicTagColumns=`COALESCE((SELECT array_agg(t.name ORDER BY t.name) FROM version_tags vt JOIN tags t ON t.id=vt.tag_id AND t.deleted_at IS NULL WHERE vt.version_id=p.version_id),'{}'::text[]) AS tag_names`;
 export const publicUpdateColumn=`(SELECT max(created_at) FROM publication_events e WHERE e.content_id=c.id AND e.kind IN ('first','important')) update_at`;
 export const publicCardColumns=`
  p.content_id,p.version_id,p.type,p.slug,p.title,p.summary,
  jsonb_strip_nulls(jsonb_build_object(
   'cover',p.payload->'cover',
   'projectStatus',p.payload->'projectStatus',
-  'toolStatus',p.payload->'toolStatus'
+  'toolStatus',p.payload->'toolStatus',
+  'toolUrl',CASE WHEN p.type='tool' AND p.payload->>'toolStatus'='available' THEN p.payload->'toolUrl' END,
+  'sourceUrl',CASE WHEN p.type='resource' THEN p.payload->'sourceUrl' END,
+  'demoUrl',CASE WHEN p.type='project' THEN p.payload->'demoUrl' END
  )) AS payload,
  p.published_at,p.rss_id,c.first_published_at,
  GREATEST(1,CEIL((

@@ -1,6 +1,6 @@
 <script lang="ts">
- let {path}:{path:string}=$props();
- const categories=[['/','首页'],['/articles','文章'],['/notes','笔记'],['/moments','动态'],['/projects','作品']];
+ let {path,hasPublicServices=false}:{path:string;hasPublicServices?:boolean}=$props();
+ const categories=$derived([['/','首页'],['/articles','文章'],['/notes','笔记'],['/moments','动态'],['/projects','作品'],['/games','小游戏'],...(hasPublicServices?[['/services','服务']]:[])]);
  const active=(href:string)=>path===href||(href!=='/'&&path.startsWith(`${href}/`));
 </script>
 <nav class="category-bar" aria-label="内容分类">

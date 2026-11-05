@@ -1,3 +1,4 @@
+import {builtinTools} from '../content/builtin-tools.js';
 import type {Pool} from 'pg';
 import {currentPublic,publicTags,publicSeries} from './public-queries.js';
 import {publicHref,type PublicRow} from '../content/public.js';
@@ -8,7 +9,7 @@ export async function rssDocument(pool:Pool,origin:string){
 }
 export async function sitemapDocument(pool:Pool,origin:string){
  const {rows}=await pool.query<PublicRow>(`SELECT p.type,p.slug FROM ${currentPublic} ORDER BY c.first_published_at DESC,c.id`);
- const [tags,series]=await Promise.all([publicTags(pool),publicSeries(pool)]);
- const urls=['/','/articles','/notes','/moments','/projects','/resources','/about','/privacy','/tags','/series','/updates',...(rows.some(r=>r.type==='tool')?['/tools']:[]),...rows.map(r=>publicHref(r.type,r.slug)),...tags.map(t=>`/tags/${t.id}`),...series.map(s=>`/series/${s.id}`)];
+ const [tags,series,collections]=await Promise.all([publicTags(pool),publicSeries(pool),publicSeries(pool,'collection')]);
+ const urls=['/','/articles','/notes','/moments','/projects','/resources','/about','/privacy','/tags','/series','/collections','/updates','/tools',...builtinTools.map(tool=>tool.href),...rows.map(r=>publicHref(r.type,r.slug)),...tags.map(t=>`/tags/${t.id}`),...series.map(s=>`/series/${s.id}`),...collections.map(s=>`/collections/${s.id}`)];
  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(p=>`<url><loc>${escapeHtml(origin+p)}</loc></url>`).join('')}</urlset>`;
 }

@@ -31,7 +31,7 @@ beforeAll(async()=>{
  server.stdout?.on('data',x=>{log+=x;});server.stderr?.on('data',x=>{log+=x;});
  let started=false;for(let i=0;i<200;i++){if(server.exitCode!==null)throw new Error(log);try{if((await fetch(base)).ok){started=true;break;}}catch{/* wait for startup */}await new Promise(r=>setTimeout(r,100));}
  if(!started)throw new Error('Test server did not start');
- browser=await chromium.launchPersistentContext(resolve(evidence,'profile'),{headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',viewport:{width:1440,height:1000},reducedMotion:'no-preference'});
+ browser=await chromium.launchPersistentContext(resolve(evidence,'profile'),{headless:true,executablePath:process.env.CHROME_EXECUTABLE??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',viewport:{width:1440,height:1000},reducedMotion:'no-preference'});
  await browser.addInitScript(()=>{
   const listeners=new Map<EventListenerOrEventListenerObject,{type:string;source:string}>();
   const timers=new Map<number,string>();

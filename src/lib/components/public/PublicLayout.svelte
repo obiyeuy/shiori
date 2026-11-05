@@ -17,7 +17,7 @@
  import MusicPlayer from './MusicPlayer.svelte';
  type PublicTheme={accent:'purple'|'blue'|'pink'|'yellow'|'graphite';hue:number;mode:'system'|'light'|'dark';sceneBackground:boolean};
  const defaultPublicTheme:PublicTheme={accent:'purple',hue:275,mode:'system',sceneBackground:true};
- let {children,tools=false,publicTheme=defaultPublicTheme,siteName='个人综合站',intro='记录想法、分享作品，收藏日常。',banner=null,status=null,socialLinks=[],contextKind='listing'}:{children:Snippet;tools?:boolean;publicTheme?:PublicTheme;siteName?:string;intro?:string;banner?:Banner|null;status?:{text:string;updatedAt:string|null}|null;socialLinks?:{label:string;url:string}[];contextKind?:'home'|'listing'|'detail'|'collection'|'search'|'static'}=$props();
+ let {children,tools=false,hasPublicServices=false,publicTheme=defaultPublicTheme,siteName='个人综合站',intro='记录想法、分享作品，收藏日常。',banner=null,status=null,socialLinks=[],contextKind='listing'}:{children:Snippet;tools?:boolean;hasPublicServices?:boolean;publicTheme?:PublicTheme;siteName?:string;intro?:string;banner?:Banner|null;status?:{text:string;updatedAt:string|null}|null;socialLinks?:{label:string;url:string}[];contextKind?:'home'|'listing'|'detail'|'collection'|'search'|'static'}=$props();
  const themeBootstrap=$derived('<script>(function(){var p='+JSON.stringify(publicTheme)+',r=document.documentElement;r.dataset.color=p.accent;r.dataset.theme=p.mode;r.style.setProperty("--palette-hue",p.hue);try{var t=localStorage.getItem("theme"),h=localStorage.getItem("color-hue");if(["system","light","dark"].includes(t))r.dataset.theme=t;if(h!==null&&Number.isFinite(Number(h)))r.style.setProperty("--palette-hue",Number(h));}catch(e){}})();<'+'/script>');
  let theme=$state('system');let hue=$state(275);let fontSize=$state('normal');let menuOpen=$state(false);let scrollY=$state(0);let settingsOpen=$state(false);let backdrop=$state(true);let menuButton:HTMLButtonElement;let colorButton:HTMLButtonElement;
  const home=$derived(page.url.pathname === '/');
@@ -29,7 +29,14 @@
  ]);
  const detail=$derived(/^\/(articles|notes|moments|projects|tools|resources)\/[^/]+/.test(page.url.pathname));
  const sceneMode=$derived(!backdrop ? 'off' : home ? 'home' : detail ? 'detail' : 'section');
- const sceneThreshold=500;
+ let sceneThreshold=$state(500);
+ function measureScene(node:HTMLElement){
+  const shore=node.querySelector<SVGElement>('.shore');
+  const update=()=>{sceneThreshold=Math.max(0,node.getBoundingClientRect().height-(shore?.getBoundingClientRect().height??0)-80);};
+  const observer=new ResizeObserver(update);
+  observer.observe(node);if(shore)observer.observe(shore);update();
+  return {destroy(){observer.disconnect();}};
+ }
  const readingItem=$derived(detail?page.data.item as PublicRow|undefined:undefined);
  const readingNavigation=$derived(detail?page.data.navigation as PublicDetailNavigation|undefined:undefined);
  const searchFilters=$derived(contextKind==='search'&&page.data.input?{q:page.data.input.q,types:page.data.input.type.map((type:string)=>publicLabels[type as keyof typeof publicLabels]??type),tags:page.data.input.tag}:null);
@@ -42,11 +49,11 @@
  });
  onMount(()=>()=>entryAnimation?.cancel());
  const showScene=$derived(sceneMode !== 'off');
- const links=[['/','首页','home'],['/articles','文章','articles'],['/notes','笔记','notes'],['/moments','动态','moments'],['/projects','作品','projects']];
- const extraLinks=[['/resources','资源','resources'],['/tags','标签','tags'],['/series','系列','series'],['/about','关于','about']];
+ const links=[['/','首页','home'],['/articles','文章','articles'],['/notes','笔记','notes'],['/moments','动态','moments'],['/projects','作品','projects'],['/games','小游戏','play']];
+ const extraLinks=[['/resources','资源','resources'],['/tags','标签','tags'],['/collections','合集','series'],['/series','系列','series'],['/about','关于','about']];
  let moreOpen=$state(false);
 
- const section=$derived([...links,...extraLinks,['/tools','工具','tools'],['/search','搜索','search'],['/updates','全部记录','articles'],['/privacy','隐私说明','articles']].find(([href])=>isActive(href)));
+ const section=$derived([...links,...extraLinks,['/tools','工具','tools'],['/services','服务','tools'],['/search','搜索','search'],['/updates','全部记录','articles'],['/privacy','隐私说明','articles']].find(([href])=>isActive(href)));
  const sceneLabel=$derived(section?.[1] ?? (detail ? '内容详情' : '站点栏目'));
  const sceneIcon=$derived(section?.[2] ?? 'more');
  $effect(()=>{void page.url.pathname;moreOpen=false;settingsOpen=false;menuOpen=false;});
@@ -76,7 +83,7 @@
 <header use:dismissOnLeave={{open:menuOpen,close:()=>menuOpen=false}} class="site-header" class:scene-header={showScene} class:over-scene={showScene && scrollY<sceneThreshold && !menuOpen}>
  <div class="nav-inner">
   <a class="brand-profile" href="/" aria-label={`${siteName}首页`}><img src="/images/makeine-anna.png" alt="八奈见杏菜头像" width="34" height="34" /><span class="brand-profile-copy"><strong>{siteName}</strong><small>记录、创作与小小日常</small></span></a>
-  <nav class="desktop-nav" aria-label="主要导航">{#each links as [href,label,icon]}<a {href} class:active={isActive(href)} aria-current={isActive(href)?'page':undefined}><NavIcon name={icon}/>{label}</a>{/each}{#if tools}<a href="/tools" class:active={isActive('/tools')}><NavIcon name="tools"/>工具</a>{/if}<a href="/search" class:active={isActive('/search')}><NavIcon name="search"/>搜索</a><a href="/about" class:active={isActive('/about')} aria-current={isActive('/about')?'page':undefined}><NavIcon name="about"/>关于</a><a href="/login"><NavIcon name="settings"/>登录</a>
+   <nav class="desktop-nav" aria-label="主要导航">{#each links as [href,label,icon]}<a {href} class:active={isActive(href)} aria-current={isActive(href)?'page':undefined}><NavIcon name={icon}/>{label}</a>{/each}{#if tools}<a href="/tools" class:active={isActive('/tools')}><NavIcon name="tools"/>工具</a>{/if}{#if hasPublicServices}<a href="/services" class:active={isActive('/services')} aria-current={isActive('/services')?'page':undefined}><NavIcon name="tools"/>服务</a>{/if}<a href="/search" class:active={isActive('/search')}><NavIcon name="search"/>搜索</a><a href="/about" class:active={isActive('/about')} aria-current={isActive('/about')?'page':undefined}><NavIcon name="about"/>关于</a><a href="/login"><NavIcon name="settings"/>登录</a>
   <div class="more-nav" role="group" use:dismissOnLeave={{open:moreOpen,close:()=>moreOpen=false}}><button class="more-trigger" type="button" aria-expanded={moreOpen} onclick={()=>moreOpen=!moreOpen}><NavIcon name="more"/>更多</button>{#if moreOpen}<div id="more-links" class="menu">{#each extraLinks as [href,label,icon]}<a {href} onclick={()=>moreOpen=false}><NavIcon name={icon}/>{label}</a>{/each}</div>{/if}</div></nav>
   <div class="header-actions">
    <button class="icon-action font-cycle" type="button" aria-label={fontHint} title={fontHint} onclick={cycleFont}><NavIcon name="type"/></button>
@@ -89,16 +96,16 @@
  </div>
 
 
- {#if menuOpen}<nav id="mobile-menu" class="mobile-menu" aria-label="移动端导航"><div class="mobile-group"><strong>内容</strong>{#each [...links,...(tools?[['/tools','工具','tools']]:[])] as [href,label,icon]}<a {href} class:active={isActive(href)} onclick={closeMenu}><NavIcon name={icon}/>{label}</a>{/each}</div><div class="mobile-group"><strong>展示</strong><a href="/search" class:active={isActive('/search')} onclick={closeMenu}><NavIcon name="search"/>搜索</a><a href="/about" class:active={isActive('/about')} onclick={closeMenu}><NavIcon name="about"/>关于</a></div><div class="mobile-group"><strong>站点</strong>{#each extraLinks.filter(([href])=>href!=='/about') as [href,label,icon]}<a {href} class:active={isActive(href)} onclick={closeMenu}><NavIcon name={icon}/>{label}</a>{/each}<a href="/login" onclick={closeMenu}><NavIcon name="settings"/>登录</a></div></nav>{/if}
+  {#if menuOpen}<nav id="mobile-menu" class="mobile-menu" aria-label="移动端导航"><div class="mobile-group"><strong>内容</strong>{#each [...links,...(tools?[['/tools','工具','tools']]:[])] as [href,label,icon]}<a {href} class:active={isActive(href)} onclick={closeMenu}><NavIcon name={icon}/>{label}</a>{/each}</div><div class="mobile-group"><strong>展示</strong>{#if hasPublicServices}<a href="/services" class:active={isActive('/services')} onclick={closeMenu}><NavIcon name="tools"/>服务</a>{/if}<a href="/search" class:active={isActive('/search')} onclick={closeMenu}><NavIcon name="search"/>搜索</a><a href="/about" class:active={isActive('/about')} onclick={closeMenu}><NavIcon name="about"/>关于</a></div><div class="mobile-group"><strong>站点</strong>{#each extraLinks.filter(([href])=>href!=='/about') as [href,label,icon]}<a {href} class:active={isActive(href)} onclick={closeMenu}><NavIcon name={icon}/>{label}</a>{/each}<a href="/login" onclick={closeMenu}><NavIcon name="settings"/>登录</a></div></nav>{/if}
 </header>
-{#if showScene}<SceneBanner {siteName} {banner} mode={sceneMode === 'off' ? 'section' : sceneMode} fullHeight={!home} sectionLabel={sceneLabel} sectionIcon={sceneIcon} />{/if}
+ {#if showScene}<div use:measureScene><SceneBanner {siteName} {banner} mode={sceneMode === 'off' ? 'section' : sceneMode} fullHeight={!home} sectionLabel={sceneLabel} sectionIcon={sceneIcon} /></div>{/if}
 <div class="public-shell" class:home-shell={home} class:aligned-shell={!home} class:listing-shell={contextKind==='listing' && !home && !detail} class:search-shell={contextKind==='search'} class:plain-background={!backdrop} id="public-main">
  <div class="profile-column"><PersonalSpace {siteName} {intro} {status} {socialLinks} /><div id="music-sidebar-slot"></div></div>
- <div class="content-column">{#if !home}<CategoryBar path={page.url.pathname}/>{/if}<div class="route-content" bind:this={contentRegion}>{@render children()}</div></div>
+ <div class="content-column">{#if !home}<CategoryBar path={page.url.pathname} {hasPublicServices}/>{/if}<div class="route-content" bind:this={contentRegion}>{@render children()}</div></div>
  <aside class="context-column">{#if readingItem&&readingNavigation}<ReadingSidebar item={readingItem} navigation={readingNavigation}/>{:else if contextKind==='search'}<ContextSidebar kind="search" filters={searchFilters}/>{:else}<ContextSidebar kind={home?'home':'listing'} label={sceneLabel} total={typeof page.data.total==='number'?page.data.total:null} selectedCount={Array.isArray(page.data.selected)?page.data.selected.length:0} stats={home?homeStats:[]} />{/if}</aside>
 </div>
 <MusicPlayer />
-<footer><div class="footer-inner"><p class="footer-signature">把好奇心写成记录，把过程留给以后。</p><nav aria-label="页脚导航"><a href="/articles">文章</a><a href="/notes">笔记</a><a href="/projects">作品</a><a href="/about">关于</a><a href="/rss.xml">RSS</a></nav><p class="muted">© {new Date().getFullYear()} {siteName}</p></div></footer>
+ <footer><div class="footer-inner"><p class="footer-signature">把好奇心写成记录，把过程留给以后。</p><nav aria-label="页脚导航"><a href="/articles">文章</a><a href="/notes">笔记</a><a href="/projects">作品</a><a href="/games">小游戏</a>{#if hasPublicServices}<a href="/services">服务</a>{/if}<a href="/about">关于</a><a href="/rss.xml">RSS</a></nav><p class="muted">© {new Date().getFullYear()} {siteName}</p></div></footer>
 <style>
 .site-header,.public-shell,footer,.skip{font-family:var(--font-display)}
 .color-region{position:relative;display:flex}.color-region .color-popover{right:0;top:calc(100% + 12px)}
@@ -110,7 +117,7 @@
 @media(max-width:1060px){.brand-profile-copy small{display:none}.nav-inner{gap:8px}.desktop-nav a,.desktop-nav .more-trigger{padding-inline:6px}}
 @media(max-width:1100px){.brand-profile-copy{display:none}}
 @media(max-width:950px){.context-column{display:none}.public-shell{grid-template-columns:220px minmax(0,1fr)}.home-shell,.aligned-shell{grid-template-columns:220px minmax(0,1fr)}}
-@media(max-width:760px){.site-header,.site-header.scene-header{top:8px;inset-inline:8px;margin:0;border-radius:13px}.desktop-nav{display:none}.menu-toggle{display:block}.mobile-menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 12px 16px;gap:14px;background:var(--surface);border-top:1px solid var(--line);border-radius:0 0 13px 13px}.mobile-group{display:grid;align-content:start;gap:4px;min-width:0}.mobile-group strong{padding:0 8px 4px;color:var(--muted);font-family:var(--font-display);font-weight:600;font-size:0.6875rem;line-height:1.4;letter-spacing:.12em}.mobile-menu a{display:flex;align-items:center;gap:8px;padding:8px;text-decoration:none;color:var(--text);min-height:44px;font-size:0.8125rem;border-radius:8px}.mobile-menu a.active{background:var(--soft);color:var(--focus)}.nav-inner{padding-inline:10px;grid-template-columns:1fr auto}.public-shell{display:block;padding:18px 13px 36px}.profile-column{position:static;top:auto}.footer-inner{padding-bottom:calc(110px + env(safe-area-inset-bottom))}.home-shell,.aligned-shell{padding-top:18px;margin-top:0}.brand-profile-copy strong{font-size:0.8125rem}.footer-inner{flex-wrap:wrap;padding:22px 16px;gap:12px}.footer-signature{width:100%}}
+@media(max-width:760px){.site-header,.site-header.scene-header{top:8px;inset-inline:8px;margin:0;border-radius:13px}.desktop-nav{display:none}.menu-toggle{display:block}.mobile-menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-height:calc(100dvh - 90px - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;padding:14px 12px 16px;gap:14px;background:var(--surface);border-top:1px solid var(--line);border-radius:0 0 13px 13px}.mobile-group{display:grid;align-content:start;gap:4px;min-width:0}.mobile-group strong{padding:0 8px 4px;color:var(--muted);font-family:var(--font-display);font-weight:600;font-size:0.6875rem;line-height:1.4;letter-spacing:.12em}.mobile-menu a{display:flex;align-items:center;gap:8px;padding:8px;text-decoration:none;color:var(--text);min-height:44px;font-size:0.8125rem;border-radius:8px}.mobile-menu a.active{background:var(--soft);color:var(--focus)}.nav-inner{padding-inline:10px;grid-template-columns:1fr auto}.public-shell{display:block;padding:18px 13px 36px}.profile-column{position:static;top:auto}.footer-inner{padding-bottom:calc(110px + env(safe-area-inset-bottom))}.home-shell,.aligned-shell{padding-top:18px;margin-top:0}.brand-profile-copy strong{font-size:0.8125rem}.footer-inner{flex-wrap:wrap;padding:22px 16px calc(110px + env(safe-area-inset-bottom));gap:12px}.footer-inner nav a{display:inline-flex;align-items:center;min-height:44px}.footer-signature{width:100%}}
 .icon-action{display:inline-grid;place-items:center;flex:0 0 40px;width:40px;height:40px;min-height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit}
 .icon-action:hover{background:var(--soft);color:var(--primary)}.over-scene .icon-action:hover{background:#ffffff22;color:white}
 @media(max-width:760px){.header-actions{right:10px;gap:2px}.color-popover{right:8px}}

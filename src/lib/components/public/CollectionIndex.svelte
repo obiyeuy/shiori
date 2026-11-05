@@ -1,17 +1,18 @@
 <script lang="ts">
  import PageHeading from './PageHeading.svelte';
  import NavIcon from './NavIcon.svelte';
- let {kind,items}:{kind:'tags'|'series';items:{id:string;name:string;count:string|number;description?:string|null}[]}=$props();
- const series=$derived(kind==='series');
+ let {kind,items}:{kind:'tags'|'series'|'collections';items:{id:string;name:string;count:string|number;description?:string|null}[]}=$props();
+ const series=$derived(kind!=='tags');
+ const label=$derived(kind==='collections'?'合集':kind==='series'?'系列':'标签');
 </script>
 <main class="collection-index">
- <PageHeading title={series?'系列':'标签'} icon={kind} eyebrow={series?'FOLLOW THE SERIES':'FIND YOUR THREAD'} intro={series?'从一个系列出发，沿着阅读留下的线索继续走。':'从一个关键词出发，沿着兴趣留下的线索继续走。'}/>
- <p class="index-count">{items.length} 个{series?'系列':'标签'}</p>
- {#if !items.length}<p class="index-empty" role="status">暂无公开{series?'系列':'标签'}。</p>
+ <PageHeading title={label} icon={kind==='collections'?'series':kind} eyebrow={series?'FOLLOW THE SERIES':'FIND YOUR THREAD'} intro={kind==='collections'?'围绕一个主题，自由浏览值得一起阅读的内容。':series?'从一个系列出发，沿着阅读留下的线索继续走。':'从一个关键词出发，沿着兴趣留下的线索继续走。'}/>
+ <p class="index-count">{items.length} 个{label}</p>
+ {#if !items.length}<p class="index-empty" role="status">暂无公开{label}。</p>
  {:else}<ul class:series-grid={series}>
   {#each items as item (item.id)}
    <li><a href={`/${kind}/${item.id}`}>
-    <span class="item-icon"><NavIcon name={kind} size={18}/></span>
+    <span class="item-icon"><NavIcon name={kind==='collections'?'series':kind} size={18}/></span>
     <div class="item-copy"><strong>{item.name}</strong>{#if series&&item.description}<p>{item.description}</p>{/if}<span class="count">{item.count} 篇公开记录</span></div>
    </a></li>
   {/each}

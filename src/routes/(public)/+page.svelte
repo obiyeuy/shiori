@@ -1,11 +1,12 @@
 <script lang="ts">
  import ContentList from '$lib/components/public/ContentList.svelte';
+ import Metadata from '$lib/components/public/Metadata.svelte';
  import {demoContentCovers} from '$lib/components/public/demo-content-covers';
  let {data}=$props();
 </script>
-<svelte:head><title>{data.identity.siteName} · 记录好奇，慢慢生长</title><meta name="description" content={data.identity.intro}/><link rel="canonical" href="/"/></svelte:head>
+<Metadata title="记录好奇，慢慢生长" description={data.identity.intro} path="/"/>
 <main class="home">
- <nav class="home-category-bar" aria-label="首页分类"><a class="active" href="/" aria-current="page">首页</a><a href="/articles">文章</a><a href="/notes">笔记</a><a href="/moments">动态</a><a href="/projects">作品</a><a class="category-more" href="/about">关于我 <span aria-hidden="true">↗</span></a></nav>
+ <nav class="home-category-bar" aria-label="首页分类"><a class="active" href="/" aria-current="page">首页</a><a href="/articles">文章</a><a href="/notes">笔记</a><a href="/moments">动态</a><a href="/projects">作品</a><a href="/games">小游戏</a><a class="category-more" href="/about">关于我 <span aria-hidden="true">↗</span></a></nav>
 
  <section id="latest" class="latest"><div class="heading"><div><h2>最近的记录</h2></div><a href="/updates">全部记录 ↗</a></div><ContentList items={data.updates} variant="home" fullWidth demoCovers={demoContentCovers}/></section>
  {#if data.featured.length}<section class="content-section featured-section"><div class="heading"><div><h2>值得再读</h2></div><a href="/articles">更多文章 ↗</a></div><ContentList items={data.featured} variant="featured" fullWidth demoCovers={demoContentCovers}/></section>{/if}

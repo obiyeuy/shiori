@@ -2,19 +2,20 @@
  import {extractHeadings,uniqueNavigation,type NavigationItem} from './reading-context';
  import {subscribeReadingProgress} from './reading-progress';
  import {publicHref,type PublicType} from '$lib/content/public';
- let {html,currentId,navigation,mode='all',outlineOpen=false}:{outlineOpen?:boolean;mode?:'all'|'outline'|'related';html:string;currentId:string;navigation:{series:null|{id:string;name:string;total:number;previous:NavigationItem|null;next:NavigationItem|null};previous:NavigationItem|null;next:NavigationItem|null;related:NavigationItem[]}}=$props();
+ let {html,currentId,navigation,mode='all',outlineOpen=false}:{outlineOpen?:boolean;mode?:'all'|'outline'|'related';html:string;currentId:string;navigation:{memberships?:{id:string;name:string;kind:'series'|'collection'}[];series:null|{id:string;name:string;total:number;previous:NavigationItem|null;next:NavigationItem|null};previous:NavigationItem|null;next:NavigationItem|null;related:NavigationItem[]}}=$props();
  const headings=$derived(extractHeadings(html));
  const nearby=$derived(uniqueNavigation(currentId,[...(navigation.series?[navigation.series.previous,navigation.series.next]:[]),navigation.previous,navigation.next].filter(Boolean) as NavigationItem[]));
  const related=$derived(uniqueNavigation(currentId,navigation.related).filter(item=>!nearby.some(other=>other.content_id===item.content_id)));
  let progress=$state<number|null>(null);
  let host=$state<HTMLElement>();
  $effect(()=>{if(mode!=='outline'||!host){progress=null;return;}return subscribeReadingProgress(host,value=>{progress=value;});});
- const href=(item:NavigationItem)=>publicHref(item.type as PublicType,item.slug);
+ const href=(item:NavigationItem)=>publicHref(item.type as PublicType,item.slug)+(navigation.series&&[navigation.series.previous?.content_id,navigation.series.next?.content_id].includes(item.content_id)?`?series=${navigation.series.id}`:'');
 </script>
-{#if (mode!=='related'&&headings.length) || (mode!=='outline'&&(navigation.series || nearby.length || related.length))}
+{#if (mode!=='related'&&headings.length) || (mode!=='outline'&&(navigation.series || navigation.memberships?.length || nearby.length || related.length))}
 <aside bind:this={host} class="reading-context" aria-label="阅读上下文">
  {#if mode!=='related'&&headings.length}<details class="outline" open={outlineOpen}><summary><div class="context-head"><p class="kicker">文章目录</p>{#if progress!==null}<span>{progress}%</span>{/if}</div></summary><nav aria-label="文章目录">{#each headings as heading}<a class:sub={heading.level===3} href={`#${heading.id}`}>{heading.text}</a>{/each}</nav></details>{/if}
- {#if mode!=='outline'&&navigation.series}<section><p class="kicker">所属系列</p><a href={`/series/${navigation.series.id}`}>{navigation.series.name}</a><small>{navigation.series.total} 篇公开内容</small></section>{/if}
+ {#if mode!=='outline'&&navigation.memberships?.length}<section><p class="kicker">收录于</p>{#each navigation.memberships as group}<a href={`/${group.kind==='series'?'series':'collections'}/${group.id}`}>{group.name} · {group.kind==='series'?'系列':'合集'}</a>{/each}</section>{/if}
+ {#if mode!=='outline'&&navigation.series}<section><p class="kicker">当前阅读系列</p><a href={`/series/${navigation.series.id}`}>{navigation.series.name}</a><small>{navigation.series.total} 篇公开内容</small></section>{/if}
  {#if mode!=='outline'&&nearby.length}<section><p class="kicker">继续阅读</p>{#each nearby as item}<a href={href(item)}>{item.title||item.summary}</a>{/each}</section>{/if}
  {#if mode!=='outline'&&related.length}<section><p class="kicker">相关推荐</p>{#each related.slice(0,3) as item}<a href={href(item)}>{item.title||item.summary}</a>{/each}</section>{/if}
 </aside>

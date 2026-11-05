@@ -4,6 +4,7 @@ import {testDatabase} from '../helpers/database.js';
 import {ContentRepository} from '../../src/lib/server/content/repository.js';
 import {PublicationService} from '../../src/lib/server/publish/service.js';
 import {getHomeData,getPublicDetail,getPublicListing} from '../../src/lib/server/public-queries.js';
+import {getPublicServices} from '../../src/lib/server/public-services.js';
 const db=await testDatabase();afterAll(()=>db.end());const repo=new ContentRepository(db);const pub=new PublicationService(db);
 it('only current pointers reach home/list/details; aliases use correct type paths and withdrawn pages vanish',async()=>{
  const id=await repo.createContent('resource');await repo.saveDraft(id,{title:'公开资源',slug:'old',description:'描述',sourceName:'来源',sourceUrl:'https://example.com'},0);await pub.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});
@@ -43,7 +44,7 @@ it('detail navigation follows public series order and never counts a draft membe
  const series=randomUUID();await db.query("INSERT INTO series(id,name,status) VALUES($1,'公开系列','public')",[series]);
  const ids:string[]=[];
  for(let i=0;i<3;i++){const id=await repo.createContent('note');ids.push(id);await repo.saveDraft(id,{title:`系列 ${i}`,slug:`series-${i}`,body:'系列正文'},0);if(i!==1)await pub.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});await db.query('INSERT INTO series_members(content_id,series_id,position) VALUES($1,$2,$3)',[id,series,i]);}
- const nav=await publicDetailNavigation(db,ids[0],'note');expect(nav.series?.total).toBe(2);expect(nav.series?.next?.content_id).toBe(ids[2]);expect(nav.series?.previous).toBeNull();
+ const nav=await publicDetailNavigation(db,ids[0],'note',series);expect(nav.series?.total).toBe(2);expect(nav.series?.next?.content_id).toBe(ids[2]);expect(nav.series?.previous).toBeNull();
  expect(nav.related.some(x=>x.content_id===ids[1])).toBe(false);
 });
 it('preserves manual featured order and excludes other content types',async()=>{
@@ -52,4 +53,10 @@ it('preserves manual featured order and excludes other content types',async()=>{
  await db.query("INSERT INTO site_settings(key,value) VALUES('featured-content',$1)",[JSON.stringify([ids[1],tool,ids[0]])]);
  expect((await getHomeData(db)).featured.map(row=>row.content_id)).toEqual([ids[1],ids[0]]);
  await expect(getPublicListing(db,'constructor')).rejects.toThrow('无效内容类型');
+});
+it('returns only explicitly public service fields',async()=>{
+ const hidden=randomUUID(),visible=randomUUID();
+ await db.query("INSERT INTO service_links(id,name,url,status,host,deployment,compose_path,is_public,public_name,public_description,public_url,public_category,sort_order) VALUES($1,'隐藏服务','http://10.0.0.1:9000','available','tx-vm','Docker','/srv/hidden.yml',false,NULL,'',NULL,'管理',0),($2,'公开服务','http://10.0.0.2:9000','maintenance','hw-singapore','Docker Compose','/srv/public.yml',true,'访客服务','公开说明','https://public.example.com','工具',2)",[hidden,visible]);
+ const services=await getPublicServices(db);expect(services).toEqual([{id:visible,public_name:'访客服务',public_description:'公开说明',public_url:'https://public.example.com',public_category:'工具',status:'maintenance',status_updated_at:expect.any(Date)}]);
+ expect(JSON.stringify(services)).not.toContain('10.0.0.2');expect(JSON.stringify(services)).not.toContain('tx-vm');expect(JSON.stringify(services)).not.toContain('compose_path');
 });

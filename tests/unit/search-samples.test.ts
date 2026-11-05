@@ -10,3 +10,8 @@ it('preserves literal punctuation and escapes original contextual text',()=>{
  expect(buildSnippet('<b>PostgreSQL</b> 中文',['postgresql'])).toContain('&lt;b&gt;');
  expect(buildSnippet('没有匹配',['sql'])).toBe('');
 });
+it.each([['café','Cafe\u0301'],['한','한'],['office','oﬃce']])('locates normalized %s while retaining the original graphemes',(query,source)=>{
+ const document='前文😀 '.repeat(90)+source+' 后文';
+ const snippet=buildSnippet(document,searchTerms(query));
+ expect(snippet).toContain(source);expect(snippet).toContain('后文');expect(snippet).toMatch(/^…/);
+});

@@ -1,0 +1,10 @@
+/* Category identities are shared by public entries and the editing workspace. */
+.service-visual{--app-hue:65;--app-ink:oklch(43% .1 var(--app-hue));--app-tint:oklch(95% .025 var(--app-hue));--app-line:oklch(87% .04 var(--app-hue))}
+.service-visual[data-service-category='AI']{--app-hue:285}
+.service-visual[data-service-category='音乐']{--app-hue:165}
+.service-visual[data-service-category='邮件']{--app-hue:245}
+.service-visual[data-service-category='运维']{--app-hue:220}
+.service-visual[data-service-category='文献']{--app-hue:70}
+.service-visual[data-service-category='订单']{--app-hue:25}
+html[data-theme='dark'] .service-visual{--app-ink:oklch(83% .075 var(--app-hue));--app-tint:oklch(29% .035 var(--app-hue));--app-line:oklch(39% .045 var(--app-hue))}
+@media(prefers-color-scheme:dark){html:not([data-theme='light']) .service-visual{--app-ink:oklch(83% .075 var(--app-hue));--app-tint:oklch(29% .035 var(--app-hue));--app-line:oklch(39% .045 var(--app-hue))}}

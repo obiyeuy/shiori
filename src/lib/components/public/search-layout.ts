@@ -1,2 +1,3 @@
+import {queryHref} from '../../presentation/query';
 export type SearchConditions={q:string;type:string[];tag:string[]};
-export function searchPageHref(input:SearchConditions,page:number){const params=new URLSearchParams();if(input.q)params.set('q',input.q);for(const type of input.type)params.append('type',type);for(const tag of input.tag)params.append('tag',tag);if(page>1)params.set('page',String(page));const query=params.toString();return `/search${query?`?${query}`:''}`;}
+export function searchPageHref(input:SearchConditions,page:number){return queryHref('/search',{...input,page:page>1?page:undefined});}

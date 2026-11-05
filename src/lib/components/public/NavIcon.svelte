@@ -26,7 +26,11 @@
  moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11',
  system:'M2 3h20v14H2z M8 22h8 M12 17v5',
  settings:'M4 3v18 M12 3v18 M20 3v18 M1 8h6 M9 16h6 M17 8h6',
- home:'M2 10l10-8 10 8 M5 8v13h5v-7h4v7h5V8'
+ home:'M2 10l10-8 10 8 M5 8v13h5v-7h4v7h5V8',
+ image:'M3 3h18v18H3z M3 16l5-5 4 4 4-6 5 7 M8 7h.01',
+ shield:'M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4',
+ activity:'M3 12h4l3-8 4 16 3-8h4',
+ transfer:'M7 3v18 M3 7l4-4 4 4 M17 21V3 M13 17l4 4 4-4'
  };
 </script>
 <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]??paths.more}/></svg>

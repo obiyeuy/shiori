@@ -1,16 +1,12 @@
 <script lang="ts">
+ import {dateLabel as date,coverFor as resolveCover,isUpdated as updated,statusLabel,tagsFor as tags,readingTime} from './listing-utils';
  import {publicHref,publicLabels,publicPaths,type PublicCard,type PublicRow} from '$lib/content/public';
  import NavIcon from './NavIcon.svelte';
  import ContentIllustration from './ContentIllustration.svelte';
  import type {CardCover} from './demo-content-covers';
  let {items,variant='list',fullWidth=false,demoCovers={}}:{items:(PublicRow|PublicCard)[];variant?:'list'|'article'|'featured'|'projects'|'moments'|'notes'|'home';fullWidth?:boolean;demoCovers?:Record<string,CardCover>}=$props();
  let failedCovers=$state<Record<string,boolean>>({});
- const coverFor=(item:PublicRow|PublicCard):CardCover|null=>typeof item.payload.cover==='string'&&item.payload.cover?{src:`/media/public/${item.payload.cover}`}:demoCovers[item.slug]??null;
- const date=(value:string|Date)=>new Date(value).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'});
- const updated=(item:PublicRow|PublicCard)=>!!item.update_at&&new Date(item.update_at).getTime()>new Date(item.first_published_at).getTime();
- const statusLabel=(value:unknown)=>({completed:'已完成','in-progress':'进行中',paused:'暂停',stopped:'已停止'})[String(value)]??'';
- const tags=(item:PublicRow|PublicCard)=>Array.isArray(item.tag_names)?item.tag_names.filter(tag=>typeof tag==='string'&&tag.trim()).slice(0,4):[];
- const readingTime=(item:PublicRow|PublicCard)=>item.reading_minutes??1;
+ const coverFor=(item:PublicRow|PublicCard)=>resolveCover(item,demoCovers);
 </script>
 {#if !items.length}
  <div class="empty" role="status" aria-live="polite"><NavIcon name="articles" size={24}/><p>这个栏目暂时还没有公开内容。</p></div>

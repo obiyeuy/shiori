@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {dateLabel} from './listing-utils';
  import NavIcon from './NavIcon.svelte';
  let {siteName,intro,status=null,socialLinks=[]}:{siteName:string;intro:string;status?:{text:string;updatedAt:string|null}|null;socialLinks?:{label:string;url:string}[]}=$props();
 </script>
@@ -6,7 +7,7 @@
  <details class="profile-disclosure" open><summary>认识一下 <span>{siteName}</span></summary><div class="profile-body">
   <a class="portrait" href="/about" aria-label="关于站主"><img src="/images/makeine-img_visual03.jpg" alt="个人空间插画" width="260" height="220"/></a>
   <div class="identity"><p class="overline">MY LITTLE CORNER</p><h2>{siteName}</h2><p class="intro">{intro}</p>
-   {#if status}<div class="personal-status"><span class="dot"></span><p>{status.text}{#if status.updatedAt}<time datetime={status.updatedAt}>{new Date(status.updatedAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}</time>{/if}</p></div>{/if}
+   {#if status}<div class="personal-status"><span class="dot"></span><p>{status.text}{#if status.updatedAt}<time datetime={status.updatedAt}>{dateLabel(status.updatedAt)}</time>{/if}</p></div>{/if}
    <nav class="social-links" aria-label="联系与订阅"><a href="/about" aria-label="关于" title="关于"><NavIcon name="about" size={18}/></a><a href="/rss.xml" aria-label="RSS 订阅" title="RSS 订阅"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="5" cy="19" r="1"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg></a>{#each socialLinks as link}<a href={link.url} aria-label={link.label} title={link.label} rel="noopener noreferrer"><span>{link.label.slice(0,2)}</span></a>{/each}</nav>
   </div>
  </div></details>

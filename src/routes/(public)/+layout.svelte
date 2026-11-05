@@ -1,1 +1,2 @@
-<script lang="ts">import PublicLayout from '$lib/components/public/PublicLayout.svelte';let {children,data}=$props();</script><PublicLayout tools={data?.hasTools} publicTheme={data.identity.publicTheme} siteName={data.identity.siteName} intro={data.identity.intro} banner={data.identity.banner} status={data.identity.status} socialLinks={data.identity.socialLinks}>{@render children()}</PublicLayout>
+<script lang="ts">let {children}=$props();</script>
+{@render children()}

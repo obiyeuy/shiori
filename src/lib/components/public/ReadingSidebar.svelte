@@ -1,4 +1,6 @@
 <script lang="ts">
+ import {readingMinutes} from '$lib/content/public';
+ import {dateLabel} from './listing-utils';
  import type {PublicRow} from '$lib/content/public';
  import {publicLabels} from '$lib/content/public';
  import type {PublicDetailNavigation} from '$lib/content/public';
@@ -7,10 +9,10 @@
  import {decorateHeadings} from './reading-context';
  let {item,navigation}:{item:PublicRow;navigation:PublicDetailNavigation}=$props();
  const html=$derived(decorateHeadings(item.rendered_html));
- const minutes=$derived(Math.max(1,Math.ceil((item.body_text??'').trim().length/350)));
+ const minutes=$derived(readingMinutes(item.body_text??''));
 </script>
 <aside class="reading-sidebar" aria-label="阅读导航">
- <section class="reading-info"><p class="kicker">READING SPACE</p><strong>{publicLabels[item.type]}</strong><p class="reading-meta">{new Date(item.first_published_at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})} · {minutes} 分钟</p>{#if item.tag_names?.length}<div class="reading-tags">{#each item.tag_names as tag}<span>#{tag}</span>{/each}</div>{/if}</section>
+ <section class="reading-info"><p class="kicker">READING SPACE</p><strong>{publicLabels[item.type]}</strong><p class="reading-meta">{dateLabel(item.first_published_at)} · {minutes} 分钟</p>{#if item.tag_names?.length}<div class="reading-tags">{#each item.tag_names as tag}<span>#{tag}</span>{/each}</div>{/if}</section>
  <ReadingContext mode="outline" outlineOpen html={html} currentId={item.content_id} {navigation}/>
  <ContextSidebar kind="detail" series={navigation.series} related={navigation.related}/>
 </aside>

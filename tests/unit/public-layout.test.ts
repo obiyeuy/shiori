@@ -18,4 +18,15 @@ describe('public page scene system',()=>{
  it('keeps ordinary navigation free of circular arrow affordances',()=>{
   expect(layout).not.toContain('aria-hidden="true">↗</span></a></nav>');
  });
+ it('exposes the public services link only through the public-service flag',()=>{
+  expect(layout).toContain('hasPublicServices');
+  expect(layout).toContain('href="/services"');
+ });
+ it('reserves mobile footer space for the fixed music player',()=>{
+  const mobileCss=layout.slice(layout.indexOf('@media(max-width:760px)'),layout.indexOf('.icon-action'));
+  const footerRule=mobileCss.indexOf('.footer-inner{flex-wrap:wrap;');
+  const reservedPadding=mobileCss.indexOf('padding:22px 16px calc(110px + env(safe-area-inset-bottom))',footerRule);
+  expect(footerRule).toBeGreaterThanOrEqual(0);
+  expect(reservedPadding).toBeGreaterThan(footerRule);
+ });
 });
