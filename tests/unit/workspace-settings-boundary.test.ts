@@ -14,6 +14,6 @@ describe('workspace settings scope',()=>{
   expect(settings).not.toContain('自定义色相');
   expect(appearance).toContain('name="publicAccent"');
   expect(appearance).toContain('不会改变后台工作台');
-  expect(nav).toContain("['/workspace/appearance','公开外观']");
+  expect(nav).toMatch(/\['\/workspace\/appearance','公开外观'(?:,|\])/);
  });
 });

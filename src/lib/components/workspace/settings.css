@@ -1,0 +1,14 @@
+/* Shared settings form scaffolding; layout-specific grids stay with each page. */
+:where(.workspace-shell) .workspace-settings .outline-action,:where(.workspace-shell) .workspace-settings .secondary-action{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;color:var(--focus);font-size:.78rem;text-decoration:none;white-space:nowrap}
+:where(.workspace-shell) .workspace-settings .secondary-action{border-color:transparent;background:var(--soft);color:var(--text)}
+:where(.workspace-shell) .workspace-settings .outline-action:hover,:where(.workspace-shell) .workspace-settings .secondary-action:hover{border-color:var(--focus);color:var(--focus)}
+:where(.workspace-shell) .workspace-settings .scope-line{display:flex;align-items:center;gap:8px;margin:0 0 26px;padding:11px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--muted);font-size:.75rem}
+:where(.workspace-shell) .workspace-settings .scope-line strong{color:var(--text);font-weight:700}
+:where(.workspace-shell) .workspace-settings form{max-width:980px}
+:where(.workspace-shell) .workspace-settings label{margin:0;color:var(--muted);font-size:.74rem}
+:where(.workspace-shell) .workspace-settings .check input{width:auto;margin:0}
+:where(.workspace-shell) :where(.workspace-settings) .form-footer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 0 8px}
+:where(.workspace-shell) .workspace-settings .form-footer p{margin:0;color:var(--muted);font-size:.74rem}
+:where(.workspace-shell) .workspace-settings .form-footer button{min-height:42px;white-space:nowrap}
+:where(.workspace-shell) .workspace-settings .primary{background:var(--primary);border-color:transparent;color:var(--on-primary);font-weight:700}
+:where(.workspace-shell) .workspace-settings .primary:hover{background:var(--focus)}

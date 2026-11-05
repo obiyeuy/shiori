@@ -19,11 +19,11 @@ export class PublicationService{
  private async lock(c:PoolClient,id:string){const r=(await c.query('SELECT * FROM content_items WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r)throw new Error('内容不存在');return r;}
  private async active(c:PoolClient,id:string){return (await c.query(`SELECT * FROM schedules WHERE content_id=$1 AND ${open} FOR UPDATE`,[id])).rows[0]??null;}
  private async confirm(c:PoolClient,id:string,expected:number|null){const s=await this.active(c,id);if((s?.revision??null)!==expected)throw new PreflightError('排期状态已变化，请重新核对');return s;}
- private async draft(c:PoolClient,id:string,revision:number){const r=(await c.query('SELECT * FROM drafts WHERE content_id=$1',[id])).rows[0];if(!r||r.revision!==revision)throw new PreflightError('修订已变化，请重新核对');return r.payload as DraftInput;}
+ private async draft(c:PoolClient,id:string,revision:number,emptyType?:DraftInput['type']){const r=(await c.query('SELECT * FROM drafts WHERE content_id=$1',[id])).rows[0];if(!r&&revision===0&&emptyType)return {type:emptyType};if(!r||r.revision!==revision)throw new PreflightError('修订已变化，请重新核对');return r.payload as DraftInput;}
  private async preflight(c:PoolClient,id:string,payload:DraftInput):Promise<PreflightResult>{
   return preflightPublication(c,id,payload,(key,variant,client)=>new MediaService(this.pool,this.mediaRoot).authorizeMedia(true,key,variant,client));
  }
- async runPreflight(id:string,revision:number){return transaction(this.pool,async c=>{await this.lock(c,id);return this.preflight(c,id,await this.draft(c,id,revision));});}
+ async runPreflight(id:string,revision:number){return transaction(this.pool,async c=>{const content=await this.lock(c,id);return this.preflight(c,id,await this.draft(c,id,revision,content.type));});}
  private fingerprint(value:unknown){return createHash('sha256').update(JSON.stringify(value)).digest('hex');}
  private async replay(c:PoolClient,id:string,key:string,fingerprint:string){
   validateOperationKey(key);
@@ -37,15 +37,15 @@ export class PublicationService{
   if(!preflight.ok)throw new PreflightError(preflight.errors.map(e=>e.message).join('；'));
   const owner=await c.query('INSERT INTO url_aliases(content_id,type,slug) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING content_id',[id,payload.type,payload.slug]);
   if(!owner.rowCount&&(await c.query('SELECT content_id FROM url_aliases WHERE type=$1 AND slug=$2',[payload.type,payload.slug])).rows[0]?.content_id!==id)throw new PreflightError('slug 已占用');
-  const now=new Date();const first=!(await c.query('SELECT first_published_at FROM content_items WHERE id=$1',[id])).rows[0].first_published_at;
+  const now=(await c.query<{published_at:Date}>('SELECT clock_timestamp() AS published_at')).rows[0].published_at;const first=!(await c.query('SELECT first_published_at FROM content_items WHERE id=$1',[id])).rows[0].first_published_at;
   await c.query('UPDATE content_items SET public_version_id=$2,first_published_at=COALESCE(first_published_at,$3) WHERE id=$1',[id,versionId,now]);
   const rssId=`urn:uuid:${id}`;
   await c.query(`INSERT INTO public_content(content_id,version_id,type,slug,title,summary,body_text,rendered_html,payload,published_at,rss_id)
    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(content_id) DO UPDATE SET version_id=excluded.version_id,slug=excluded.slug,title=excluded.title,summary=excluded.summary,body_text=excluded.body_text,rendered_html=excluded.rendered_html,payload=excluded.payload,published_at=excluded.published_at`,
    [id,versionId,payload.type,payload.slug,payload.title??'',preflight.summary,preflight.document.text,preflight.document.html,payload,now,rssId]);
   for(const ref of preflight.media){await c.query('UPDATE media_variants SET public_at=COALESCE(public_at,$3) WHERE media_key=$1 AND variant=$2',[ref.key,ref.variant,now]);}
-  for(const tag of payload.tags??[])await c.query('INSERT INTO version_tags(version_id,tag_id,name_snapshot) SELECT $1,id,name FROM tags WHERE id=$2 ON CONFLICT DO NOTHING',[versionId,tag]);
-  await c.query('INSERT INTO publication_events(id,content_id,version_id,kind) VALUES($1,$2,$3,$4)',[randomUUID(),id,versionId,first?'first':important?'important':'revision']);
+  for(const tag of payload.tags??[])await c.query('INSERT INTO version_tags(version_id,tag_id,name_snapshot) SELECT $1,id,name FROM tags WHERE deleted_at IS NULL AND id=$2 ON CONFLICT DO NOTHING',[versionId,tag]);
+  await c.query('INSERT INTO publication_events(id,content_id,version_id,kind,created_at) VALUES($1,$2,$3,$4,$5)',[randomUUID(),id,versionId,first?'first':important?'important':'revision',now]);
   await audit(c,'content.publish',{contentId:id,versionId,important});
   return {versionId,rssId,publishedAt:now.toISOString(),url:publicHref(payload.type,payload.slug!),schedule:'none'};
  }

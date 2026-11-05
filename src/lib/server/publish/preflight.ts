@@ -3,12 +3,14 @@ import {validateDraft} from '../content/validation.js';
 import type {DraftInput} from '../content/types.js';
 import {renderMarkdown,type MediaReference} from '../markdown/render.js';
 import type {PreflightResult} from './types.js';
+import {hasPendingInlineImages} from '../../content/upload-markers.js';
 
 export type AuthorizePreflightMedia=(key:string,variant:MediaReference['variant'],client:PoolClient)=>Promise<unknown>;
 
 // The caller owns the transaction and content lock; media authorization uses that same client.
 export async function preflightPublication(c:PoolClient,id:string,payload:DraftInput,authorizeMedia:AuthorizePreflightMedia):Promise<PreflightResult>{
  const validation=validateDraft(payload,'publish');const errors=[...validation.errors];
+ if(hasPendingInlineImages(payload.body??''))errors.push({field:'body',message:'正文中仍有未完成的图片上传，请完成或移除后再发布'});
  const document=await renderMarkdown(payload.body??'','public');
  if(['article','note','moment','project'].includes(payload.type)&&!document.hasContent)errors.push({field:'body',message:'正文没有可渲染内容'});
  for(const reference of document.unresolved)errors.push({field:'body',message:`未解析的媒体引用：${reference}`});

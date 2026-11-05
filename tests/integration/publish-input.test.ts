@@ -171,10 +171,10 @@ it.each([
  await pool.query('INSERT INTO publication_operations(key,content_id,fingerprint,result) VALUES($1,$2,$3,$4)',[request.key,id,hash,result]);
  const before=await contents(id,media);const response=await POST(event(id,request));expect(response.status).toBe(200);expect(await response.json()).toEqual(result);expect(await contents(id,media)).toEqual(before);
 });
-it('retains revision zero as a valid confirmation format while existing preflight rejects a missing draft',async()=>{
+it('preflights a missing revision-zero draft without publishing it or writing state',async()=>{
  const id=await repo.createContent('article'),media=randomUUID();const before=await contents(id,media);
  const response=await POST(event(id,{...publishRequest,key:randomUUID(),revision:0}));expect(response.status).toBe(422);expect(await response.json()).toEqual({error:'修订已变化，请重新核对'});expect(await contents(id,media)).toEqual(before);
- await expect(service.runPreflight(id,0)).rejects.toThrow('修订已变化，请重新核对');
+ const preflight=await service.runPreflight(id,0);expect(preflight.ok).toBe(false);expect(preflight.errors.map(error=>error.field)).toEqual(expect.arrayContaining(['title','slug','body']));expect(await contents(id,media)).toEqual(before);
 });
 it('classifies stale revisions, past schedule times and failed preflight as definite business failures',async()=>{
  const {id,media}=await fixture(),before=await contents(id,media);

@@ -15,6 +15,27 @@ const pool=await testDatabase();
 afterAll(()=>pool.end());
 const repo=new ContentRepository(pool);
 
+it('reports normal field errors for revision zero without weakening revision checks',async()=>{
+ const id=await repo.createContent('article'),service=new PublicationService(pool);
+ const empty=await service.runPreflight(id,0);
+ expect(empty.ok).toBe(false);expect(empty.errors.map(error=>error.field)).toEqual(expect.arrayContaining(['title','slug','body']));
+ await expect(service.runPreflight(id,1)).rejects.toBeInstanceOf(PreflightError);
+ await repo.saveDraft(id,{title:'已保存',body:'正文',slug:'saved-revision-check'},0);
+ await expect(service.runPreflight(id,0)).rejects.toBeInstanceOf(PreflightError);
+ expect((await service.runPreflight(id,1)).ok).toBe(true);
+});
+
+it('rejects unresolved inline upload markers even when the draft is otherwise publishable',async()=>{
+ const id=await repo.createContent('article');
+ await repo.saveDraft(id,{title:'延迟图片',slug:'pending-inline-image',body:`图片上传中_${randomUUID()}`},0);
+ const service=new PublicationService(pool);
+ const result=await service.runPreflight(id,1);
+ expect(result.ok).toBe(false);
+ expect(result.errors).toContainEqual({field:'body',message:'正文中仍有未完成的图片上传，请完成或移除后再发布'});
+ await expect(service.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null})).rejects.toBeInstanceOf(PreflightError);
+ expect((await pool.query('SELECT public_version_id FROM content_items WHERE id=$1',[id])).rows[0].public_version_id).toBeNull();
+});
+
 async function readyMedia(root:string,variants:('display'|'original')[]=['display','original']){
  const key=randomUUID();
  const bytes=await sharp({create:{width:2,height:2,channels:3,background:'#fff'}}).png().toBuffer();

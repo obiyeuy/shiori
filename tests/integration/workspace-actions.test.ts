@@ -8,6 +8,13 @@ import {WorkspaceService} from '../../src/lib/server/workspace/service.js';
 const db=await testDatabase();afterAll(()=>db.end());
 await initializeOwner(db,{password:'workspace-test-password'});const login=await authenticatePassword(db,'workspace-test-password');const owner=(await resolveSession(db,login.token))!;
 const workspace=new WorkspaceService(db),repo=new ContentRepository(db),pub=new PublicationService(db);
+it('preserves identity fields outside the settings form when saving site settings',async()=>{
+ const status={text:'正在整理花园',updatedAt:'2026-10-21T00:00:00Z'};
+ const socialLinks=[{label:'主页',url:'https://example.com/me'}];
+ await db.query("INSERT INTO site_settings(key,value) VALUES('identity',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[JSON.stringify({siteName:'旧站点',intro:'旧简介',status,socialLinks,extra:{kept:true}})]);
+ await workspace.saveSettings(owner,{siteName:'新站点',intro:'新简介',featured:[],projects:[],giscus:{enabled:false}});
+ expect((await db.query("SELECT value FROM site_settings WHERE key='identity'")).rows[0].value).toEqual({siteName:'新站点',intro:'新简介',status,socialLinks,extra:{kept:true}});
+});
 it('requires a current owner session and audits archive without withdrawing',async()=>{
  const id=await repo.createContent('article');await repo.saveDraft(id,{title:'已公开',slug:'workspace-public',body:'正文'},0);await pub.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});
  await expect(workspace.archive({...owner,sessionId:randomUUID()},id,true)).rejects.toThrow();
@@ -19,11 +26,12 @@ it('lists twenty rows with combined state filters and retains accurate total',as
  const first=await workspace.contents({type:'note',published:'no',archived:'no',page:1}),second=await workspace.contents({type:'note',published:'no',archived:'no',page:2});
  expect(first.total).toBe(21);expect(first.items).toHaveLength(20);expect(second.items).toHaveLength(1);
 });
-it('renames current tags, saves explicit series order and refuses cross-series reassignment',async()=>{
+it('renames current tags, saves explicit series order and preserves cross-series membership',async()=>{
  const tag=await workspace.saveTag(owner,{name:'旧标签'});await workspace.saveTag(owner,{id:tag,name:'新标签'});expect((await db.query('SELECT name FROM tags WHERE id=$1',[tag])).rows[0].name).toBe('新标签');
  const ids=(await db.query("SELECT id FROM content_items WHERE type='note' ORDER BY id LIMIT 2")).rows.map(x=>x.id);
  const a=await workspace.saveSeries(owner,{name:'系列甲',description:'说明',status:'public',archived:false,members:ids}),b=await workspace.saveSeries(owner,{name:'系列乙',description:'',status:'draft',archived:false,members:[]});
- await expect(workspace.saveSeries(owner,{id:b,name:'系列乙',description:'',status:'draft',archived:false,members:[ids[0]]})).rejects.toThrow('其他系列');
+ await workspace.saveSeries(owner,{id:b,name:'系列乙',description:'',status:'draft',archived:false,members:[ids[0]]});
+ expect((await db.query('SELECT count(*) FROM series_members WHERE content_id=$1',[ids[0]])).rows[0].count).toBe('2');
  await workspace.saveSeries(owner,{id:a,name:'系列甲',description:'说明',status:'public',archived:false,members:[...ids].reverse()});
  expect((await db.query('SELECT content_id FROM series_members WHERE series_id=$1 ORDER BY position',[a])).rows.map(x=>x.content_id)).toEqual([...ids].reverse());
 });
@@ -31,6 +39,12 @@ it('updates manual service timestamps without probing, and requires reauthentica
  const id=await workspace.saveService(owner,{name:'本地服务',url:'http://127.0.0.1:9000',status:'unchecked'});
  await workspace.saveService(owner,{id,name:'本地服务',url:'http://127.0.0.1:9000',status:'maintenance'});
  const service=(await db.query('SELECT * FROM service_links WHERE id=$1',[id])).rows[0];expect(service.status).toBe('maintenance');expect(service.status_updated_at).toBeInstanceOf(Date);
+ expect(service.is_public).toBe(false);expect(service.public_name).toBeNull();expect(service.public_url).toBeNull();expect(service.sort_order).toBe(0);
+ const publicId=await workspace.saveService(owner,{name:'公开服务',url:'http://10.0.0.8:9000',status:'available',host:'tx-vm',deployment:'Docker Compose',composePath:'/srv/music/compose.yaml',isPublic:true,publicName:'音乐服务',publicDescription:'给访客使用的音乐服务',publicUrl:'https://music.example.com',publicCategory:'音乐',sortOrder:10});
+ const publicRow=(await db.query('SELECT * FROM service_links WHERE id=$1',[publicId])).rows[0];expect(publicRow.is_public).toBe(true);expect(publicRow.public_url).toBe('https://music.example.com');expect(publicRow.host).toBe('tx-vm');
+ const httpId=await workspace.saveService(owner,{name:'自带登录的 HTTP 服务',url:'http://127.0.0.1:9001',status:'available',isPublic:true,publicName:'HTTP 服务',publicDescription:'由服务自行验证登录',publicUrl:'http://internal.example.com'});
+ expect((await db.query('SELECT public_url FROM service_links WHERE id=$1',[httpId])).rows[0].public_url).toBe('http://internal.example.com');
+ for(const publicUrl of ['javascript:alert(1)','https://user:password@example.com'])await expect(workspace.saveService(owner,{name:'危险链接',url:'http://127.0.0.1:9001',status:'available',isPublic:true,publicName:'危险链接',publicDescription:'说明',publicUrl})).rejects.toThrow();
  await db.query("UPDATE sessions SET reauthenticated_at=now()-interval '11 minutes' WHERE id=$1",[owner.sessionId]);
  await expect(workspace.saveSettings(owner,{siteName:'个人站',intro:'介绍',featured:[],projects:[],giscus:{enabled:false}})).rejects.toThrow('重新认证');
  await db.query('UPDATE sessions SET reauthenticated_at=now() WHERE id=$1',[owner.sessionId]);await workspace.saveSettings(owner,{siteName:'个人站',intro:'介绍',featured:[],projects:[],giscus:{enabled:false}});
