@@ -1,0 +1,18 @@
+# Generated, vendored or local-only output
+node_modules/
+.svelte-kit/
+build/
+.local/
+.superpowers/
+.playwright-cli/
+output/
+outputs/
+coverage/
+pnpm-lock.yaml
+static/
+drizzle/
+# Prose and ops files keep their hand-written layout
+docs/
+*.md
+*.yaml
+*.yml
