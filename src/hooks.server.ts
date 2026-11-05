@@ -3,10 +3,23 @@ import { runtimeConfigFromEnv } from './lib/server/config.js';
 import { getDb } from './lib/server/db/client.js';
 import { resolveSession } from './lib/server/auth/service.js';
 import { verifyCsrf } from './lib/server/auth/session.js';
+// Page CSP (including frame-ancestors) comes from kit.csp in svelte.config.js.
+// X-Frame-Options still covers non-HTML responses and older browsers.
 const sharedHeaders={
  'referrer-policy':'same-origin',
- 'x-content-type-options':'nosniff'
+ 'x-content-type-options':'nosniff',
+ 'x-frame-options':'DENY',
+ 'cross-origin-opener-policy':'same-origin-allow-popups',
+ 'permissions-policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
 };
+// Only sent over HTTPS; the TLS proxy may set a stricter value.
+const hsts='max-age=31536000';
+function applyHeaders(response:Response,headers:Record<string,string>,https:boolean):Response{
+ const secured=new Response(response.body,response);
+ for(const [name,value] of Object.entries(headers))secured.headers.set(name,value);
+ if(https&&!secured.headers.has('strict-transport-security'))secured.headers.set('strict-transport-security',hsts);
+ return secured;
+}
 const privateHeaders={
  'cache-control':'private, no-store',
  ...sharedHeaders
@@ -26,10 +39,7 @@ export const handle:Handle=async({event,resolve})=>{
  const authPath=/^\/(login|logout|auth)(\/|$)/.test(path);
  event.locals.owner=null;
  if(!privatePath&&!authPath){
-  const response=await resolve(event);
-  const secured=new Response(response.body,response);
-  for(const [name,value] of Object.entries(sharedHeaders))secured.headers.set(name,value);
-  return secured;
+  return applyHeaders(await resolve(event),sharedHeaders,event.url.protocol==='https:');
  }
  const config=runtimeConfigFromEnv();
  const aliasRedirect=localAliasRedirect(event,config.publicSiteUrl);if(aliasRedirect)return aliasRedirect;
@@ -47,9 +57,6 @@ export const handle:Handle=async({event,resolve})=>{
   }
   return new Response('请先登录',{status:401,headers:privateHeaders});
  }
- const response=await resolve(event);
  // Includes route-level redirects/errors; setHeaders alone does not cover early failures.
- const secured=new Response(response.body,response);
- for(const [name,value] of Object.entries(privateHeaders))secured.headers.set(name,value);
- return secured;
+ return applyHeaders(await resolve(event),privateHeaders,event.url.protocol==='https:');
 };

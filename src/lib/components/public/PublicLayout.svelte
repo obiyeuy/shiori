@@ -12,13 +12,14 @@
  import ReadingSidebar from './ReadingSidebar.svelte';
  import {page} from '$app/state';
  import '$lib/components/ui/tokens.css';
+ import {publicThemeBootstrap} from '$lib/components/ui/theme-bootstrap';
  import SceneBanner, {type Banner} from './SceneBanner.svelte';
  import ContextSidebar from './ContextSidebar.svelte';
  import MusicPlayer from './MusicPlayer.svelte';
  type PublicTheme={accent:'purple'|'blue'|'pink'|'yellow'|'graphite';hue:number;mode:'system'|'light'|'dark';sceneBackground:boolean};
  const defaultPublicTheme:PublicTheme={accent:'purple',hue:275,mode:'system',sceneBackground:true};
  let {children,tools=false,hasPublicServices=false,publicTheme=defaultPublicTheme,siteName='个人综合站',intro='记录想法、分享作品，收藏日常。',banner=null,status=null,socialLinks=[],contextKind='listing'}:{children:Snippet;tools?:boolean;hasPublicServices?:boolean;publicTheme?:PublicTheme;siteName?:string;intro?:string;banner?:Banner|null;status?:{text:string;updatedAt:string|null}|null;socialLinks?:{label:string;url:string}[];contextKind?:'home'|'listing'|'detail'|'collection'|'search'|'static'}=$props();
- const themeBootstrap=$derived('<script>(function(){var p='+JSON.stringify(publicTheme)+',r=document.documentElement;r.dataset.color=p.accent;r.dataset.theme=p.mode;r.style.setProperty("--palette-hue",p.hue);try{var t=localStorage.getItem("theme"),h=localStorage.getItem("color-hue");if(["system","light","dark"].includes(t))r.dataset.theme=t;if(h!==null&&Number.isFinite(Number(h)))r.style.setProperty("--palette-hue",Number(h));}catch(e){}})();<'+'/script>');
+ const themeBootstrap=$derived(publicThemeBootstrap(publicTheme));
  let theme=$state('system');let hue=$state(275);let fontSize=$state('normal');let menuOpen=$state(false);let scrollY=$state(0);let settingsOpen=$state(false);let backdrop=$state(true);let menuButton:HTMLButtonElement;let colorButton:HTMLButtonElement;
  const home=$derived(page.url.pathname === '/');
  const homeStats=$derived([
