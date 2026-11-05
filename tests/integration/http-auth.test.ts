@@ -16,6 +16,18 @@ beforeAll(async()=>{
  throw new Error('HTTP server startup timed out: '+log);
 },20000);
 afterAll(async()=>{if(server?.exitCode===null){server.kill('SIGTERM');await new Promise<void>(r=>server.once('exit',()=>r()));}await db?.end();});
+it('keeps concrete ids and query parameters when returning from login',async()=>{
+ const id='01234567-89ab-4def-8123-456789abcdef';
+ for(const path of [`/workspace/content/${id}/edit?panel=history`,`/workspace/schedules/${id}?source=calendar`]){
+  const response=await fetch(base+path,{redirect:'manual'});
+  expect(response.status).toBe(303);
+  const location=new URL(response.headers.get('location')!,base);
+  expect(location.pathname).toBe('/login');expect(location.searchParams.get('next')).toBe(path);
+ }
+ const target=`/workspace/content/${id}/edit?panel=history`;
+ const login=await fetch(base+'/login?next='+encodeURIComponent(target),{method:'POST',redirect:'manual',headers:{origin:base,accept:'text/html'},body:new URLSearchParams({password:'http-test-owner-password'})});
+ expect(login.status).toBe(303);expect(login.headers.get('location')).toBe(target);
+});
 it('protects HTML and private routes, enforces trusted Origin and supports revocable cookie login',async()=>{
  const denied=await fetch(base+'/workspace',{redirect:'manual'});expect(denied.status).toBe(303);expect(denied.headers.get('location')).toContain('/login');expect(denied.headers.get('cache-control')).toContain('no-store');
  expect((await fetch(base+'/media/private/secret')).status).toBe(401);
@@ -34,5 +46,5 @@ it('protects HTML and private routes, enforces trusted Origin and supports revoc
  expect((await post('/logout',base,new URLSearchParams(),header)).status).toBe(303);
  expect((await fetch(base+'/workspace',{headers:{cookie:header},redirect:'manual'})).status).toBe(303);
  expect((await fetch(base+'/auth/github')).status).toBe(503);
- expect((await db.query('SELECT count(*) FROM schema_migrations')).rows[0].count).toBe('4');
+ expect((await db.query('SELECT name FROM schema_migrations ORDER BY name')).rows.map(row=>row.name)).toEqual(['0000_initial','0001_content_pipeline','0002_public_search','0003_workspace','0004_public_search_details','0005_workspace_organizing','0006_public_private_services','0007_service_http_entries']);
 });

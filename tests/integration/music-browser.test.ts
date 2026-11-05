@@ -6,6 +6,9 @@ import {chromium,type BrowserContext,type Page} from '@playwright/test';
 import type {Pool} from 'pg';
 import {testDatabase} from '../helpers/database.js';
 import {mockMusic,musicTracks,type AudioTransfer} from '../helpers/music-browser.js';
+import {randomUUID} from 'node:crypto';
+import {ContentRepository} from '../../src/lib/server/content/repository.js';
+import {PublicationService} from '../../src/lib/server/publish/service.js';
 
 let db:Pool,server:ChildProcess,browser:BrowserContext,log='';
 const base=process.env.MUSIC_BROWSER_BASE_URL??'http://127.0.0.1:5209',root=resolve(process.env.SITE_VERIFY_ROOT??'.local','music-browser');
@@ -19,7 +22,7 @@ beforeAll(async()=>{
  let started=false;for(let i=0;i<200;i++){if(server.exitCode!==null)throw new Error(log);try{if((await fetch(base)).ok){started=true;break;}}catch{/* startup */}await new Promise(r=>setTimeout(r,100));}
  if(!started)throw new Error(log);
  }
- browser=await chromium.launchPersistentContext(resolve(root,'profile'),{headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--mute-audio'],viewport:{width:Number(process.env.MUSIC_BROWSER_WIDTH??1440),height:1000},reducedMotion:'reduce'});
+ browser=await chromium.launchPersistentContext(resolve(root,'profile'),{headless:true,executablePath:process.env.CHROME_EXECUTABLE??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--mute-audio'],viewport:{width:Number(process.env.MUSIC_BROWSER_WIDTH??1440),height:1000},reducedMotion:'reduce'});
 },60000);
 afterAll(async()=>{
  await writeFile(resolve(root,'transfers.json'),JSON.stringify(records,null,2));await browser?.close();
@@ -34,6 +37,28 @@ async function sample(saved=false){
 }
 async function audioState(page:Page){return page.locator('audio').evaluate((e:HTMLAudioElement)=>({time:e.currentTime,volume:e.volume,paused:e.paused,src:e.currentSrc,readyState:e.readyState}));}
 async function setRange(page:Page,label:string,value:string){await page.getByLabel(label,{exact:true}).evaluate((element,next)=>{const input=element as HTMLInputElement;input.value=next;input.dispatchEvent(new Event('input',{bubbles:true}));},value);}
+
+it.skipIf(!!process.env.MUSIC_BROWSER_BASE_URL)('keeps playing the same audio element through search and a search result detail',async()=>{
+ const repo=new ContentRepository(db),id=await repo.createContent('article');
+ await repo.saveDraft(id,{title:'播放器连续导航',body:'用于搜索结果导航的正文',slug:'music-search-navigation'},0);
+ await new PublicationService(db).publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});
+ const s=await sample();try{
+  await s.page.getByRole('button',{name:'播放当前曲目',exact:true}).click();
+  await expect.poll(async()=>(await audioState(s.page)).paused).toBe(false);
+  const element=await s.page.locator('audio').elementHandle();
+  await s.page.getByRole('navigation',{name:'主要导航'}).getByRole('link',{name:'搜索',exact:true}).click();
+  await s.page.waitForURL('**/search');
+  expect(await element!.evaluate(e=>e===document.querySelector('audio'))).toBe(true);
+  expect((await audioState(s.page)).paused).toBe(false);
+  await s.page.getByRole('textbox',{name:'关键词',exact:true}).fill('播放器连续导航');
+  await s.page.getByRole('button',{name:'搜索',exact:true}).click();
+  await s.page.getByRole('link',{name:'播放器连续导航',exact:true}).click();
+  await s.page.waitForURL('**/articles/music-search-navigation');
+  expect(await element!.evaluate(e=>e===document.querySelector('audio'))).toBe(true);
+  expect((await audioState(s.page)).paused).toBe(false);
+  expect(s.errors).toEqual([]);
+ }finally{records.push({test:'search-detail-navigation',transfers:s.transfers});await s.page.close();await s.close();}
+});
 
 it('retains saved progress after changing volume before first play and reloading',async()=>{
  const s=await sample(true);try{

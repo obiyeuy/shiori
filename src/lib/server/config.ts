@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
 const envSchema = z.object({
-  DATABASE_URL: z.string().min(1),
+  DATABASE_URL: z.string().min(1).optional(),
+  PGHOST: z.string().min(1).optional(),
+  PGPORT: z.coerce.number().int().min(1).max(65535).optional(),
+  PGDATABASE: z.string().min(1).optional(),
+  PGUSER: z.string().min(1).optional(),
+  PGPASSWORD: z.string().optional(),
   SESSION_SECRET: z.string().min(32),
   SESSION_COOKIE_NAME: z.string().regex(/^[A-Za-z0-9_-]+$/).default('personal_site_session'),
   DATABASE_SSL: z.enum(['true', 'false']).default('false'),
@@ -15,7 +20,8 @@ const envSchema = z.object({
 });
 
 export type RuntimeConfig = {
-  databaseUrl: string;
+  databaseUrl?: string;
+  databaseParameters?: {host:string;port:number;database:string;user:string;password:string};
   databaseSsl: boolean;
   sessionSecret: string;
   sessionCookieName: string;
@@ -27,8 +33,12 @@ export type RuntimeConfig = {
 };
 
 export function parseRuntimeConfig(input: Record<string, string | undefined>): RuntimeConfig {
-  const normalized = Object.fromEntries(Object.entries(input).map(([key,value])=>[key, value === '' ? undefined : value]));
+  const normalized = Object.fromEntries(Object.entries(input).map(([key,value])=>[key, key !== 'PGPASSWORD' && value === '' ? undefined : value]));
   const parsed = envSchema.parse(normalized);
+  const databaseFields=[parsed.PGHOST,parsed.PGPORT,parsed.PGDATABASE,parsed.PGUSER,parsed.PGPASSWORD];
+  const independentDatabase=databaseFields.some(value=>value!==undefined);
+  if(independentDatabase&&[parsed.PGHOST,parsed.PGDATABASE,parsed.PGUSER,parsed.PGPASSWORD].some(value=>value===undefined))throw new Error('PGHOST, PGDATABASE, PGUSER and PGPASSWORD must be configured together; PGPORT is optional');
+  if(!independentDatabase&&!parsed.DATABASE_URL)throw new Error('DATABASE_URL or complete PGHOST, PGDATABASE, PGUSER and PGPASSWORD is required');
   const origin = new URL(parsed.PUBLIC_SITE_URL);
   if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('PUBLIC_SITE_URL must be an origin');
   if (parsed.NODE_ENV === 'production' && origin.protocol !== 'https:' && !['localhost','127.0.0.1','[::1]'].includes(origin.hostname)) throw new Error('Production requires HTTPS');
@@ -38,6 +48,7 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
   }
   return {
     databaseUrl: parsed.DATABASE_URL,
+    databaseParameters:independentDatabase?{host:parsed.PGHOST!,port:parsed.PGPORT??5432,database:parsed.PGDATABASE!,user:parsed.PGUSER!,password:parsed.PGPASSWORD!}:undefined,
     databaseSsl: parsed.DATABASE_SSL === 'true',
     sessionSecret: parsed.SESSION_SECRET,
     sessionCookieName: parsed.SESSION_COOKIE_NAME,

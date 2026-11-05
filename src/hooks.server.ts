@@ -43,7 +43,7 @@ export const handle:Handle=async({event,resolve})=>{
  }
  if(privatePath&&!event.locals.owner){
   if(event.request.method==='GET' && path.startsWith('/workspace')){
-   return new Response(null,{status:303,headers:{...privateHeaders,location:`/login?next=${encodeURIComponent(path+event.url.search)}`}});
+   return new Response(null,{status:303,headers:{...privateHeaders,location:`/login?next=${encodeURIComponent(event.url.pathname+event.url.search)}`}});
   }
   return new Response('请先登录',{status:401,headers:privateHeaders});
  }

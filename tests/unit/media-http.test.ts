@@ -1,5 +1,5 @@
-import {afterEach,describe,expect,it,vi} from 'vitest';
-import {mkdtemp,unlink,writeFile} from 'node:fs/promises';
+import {describe,expect,it,vi} from 'vitest';
+import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import type {RequestEvent} from '@sveltejs/kit';
@@ -10,13 +10,11 @@ vi.mock('../../src/lib/server/config.js',()=>({runtimeConfigFromEnv:()=>({mediaR
 vi.mock('../../src/lib/server/media/service.js',()=>({MediaService:class{async authorizeMedia(){if(!state.file)throw new Error('missing fixture');return state.file;}}}));
 const {parseByteRange,serveMedia}=await import('../../src/lib/server/media/http');
 
-const files:string[]=[];
-afterEach(async()=>{state.file=null;for(const file of files.splice(0))await unlink(file).catch(()=>undefined);});
 function event(method:'GET'|'HEAD',range?:string):RequestEvent{
  const headers=range?{range}:undefined;
  return {request:new Request('http://localhost/media/public/demo',{method,headers}),params:{key:'demo'},url:new URL('http://localhost/media/public/demo'),locals:{owner:null}} as unknown as RequestEvent;
 }
-async function fixture(bytes:Uint8Array){const root=await mkdtemp(join(tmpdir(),'personal-site-media-http-'));const path=join(root,'demo.bin');files.push(path);await writeFile(path,bytes);state.file={path,bytes:bytes.byteLength,mime:'application/octet-stream',name:'demo.bin'};return path;}
+async function fixture(bytes:Uint8Array){const root=await mkdtemp(join(tmpdir(),'personal-site-media-http-'));const path=join(root,'demo.bin');await writeFile(path,bytes);state.file={path,bytes:bytes.byteLength,mime:'application/octet-stream',name:'demo.bin'};return path;}
 
 describe('media byte range parsing',()=>{
  it('supports open ended and suffix ranges while clamping explicit ends',()=>{
@@ -35,6 +33,11 @@ describe('media HTTP responses',()=>{
   await fixture(new TextEncoder().encode('0123456789'));
   const response=await serveMedia(event('GET','bytes=-4'),false);
   expect(response.status).toBe(206);expect(response.headers.get('accept-ranges')).toBe('bytes');expect(response.headers.get('content-range')).toBe('bytes 6-9/10');expect(response.headers.get('content-length')).toBe('4');expect(await response.text()).toBe('6789');
+ });
+ it('clamps a legal suffix range larger than JavaScript safe integers',async()=>{
+  await fixture(new TextEncoder().encode('0123456789'));
+  const response=await serveMedia(event('GET','bytes=-999999999999999999999'),false);
+  expect(response.status).toBe(206);expect(response.headers.get('content-range')).toBe('bytes 0-9/10');expect(await response.text()).toBe('0123456789');
  });
  it('returns headers without a body for HEAD and preserves the range status',async()=>{
   await fixture(new TextEncoder().encode('0123456789'));

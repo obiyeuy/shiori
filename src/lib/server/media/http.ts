@@ -12,16 +12,17 @@ export function parseByteRange(value:string|null,size:number):ByteRange|null|fal
  if(size===0)return false;
  const match=/^bytes=(\d*)-(\d*)$/.exec(value);
  if(!match||(!match[1]&&!match[2]))return false;
+ const total=BigInt(size);
  if(!match[1]){
-  const suffix=Number(match[2]);
-  if(!Number.isSafeInteger(suffix)||suffix<=0)return false;
-  return {start:Math.max(0,size-suffix),end:size-1};
+  const suffix=BigInt(match[2]);
+  if(suffix<=0n)return false;
+  return {start:suffix>=total?0:size-Number(suffix),end:size-1};
  }
- const start=Number(match[1]);
- if(!Number.isSafeInteger(start)||start>=size)return false;
- const requestedEnd=match[2]?Number(match[2]):size-1;
- if(!Number.isSafeInteger(requestedEnd)||start>requestedEnd)return false;
- return {start,end:Math.min(requestedEnd,size-1)};
+ const startValue=BigInt(match[1]);
+ if(startValue>=total)return false;
+ const requestedEnd=match[2]?BigInt(match[2]):total-1n;
+ if(startValue>requestedEnd)return false;
+ return {start:Number(startValue),end:requestedEnd>=total?size-1:Number(requestedEnd)};
 }
 export async function serveMedia(event:RequestEvent,privateRoute:boolean){
  if(privateRoute&&!event.locals.owner)return new Response('请先登录',{status:401});
