@@ -10,7 +10,7 @@
 
 ## 本地运行
 
-1. 将 `.env.example` 复制为 `.env`，替换本地数据库密码和会话密钥；保持 `DATABASE_URL` 中的密码与 `POSTGRES_PASSWORD` 一致。真实密钥不提交到 Git。
+1. 将 `.env.example` 复制为 `.env`，替换本地数据库密码和会话密钥。宿主机可使用完整 PG 连接字段，`PGPASSWORD` 保留密码原值；也可仅使用 `DATABASE_URL`，此时密码的 URL 保留字符需要编码。Compose 自动注入独立 PG 字段。真实密钥不提交到 Git。
 2. `pnpm install --frozen-lockfile`。
 3. `docker compose --env-file .env up -d db`。只创建 `personal-site` 项目的独立数据库，端口仅绑定 `127.0.0.1:55432`。端口冲突时先核对，不修改其他容器。
 4. 在 shell 中加载自有 `.env`：`set -a`、`source .env`、`set +a`。这些命令只适用于自己创建的可信配置文件。
@@ -25,11 +25,13 @@
 ```sh
 node scripts/verify-retained.mjs --tests --build
 pnpm lint
+# Production HTTP, session, assets and compiled worker smoke; dedicated TEST_DATABASE_URL required:
+node scripts/verify-retained.mjs --smoke
 # Optional production browser matrix, retains all output:
 node scripts/verify-retained.mjs --acceptance
 ```
 
-`pnpm test` 必须提供独立本地 `DATABASE_URL`，真实 PostgreSQL 测试会建立并保留新 schema，不跳过数据库测试、不删除历史测试数据。HTTP 测试使用回环端口 5199。单独运行无需数据库的检查用 `pnpm test:unit`。
+数据库测试和生产冒烟必须提供独立 `TEST_DATABASE_URL`，真实 PostgreSQL 测试会建立并保留新 schema，不跳过数据库测试、不删除历史测试数据。`node scripts/test-integration.mjs` 会先校验独立目标，再为测试注入应用连接。HTTP 测试使用回环端口 5199。单独运行无需数据库的保留检查用 `node scripts/verify-retained.mjs --tests tests/unit`。
 
 本地镜像可通过 web profile 验证；它不是服务器部署。上线还需后续计划和真实 OAuth/Giscus/服务器输入，当前不应对公网暴露。
 
