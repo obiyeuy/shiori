@@ -1,8 +1,15 @@
 import { testDatabase } from '../helpers/database.js';
 import { describe, expect, it } from 'vitest';
-import { initializeOwner, authenticatePassword, revokeSession, bindGithubOwner } from '../../src/lib/server/auth/service.js';
+import {
+  initializeOwner,
+  authenticatePassword,
+  revokeSession,
+  bindGithubOwner
+} from '../../src/lib/server/auth/service.js';
 
-async function setup() { return {pool:await testDatabase()}; }
+async function setup() {
+  return { pool: await testDatabase() };
+}
 
 describe('owner authentication', () => {
   it('allows exactly one owner and revocable sessions', async () => {

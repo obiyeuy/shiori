@@ -11,9 +11,13 @@ describe('content security policy', () => {
   const directives = config.kit.csp.directives;
 
   it('allows the inline theme scripts by exact hash', () => {
-    expect(directives['script-src']).toEqual(expect.arrayContaining([hash(workspaceThemeScript), hash(publicThemeScript)]));
+    expect(directives['script-src']).toEqual(
+      expect.arrayContaining([hash(workspaceThemeScript), hash(publicThemeScript)])
+    );
     expect(scriptBody(themeBootstrap)).toBe(workspaceThemeScript);
-    expect(scriptBody(publicThemeBootstrap({ accent: 'blue', hue: 200, mode: 'dark', sceneBackground: true }))).toBe(publicThemeScript);
+    expect(scriptBody(publicThemeBootstrap({ accent: 'blue', hue: 200, mode: 'dark', sceneBackground: true }))).toBe(
+      publicThemeScript
+    );
   });
 
   it('keeps theme data out of the hashed script body and escapes it', () => {

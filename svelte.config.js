@@ -4,13 +4,14 @@ import { createHash } from 'node:crypto';
 import { publicThemeScript, workspaceThemeScript } from './src/lib/components/ui/theme-scripts.js';
 
 /** @param {string} body */
-const scriptHash = (body) => /** @type {`sha256-${string}`} */ (`sha256-${createHash('sha256').update(body).digest('base64')}`);
+const scriptHash = (body) =>
+  /** @type {`sha256-${string}`} */ (`sha256-${createHash('sha256').update(body).digest('base64')}`);
 
 export default {
   preprocess: vitePreprocess(),
   kit: {
     outDir: process.env.SITE_VERIFY_ROOT ? `${process.env.SITE_VERIFY_ROOT}/kit` : '.svelte-kit',
-    adapter: adapter({out:process.env.SITE_VERIFY_ROOT ? `${process.env.SITE_VERIFY_ROOT}/app` : 'build'}),
+    adapter: adapter({ out: process.env.SITE_VERIFY_ROOT ? `${process.env.SITE_VERIFY_ROOT}/app` : 'build' }),
     // SvelteKit adds a per-request nonce for its own hydration script. Inline theme scripts are
     // allowed by hash; Giscus is the only third-party script and frame.
     csp: {

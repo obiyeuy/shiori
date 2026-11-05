@@ -1,5 +1,5 @@
-import type {ContentType} from '../../content/types.js';
-export {contentTypes,type ContentType} from '../../content/types.js';
+import type { ContentType } from '../../content/types.js';
+export { contentTypes, type ContentType } from '../../content/types.js';
 
 export type DraftInput = {
   type: ContentType;
@@ -44,7 +44,8 @@ export type PublicVersion = {
   publishedAt: Date;
 };
 
-export type OperationalState = 'unconfigured' | 'no-record' | 'running' | 'success' | 'failure' | 'stale' | 'read-failure' | 'unknown';
+export type OperationalState =
+  'unconfigured' | 'no-record' | 'running' | 'success' | 'failure' | 'stale' | 'read-failure' | 'unknown';
 export type OperationalStatus = {
   state: OperationalState;
   eventAt: Date | null;

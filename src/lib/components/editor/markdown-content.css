@@ -1,51 +1,168 @@
 /* Shared reading rules for published content, its preview, and instant editing.
    Editor syntax markers and selection remain under Vditor's control. */
 :is(.markdown.markdown-content, .vditor-ir .vditor-reset.markdown-content) {
- --markdown-code-bg: #f6f8fa;
- --markdown-code-text: #24292e;
- min-width: 0;
- color: var(--text);
- font: .91rem/1.8 var(--font-display);
- overflow-wrap: anywhere;
+  --markdown-code-bg: #f6f8fa;
+  --markdown-code-text: #24292e;
+  min-width: 0;
+  color: var(--text);
+  font: 0.91rem/1.8 var(--font-display);
+  overflow-wrap: anywhere;
 }
-.markdown-content.markdown-content :is(h1,h2,h3,h4,h5,h6) {
- color: var(--text);
- font-family: var(--font-display);
- font-weight: 600;
- line-height: 1.4;
- border: 0;
+.markdown-content.markdown-content :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.4;
+  border: 0;
 }
-.markdown-content.markdown-content h1 {margin: 24px 0 16px; font-size: 1.5rem;}
-.markdown-content.markdown-content h2 {position: relative; margin: 28px 0 16px; padding-left: 12px; font-size: 1.25rem;}
-.markdown-content.markdown-content h2::before {content: ''; position: absolute; left: 0; top: .3em; width: 3px; height: 18px; border-radius: 99px; background: var(--primary);}
-.markdown-content.markdown-content h3 {margin: 24px 0 12px; font-size: 1.1rem;}
-.markdown-content.markdown-content :is(h4,h5,h6) {margin: 20px 0 12px; font-size: 1rem;}
-.markdown-content.markdown-content p {margin: 0 0 16px;}
-.markdown-content.markdown-content :is(ul,ol) {margin: 0 0 16px; padding-left: 1.7em;}
-.markdown-content.markdown-content li {margin: 4px 0;}
-.markdown-content.markdown-content a {color: var(--focus); text-decoration: underline; text-underline-offset: 3px;}
-.markdown-content.markdown-content blockquote {margin: 16px 0; padding: 8px 20px; border-left: 3px solid var(--primary); border-radius: 0 10px 10px 0; color: var(--muted); background: color-mix(in srgb,var(--primary) 6%,var(--content-card));}
-.markdown-content.markdown-content blockquote > :last-child {margin-bottom: 0;}
-.markdown-content.markdown-content :is(.table-scroll,.katex-display) {max-width: 100%; overflow-x: auto;}
-.markdown-content.markdown-content .table-scroll {margin: 16px 0;}
-.markdown-content.markdown-content table {display: table; width: 100%; min-width: 0; max-width: 100%; margin: 16px 0; border-collapse: collapse; font: .86em/1.5 var(--font-display); color: var(--text);}
-.markdown-content.markdown-content .table-scroll table {margin: 0;}
-.markdown-content.markdown-content :is(th,td) {padding: 5px 8px; border: 1px solid var(--line); vertical-align: top; word-break: normal;}
-.markdown-content.markdown-content th {font-weight: 600; background: color-mix(in srgb,var(--primary) 6%,var(--content-card));}
-.markdown-content.markdown-content tr {border: 0; background: transparent;}
-.markdown-content.markdown-content tr:nth-child(2n) {background: color-mix(in srgb,var(--primary) 3%,var(--content-card));}
-.markdown-content.markdown-content :is(th,td) > :last-child {margin-bottom: 0;}
-.markdown-content.markdown-content code {font-family: var(--font-mono); font-size: .88em;}
-.markdown-content.markdown-content :not(pre) > code:not(.hljs) {padding: 2px 5px; border-radius: 4px; background: color-mix(in srgb,var(--primary) 7%,var(--content-card)); color: inherit; white-space: break-spaces;}
+.markdown-content.markdown-content h1 {
+  margin: 24px 0 16px;
+  font-size: 1.5rem;
+}
+.markdown-content.markdown-content h2 {
+  position: relative;
+  margin: 28px 0 16px;
+  padding-left: 12px;
+  font-size: 1.25rem;
+}
+.markdown-content.markdown-content h2::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.3em;
+  width: 3px;
+  height: 18px;
+  border-radius: 99px;
+  background: var(--primary);
+}
+.markdown-content.markdown-content h3 {
+  margin: 24px 0 12px;
+  font-size: 1.1rem;
+}
+.markdown-content.markdown-content :is(h4, h5, h6) {
+  margin: 20px 0 12px;
+  font-size: 1rem;
+}
+.markdown-content.markdown-content p {
+  margin: 0 0 16px;
+}
+.markdown-content.markdown-content :is(ul, ol) {
+  margin: 0 0 16px;
+  padding-left: 1.7em;
+}
+.markdown-content.markdown-content li {
+  margin: 4px 0;
+}
+.markdown-content.markdown-content a {
+  color: var(--focus);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.markdown-content.markdown-content blockquote {
+  margin: 16px 0;
+  padding: 8px 20px;
+  border-left: 3px solid var(--primary);
+  border-radius: 0 10px 10px 0;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--primary) 6%, var(--content-card));
+}
+.markdown-content.markdown-content blockquote > :last-child {
+  margin-bottom: 0;
+}
+.markdown-content.markdown-content :is(.table-scroll, .katex-display) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.markdown-content.markdown-content .table-scroll {
+  margin: 16px 0;
+}
+.markdown-content.markdown-content table {
+  display: table;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 16px 0;
+  border-collapse: collapse;
+  font: 0.86em/1.5 var(--font-display);
+  color: var(--text);
+}
+.markdown-content.markdown-content .table-scroll table {
+  margin: 0;
+}
+.markdown-content.markdown-content :is(th, td) {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+  word-break: normal;
+}
+.markdown-content.markdown-content th {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--primary) 6%, var(--content-card));
+}
+.markdown-content.markdown-content tr {
+  border: 0;
+  background: transparent;
+}
+.markdown-content.markdown-content tr:nth-child(2n) {
+  background: color-mix(in srgb, var(--primary) 3%, var(--content-card));
+}
+.markdown-content.markdown-content :is(th, td) > :last-child {
+  margin-bottom: 0;
+}
+.markdown-content.markdown-content code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+.markdown-content.markdown-content :not(pre) > code:not(.hljs) {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 7%, var(--content-card));
+  color: inherit;
+  white-space: break-spaces;
+}
 /* Both highlighters use GitHub light; preserve readable syntax colors in dark mode. */
-.markdown-content.markdown-content pre {max-width: 100%; margin: 16px 0 20px; padding: 12px 14px; overflow: auto; border-radius: 10px; background: var(--markdown-code-bg); color: var(--markdown-code-text); font: 13px/1.6 var(--font-mono); tab-size: 2; color-scheme: light;}
-.markdown-content.markdown-content pre code {font: inherit; white-space: pre; background: transparent;}
-.markdown-content.markdown-content :is(img,svg) {max-width: 100%; height: auto;}
-.markdown-content.markdown-content img {display: block; margin: 20px auto; border-radius: 12px;}
-.markdown-content.markdown-content figure {margin: 24px 0;}
-.markdown-content.markdown-content summary {min-height: 44px; cursor: pointer;}
-.markdown-content.markdown-content input {width: auto;}
-@media(max-width:760px) {
- :is(.markdown.markdown-content, .vditor-ir .vditor-reset.markdown-content) {font-size: .88rem;}
- .markdown-content.markdown-content pre {padding: 10px 12px; font-size: 12px;}
+.markdown-content.markdown-content pre {
+  max-width: 100%;
+  margin: 16px 0 20px;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--markdown-code-bg);
+  color: var(--markdown-code-text);
+  font: 13px/1.6 var(--font-mono);
+  tab-size: 2;
+  color-scheme: light;
+}
+.markdown-content.markdown-content pre code {
+  font: inherit;
+  white-space: pre;
+  background: transparent;
+}
+.markdown-content.markdown-content :is(img, svg) {
+  max-width: 100%;
+  height: auto;
+}
+.markdown-content.markdown-content img {
+  display: block;
+  margin: 20px auto;
+  border-radius: 12px;
+}
+.markdown-content.markdown-content figure {
+  margin: 24px 0;
+}
+.markdown-content.markdown-content summary {
+  min-height: 44px;
+  cursor: pointer;
+}
+.markdown-content.markdown-content input {
+  width: auto;
+}
+@media (max-width: 760px) {
+  :is(.markdown.markdown-content, .vditor-ir .vditor-reset.markdown-content) {
+    font-size: 0.88rem;
+  }
+  .markdown-content.markdown-content pre {
+    padding: 10px 12px;
+    font-size: 12px;
+  }
 }

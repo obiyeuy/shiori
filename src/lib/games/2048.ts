@@ -24,7 +24,7 @@ export function mergeLine(values: number[]) {
   }
 
   while (line.length < 4) line.push(0);
-  return {line, gain};
+  return { line, gain };
 }
 
 export function moveBoard(input: Board, direction: Direction): MoveResult {
@@ -50,15 +50,13 @@ export function moveBoard(input: Board, direction: Direction): MoveResult {
   return {
     board,
     gain,
-    changed: board.some((value, index) => value !== input[index]),
+    changed: board.some((value, index) => value !== input[index])
   };
 }
 
 export function canMove(board: Board) {
   return board.some(
     (value, index) =>
-      value === 0 ||
-      (index % 4 < 3 && value === board[index + 1]) ||
-      (index < 12 && value === board[index + 4]),
+      value === 0 || (index % 4 < 3 && value === board[index + 1]) || (index < 12 && value === board[index + 4])
   );
 }

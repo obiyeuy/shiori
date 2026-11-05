@@ -1,57 +1,143 @@
 /* One select treatment for forms, filters and editor dialogs. */
-.ui-select{
- min-height:var(--control-height,44px);width:100%;min-width:0;padding:8px 38px 8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);
- appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
- background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;color-scheme:inherit;
- background-color:var(--surface);color:var(--text);box-shadow:none;
- font:400 .82rem/1.65 var(--font-body);text-align:start;overflow-wrap:anywhere;cursor:pointer;
- transition:border-color .15s ease,background-color .15s ease;
+.ui-select {
+  min-height: var(--control-height, 44px);
+  width: 100%;
+  min-width: 0;
+  padding: 8px 38px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+  color-scheme: inherit;
+  background-color: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+  font: 400 0.82rem/1.65 var(--font-body);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
-.ui-select:hover:not(:disabled){border-color:var(--border)}
-.ui-select:focus-visible{
- border-color:var(--focus);outline:2px solid var(--focus);outline-offset:3px;box-shadow:none;
+.ui-select:hover:not(:disabled) {
+  border-color: var(--border);
 }
-.ui-select:disabled{
- background-color:var(--soft);border-color:var(--line);color:var(--muted);cursor:not-allowed;
+.ui-select:focus-visible {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+.ui-select:disabled {
+  background-color: var(--soft);
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
 }
 
 /* Keep native semantics and keyboard handling while styling the actual popup. */
-@supports (appearance:base-select){
- .ui-select{
-  appearance:base-select;display:flex;align-items:center;gap:8px;padding-inline:12px;
-  background-image:none;
- }
- .ui-select::picker-icon{
-  content:'';flex:none;width:6px;height:6px;margin-inline-start:auto;
-  border:0;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
-  color:var(--muted);transform:translateY(-2px) rotate(45deg);transition:transform .15s ease;
- }
- .ui-select:open::picker-icon{transform:translateY(2px) rotate(225deg)}
- .ui-select::picker(select){
-  appearance:base-select;inline-size:max-content;min-inline-size:8rem;
-  max-inline-size:min(28rem,calc(100vw - 24px));max-block-size:min(280px,60dvh);margin:4px 0;padding:4px;
-  border:1px solid var(--border);border-radius:8px;background:var(--surface-raised);color:var(--text);
-  box-shadow:0 4px 16px color-mix(in srgb,var(--text) 10%,transparent);
-  font:400 .82rem/1.5 var(--font-body);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
- }
- .ui-select option{
-  display:flex;align-items:center;gap:8px;min-block-size:32px;margin:0;padding:4px 8px;
-  border-radius:5px;background:transparent;color:var(--text);font:inherit;white-space:normal;overflow-wrap:anywhere;
- }
- .ui-select option::checkmark{
-  content:'✓';display:block;flex:0 0 14px;margin:0;color:var(--focus);opacity:0;
- }
- .ui-select option:checked{background:var(--soft);color:var(--focus)}
- .ui-select option:checked::checkmark{opacity:1}
- .ui-select option:hover:not(:disabled){background:var(--soft)}
- .ui-select option:focus-visible{
-  background:var(--soft);outline:2px solid var(--focus);outline-offset:-2px;
- }
- .ui-select option:disabled{background:transparent;color:var(--muted);cursor:not-allowed}
+@supports (appearance: base-select) {
+  .ui-select {
+    appearance: base-select;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 12px;
+    background-image: none;
+  }
+  .ui-select::picker-icon {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-inline-start: auto;
+    border: 0;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    color: var(--muted);
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform 0.15s ease;
+  }
+  .ui-select:open::picker-icon {
+    transform: translateY(2px) rotate(225deg);
+  }
+  .ui-select::picker(select) {
+    appearance: base-select;
+    inline-size: max-content;
+    min-inline-size: 8rem;
+    max-inline-size: min(28rem, calc(100vw - 24px));
+    max-block-size: min(280px, 60dvh);
+    margin: 4px 0;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-raised);
+    color: var(--text);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--text) 10%, transparent);
+    font: 400 0.82rem/1.5 var(--font-body);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .ui-select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 32px;
+    margin: 0;
+    padding: 4px 8px;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ui-select option::checkmark {
+    content: '✓';
+    display: block;
+    flex: 0 0 14px;
+    margin: 0;
+    color: var(--focus);
+    opacity: 0;
+  }
+  .ui-select option:checked {
+    background: var(--soft);
+    color: var(--focus);
+  }
+  .ui-select option:checked::checkmark {
+    opacity: 1;
+  }
+  .ui-select option:hover:not(:disabled) {
+    background: var(--soft);
+  }
+  .ui-select option:focus-visible {
+    background: var(--soft);
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .ui-select option:disabled {
+    background: transparent;
+    color: var(--muted);
+    cursor: not-allowed;
+  }
 }
 /* Menu density follows input type; fields stay aligned with the other controls. */
-@media(any-pointer:coarse),(max-width:640px){
- @supports (appearance:base-select){
-  .ui-select option{min-block-size:44px;padding-block:8px}
- }
+@media (any-pointer: coarse), (max-width: 640px) {
+  @supports (appearance: base-select) {
+    .ui-select option {
+      min-block-size: 44px;
+      padding-block: 8px;
+    }
+  }
 }

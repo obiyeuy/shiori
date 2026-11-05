@@ -26,4 +26,10 @@ export function verifyCsrf(origin: string | null, trustedOrigin: string | null):
   }
 }
 
-export const sessionPolicy = { maxAgeMs: MAX_AGE_MS, idleMs: IDLE_MS, sameSite: 'lax' as const, httpOnly: true, secure: true };
+export const sessionPolicy = {
+  maxAgeMs: MAX_AGE_MS,
+  idleMs: IDLE_MS,
+  sameSite: 'lax' as const,
+  httpOnly: true,
+  secure: true
+};

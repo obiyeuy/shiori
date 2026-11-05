@@ -1,12 +1,21 @@
-import type {Pool} from 'pg';
-export type MediaUsage='all'|'cover'|'content'|'unused';
-export type MediaFilter={q?:string;usage?:MediaUsage;tag?:string;minWidth?:number;maxWidth?:number;minHeight?:number;maxHeight?:number};
+import type { Pool } from 'pg';
+export type MediaUsage = 'all' | 'cover' | 'content' | 'unused';
+export type MediaFilter = {
+  q?: string;
+  usage?: MediaUsage;
+  tag?: string;
+  minWidth?: number;
+  maxWidth?: number;
+  minHeight?: number;
+  maxHeight?: number;
+};
 
-export async function workspaceList(pool:Pool,kind:'media'|'schedules',page=1,filter:MediaFilter={}){
- if(!Number.isSafeInteger(page)||page<1||page>10000)throw new Error('无效页码');
- const offset=(page-1)*20;
- if(kind==='media'){
-  const {rows}=await pool.query(`
+export async function workspaceList(pool: Pool, kind: 'media' | 'schedules', page = 1, filter: MediaFilter = {}) {
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new Error('无效页码');
+  const offset = (page - 1) * 20;
+  if (kind === 'media') {
+    const { rows } = await pool.query(
+      `
    WITH snapshots AS MATERIALIZED (
     SELECT payload FROM drafts UNION ALL SELECT payload FROM versions
    ), media_uses AS (
@@ -31,9 +40,36 @@ export async function workspaceList(pool:Pool,kind:'media'|'schedules',page=1,fi
        WHERE ($1::text='all' OR ($1='cover' AND is_cover) OR ($1='content' AND is_content) OR ($1='unused' AND NOT is_cover AND NOT is_content))
          AND ($2::uuid IS NULL OR has_tag) AND ($3::int IS NULL OR width >= $3) AND ($4::int IS NULL OR width <= $4) AND ($5::int IS NULL OR height >= $5) AND ($6::int IS NULL OR height <= $6)
        ORDER BY created_at DESC,key LIMIT 20 OFFSET $7
-     ) items),'[]') items`,[filter.usage??'all',filter.tag??null,filter.minWidth??null,filter.maxWidth??null,filter.minHeight??null,filter.maxHeight??null,offset,filter.q??'']);
-  return {page,total:Number(rows[0].total),items:rows[0].items as Record<string,string|number|null>[],filter:{q:filter.q??'',usage:filter.usage??'all',tag:filter.tag??'',minWidth:filter.minWidth??'',maxWidth:filter.maxWidth??'',minHeight:filter.minHeight??'',maxHeight:filter.maxHeight??''}};
- }
- const {rows}=await pool.query("SELECT (SELECT count(*) FROM schedules) total,COALESCE((SELECT json_agg(items) FROM (SELECT * FROM schedules ORDER BY CASE status WHEN 'failed' THEN 0 WHEN 'retrying' THEN 1 ELSE 2 END,run_at,id LIMIT 20 OFFSET $1) items),'[]') items",[offset]);
- return {page,total:Number(rows[0].total),items:rows[0].items as Record<string,string|number|null>[]};
+     ) items),'[]') items`,
+      [
+        filter.usage ?? 'all',
+        filter.tag ?? null,
+        filter.minWidth ?? null,
+        filter.maxWidth ?? null,
+        filter.minHeight ?? null,
+        filter.maxHeight ?? null,
+        offset,
+        filter.q ?? ''
+      ]
+    );
+    return {
+      page,
+      total: Number(rows[0].total),
+      items: rows[0].items as Record<string, string | number | null>[],
+      filter: {
+        q: filter.q ?? '',
+        usage: filter.usage ?? 'all',
+        tag: filter.tag ?? '',
+        minWidth: filter.minWidth ?? '',
+        maxWidth: filter.maxWidth ?? '',
+        minHeight: filter.minHeight ?? '',
+        maxHeight: filter.maxHeight ?? ''
+      }
+    };
+  }
+  const { rows } = await pool.query(
+    "SELECT (SELECT count(*) FROM schedules) total,COALESCE((SELECT json_agg(items) FROM (SELECT * FROM schedules ORDER BY CASE status WHEN 'failed' THEN 0 WHEN 'retrying' THEN 1 ELSE 2 END,run_at,id LIMIT 20 OFFSET $1) items),'[]') items",
+    [offset]
+  );
+  return { page, total: Number(rows[0].total), items: rows[0].items as Record<string, string | number | null>[] };
 }

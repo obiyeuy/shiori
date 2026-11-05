@@ -1,16 +1,56 @@
-import {builtinTools} from '../../lib/content/builtin-tools.js';
-import {siteIdentity} from '$lib/server/workspace/identity';
-import {runtimeConfigFromEnv} from '$lib/server/config';
-import {searchPublic,type SearchPage} from '$lib/server/search/query';import {getDb} from '$lib/server/db/client';import {publicTags,currentPublic} from '$lib/server/public-queries';import type {PageServerLoad} from './$types';
-import {error} from '@sveltejs/kit';
-const userFacingSearchErrors=new Set(['搜索词最多 100 个字符','最多输入 8 个查询片段','无效页码','无效内容类型','无效标签']);
-const searchFailureMessage='搜索服务暂不可用，请保留条件后重试。';
-export const load:PageServerLoad=async({url,setHeaders})=>{
- setHeaders({'cache-control':'no-store'});const input={q:url.searchParams.get('q')??'',type:url.searchParams.getAll('type'),tag:url.searchParams.getAll('tag'),page:Number(url.searchParams.get('page')??1)};
- if(!Number.isSafeInteger(input.page)||input.page<1||input.page>10000)error(400,'无效页码');
- let result:SearchPage;try{result=await searchPublic(getDb(),input);}catch(e){result={terms:[],total:null,page:input.page,items:[],error:e instanceof Error&&userFacingSearchErrors.has(e.message)?e.message:searchFailureMessage};}
- let tags:{id:string;name:string;count:string}[]=[];let hasTools=builtinTools.length>0;
- try{tags=await publicTags(getDb());hasTools=!!(await getDb().query(`SELECT 1 FROM ${currentPublic} WHERE p.type='tool' LIMIT 1`)).rowCount||builtinTools.length>0;}catch{/* query error is already rendered; no invented counts */}
- const identity=await (async()=>{try{return await siteIdentity(getDb());}catch{return {siteName:'个人综合站'};}})();
- return {input,result,tags,hasTools,identity,siteUrl:runtimeConfigFromEnv().publicSiteUrl};
+import { builtinTools } from '../../lib/content/builtin-tools.js';
+import { siteIdentity } from '$lib/server/workspace/identity';
+import { runtimeConfigFromEnv } from '$lib/server/config';
+import { searchPublic, type SearchPage } from '$lib/server/search/query';
+import { getDb } from '$lib/server/db/client';
+import { publicTags, currentPublic } from '$lib/server/public-queries';
+import type { PageServerLoad } from './$types';
+import { error } from '@sveltejs/kit';
+const userFacingSearchErrors = new Set([
+  '搜索词最多 100 个字符',
+  '最多输入 8 个查询片段',
+  '无效页码',
+  '无效内容类型',
+  '无效标签'
+]);
+const searchFailureMessage = '搜索服务暂不可用，请保留条件后重试。';
+export const load: PageServerLoad = async ({ url, setHeaders }) => {
+  setHeaders({ 'cache-control': 'no-store' });
+  const input = {
+    q: url.searchParams.get('q') ?? '',
+    type: url.searchParams.getAll('type'),
+    tag: url.searchParams.getAll('tag'),
+    page: Number(url.searchParams.get('page') ?? 1)
+  };
+  if (!Number.isSafeInteger(input.page) || input.page < 1 || input.page > 10000) error(400, '无效页码');
+  let result: SearchPage;
+  try {
+    result = await searchPublic(getDb(), input);
+  } catch (e) {
+    result = {
+      terms: [],
+      total: null,
+      page: input.page,
+      items: [],
+      error: e instanceof Error && userFacingSearchErrors.has(e.message) ? e.message : searchFailureMessage
+    };
+  }
+  let tags: { id: string; name: string; count: string }[] = [];
+  let hasTools = builtinTools.length > 0;
+  try {
+    tags = await publicTags(getDb());
+    hasTools =
+      !!(await getDb().query(`SELECT 1 FROM ${currentPublic} WHERE p.type='tool' LIMIT 1`)).rowCount ||
+      builtinTools.length > 0;
+  } catch {
+    /* query error is already rendered; no invented counts */
+  }
+  const identity = await (async () => {
+    try {
+      return await siteIdentity(getDb());
+    } catch {
+      return { siteName: '个人综合站' };
+    }
+  })();
+  return { input, result, tags, hasTools, identity, siteUrl: runtimeConfigFromEnv().publicSiteUrl };
 };
