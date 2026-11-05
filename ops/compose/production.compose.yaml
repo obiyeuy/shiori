@@ -1,7 +1,15 @@
 name: personal-site
+x-logging: &retained-logging
+  driver: json-file
+  options:
+    max-size: "-1"
 x-application-environment: &application
   NODE_ENV: production
-  DATABASE_URL: postgres://personal_site:${POSTGRES_PASSWORD}@db:5432/personal_site
+  PGHOST: db
+  PGPORT: 5432
+  PGDATABASE: personal_site
+  PGUSER: personal_site
+  PGPASSWORD: ${POSTGRES_PASSWORD:?required}
   SESSION_SECRET: ${SESSION_SECRET:?required}
   PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?required}
   ORIGIN: ${PUBLIC_SITE_URL:?required}
@@ -24,7 +32,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 10
-    logging: {driver: none}
+    logging: *retained-logging
   web:
     container_name: personal-site-web
     healthcheck:
@@ -42,6 +50,7 @@ services:
     environment:
       <<: *application
       NAVIDROME_URL: ${NAVIDROME_URL:-}
+      NAVIDROME_ALLOW_INSECURE_HTTP: ${NAVIDROME_ALLOW_INSECURE_HTTP:-false}
       NAVIDROME_USER: ${NAVIDROME_USER:-}
       NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
@@ -51,7 +60,7 @@ services:
     volumes: ["${MEDIA_PATH:?required}:/data/media", "${STATUS_PATH:?required}:/data/status:ro"]
     networks: [site-internal]
     depends_on: {db: {condition: service_healthy}}
-    logging: {driver: none}
+    logging: *retained-logging
   migrate:
     container_name: personal-site-migrate
     profiles: [maintenance]
@@ -61,7 +70,7 @@ services:
     command: [node, node_modules/tsx/dist/cli.mjs, scripts/migrate.ts]
     networks: [site-internal]
     depends_on: {db: {condition: service_healthy}}
-    logging: {driver: none}
+    logging: *retained-logging
   scheduler:
     container_name: personal-site-scheduler
     profiles: [jobs]
@@ -71,11 +80,11 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment: *application
-    command: [node, node_modules/tsx/dist/cli.mjs, scripts/schedule-worker.ts]
+    command: [node, workers/scripts/schedule-worker.js]
     volumes: ["${MEDIA_PATH:?required}:/data/media"]
     networks: [site-internal]
     depends_on: {db: {condition: service_healthy}}
-    logging: {driver: none}
+    logging: *retained-logging
 volumes:
   production-db:
     name: ${DB_VOLUME_NAME:-personal-site-db}

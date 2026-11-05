@@ -1,0 +1,20 @@
+# Requires Docker Compose >=2.24.4 (!override). No receiver is created here.
+x-logging: &external-logging
+  driver: syslog
+  options:
+    syslog-address: ${SITE_SYSLOG_ADDRESS:?Set a reviewed syslog receiver address}
+    syslog-format: rfc5424micro
+    tag: personal-site/{{.Name}}
+services:
+  db:
+    logging: !override
+      <<: *external-logging
+  web:
+    logging: !override
+      <<: *external-logging
+  migrate:
+    logging: !override
+      <<: *external-logging
+  scheduler:
+    logging: !override
+      <<: *external-logging

@@ -54,11 +54,11 @@ docker exec personal-site-web node --version
 
 ## 配置注入与 500 的原因
 
-`.local/site.env` 是 Compose 插值配置。`compose.yaml` 根据数据库用户、密码和库名组装 `DATABASE_URL`，并向 Web 注入 `SESSION_SECRET`、`PUBLIC_SITE_URL` 等。容器内数据库地址为 `db:5432`，其中 `db` 是 Docker 网络服务名。
+`.local/site.env` 是 Compose 插值配置。`compose.yaml` 向 Web 和 worker 分别注入 `PGHOST`、`PGPORT`、`PGDATABASE`、`PGUSER`、`PGPASSWORD`，以及 `SESSION_SECRET`、`PUBLIC_SITE_URL` 等。密码按原值传递，包含 `#`、`/`、`?`、`%` 等字符时也不拼接到 URL。容器内数据库地址为 `db:5432`，其中 `db` 是 Docker 网络服务名。完整 PG 配置优先于 `DATABASE_URL`；宿主机与测试仍兼容仅提供 URL 的方式，不能只设置部分 PG 字段。
 
 上次新开的宿主机 Vite 没有继承 Compose 配置，服务端读取 `process.env` 时缺少 `DATABASE_URL`、`SESSION_SECRET`，所以返回 500。Docker Web 当时仍正常。这是启动方式错误，并非现有部署故障。
 
-不要仅 source `.local/site.env` 就认为宿主机配置齐全：该文件没有直接定义 `DATABASE_URL`；也不要把容器内的 `db:5432` 原样拿到宿主机。确需宿主机开发时，需从可信配置安全加载变量、构造使用 `127.0.0.1:55433` 的数据库连接，并核对站点 origin、媒体目录与独立开发端口。测试应使用独立测试数据库，不把网站数据库当测试库。不打印连接串、会话密钥或密码。
+不要仅 source `.local/site.env` 就认为宿主机配置齐全：该文件可能只有 Compose 插值字段；也不要把容器内的 `db:5432` 原样拿到宿主机。确需宿主机开发时，需从可信配置安全加载完整 PG 字段、使用 `127.0.0.1:55433` 的数据库连接，并核对站点 origin、媒体目录与独立开发端口。测试应使用独立测试数据库，不把网站数据库当测试库。不打印连接串、会话密钥或密码。
 
 当前工作流优先复用 Docker 网站。`pnpm dev --host 127.0.0.1 --port <已核验空闲端口>` 才是项目文档约定的参数形式；不要机械多加一层 `--`。启动后以 Vite 实际输出和监听地址为准。`package.json` 没有 `preview` script，不能直接假定 `pnpm preview` 可用。
 
@@ -75,12 +75,13 @@ Web 只挂载媒体目录，没有挂载工作区源码。Dockerfile 将构建�
 ```sh
 node scripts/verify-retained.mjs --tests tests/unit/public-home.test.ts tests/unit/public/moments-layout.test.ts
 node scripts/verify-retained.mjs --build
+node scripts/verify-retained.mjs --smoke
 pnpm lint
 ```
 
 `--tests` 后的参数会原样传给 Vitest，因此既可以传单个测试文件，也可以传 `tests/unit` 或其他目录筛选；`--build`、`--acceptance` 仍作为验证入口选项处理。
 
-该脚本为每次验证创建新的 `.local/verification/` 输出，并通过 `scripts/retain-generated.cjs` 拦截删除请求。全量测试需先配置独立数据库；只改本文档无需运行应用构建。
+该脚本为每次验证创建新的 `.local/verification/` 输出，并通过 `scripts/retain-generated.cjs` 拦截删除请求。`--build` 同时生成 adapter-node 网站和预编译 worker；`--smoke` 另需独立 `TEST_DATABASE_URL`，会保留新 schema，实际运行禁止文件写入的 worker 并验收生产 HTTP、登录与静态资源。CI 的 `SMOKE_WORKER_IMAGE` 选择刚构建的镜像，以真实只读容器运行 worker；本机默认使用 Node 文件权限限制，无需启动额外容器。全量测试需先配置独立数据库；只改本文档无需运行应用构建。
 
 ### 部署脚本与验收边界
 

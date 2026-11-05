@@ -11,13 +11,17 @@ console.log('Retained verification output:',root);
 try{
  const argumentsList=process.argv.slice(2);
  const testsIndex=argumentsList.indexOf('--tests');
- const testArguments=testsIndex<0?[]:argumentsList.slice(testsIndex+1).filter(argument=>argument!=='--build'&&argument!=='--acceptance');
+ const testArguments=testsIndex<0?[]:argumentsList.slice(testsIndex+1).filter(argument=>!['--build','--acceptance','--smoke'].includes(argument));
  await run(['node_modules/@sveltejs/kit/svelte-kit.js','sync']);
  const config=JSON.parse(await readFile('tsconfig.json','utf8'));config.extends=resolve(root,'kit/tsconfig.json');
  config.include=[resolve('src/**/*.ts'),resolve('src/**/*.svelte'),resolve('tests/**/*.ts'),resolve('scripts/**/*.ts'),resolve(root,'kit/types/**/*.d.ts'),resolve(root,'kit/ambient.d.ts')];
  const configPath=resolve(root,'check.tsconfig.json');await writeFile(configPath,JSON.stringify(config,null,2));
  await run(['node_modules/svelte-check/bin/svelte-check','--tsconfig',configPath]);
  if(testsIndex>=0)await run(['node_modules/vitest/vitest.mjs','run',...testArguments]);
- if(argumentsList.includes('--build')||argumentsList.includes('--acceptance'))await run(['node_modules/vite/bin/vite.js','build']);
+ if(argumentsList.some(argument=>['--build','--acceptance','--smoke'].includes(argument))){
+  await run(['node_modules/vite/bin/vite.js','build']);
+  await run(['scripts/build-worker.mjs',resolve(root,'workers')]);
+ }
+ if(argumentsList.includes('--smoke'))await run(['--import','tsx','scripts/production-smoke.ts']);
  if(argumentsList.includes('--acceptance'))await run(['--import','tsx','scripts/acceptance.ts']);
 }catch(error){console.error(error.message);process.exitCode=1;}

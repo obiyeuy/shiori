@@ -1,5 +1,6 @@
-import {assertTestDatabase} from '../../scripts/integration-database.mjs';
+import {assertTestDatabase,testDatabaseEnvironment} from '../../scripts/integration-database.mjs';
 
 const {connectionString}=await assertTestDatabase();
-process.env.TEST_DATABASE_URL=connectionString;
-process.env.DATABASE_URL=connectionString;
+for(const [key,value] of Object.entries(testDatabaseEnvironment(connectionString))){
+ if(value===undefined)delete process.env[key];else process.env[key]=value;
+}

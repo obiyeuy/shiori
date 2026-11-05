@@ -1,12 +1,36 @@
 import {describe,expect,it,vi,afterEach} from 'vitest';
 import {Client,Pool} from 'pg';
 import {createVitest} from 'vitest/node';
-import {getTestDatabaseUrl} from '../../scripts/integration-database.mjs';
+import {getTestDatabaseUrl,testDatabaseEnvironment,assertTestDatabase} from '../../scripts/integration-database.mjs';
+import {parseRuntimeConfig} from '../../src/lib/server/config.js';
 import {testDatabase} from '../helpers/database.js';
 
 afterEach(()=>vi.unstubAllEnvs());
 
 describe('dedicated PostgreSQL test boundary',()=>{
+ it('preflights the URL default port without inherited PostgreSQL overrides',async()=>{
+  for(const [key,value] of Object.entries({PGPORT:'55433',PGOPTIONS:'-c search_path=public',PGSSLMODE:'require'}))vi.stubEnv(key,value);
+  let actual:any;
+  const query=vi.spyOn(Pool.prototype,'query').mockImplementation(function(this:Pool){
+   actual=(new Client(this.options) as any).connectionParameters;
+   return Promise.resolve({rows:[{database:'governance_test',role:'test',read_only:'off',can_create:true}]}) as any;
+  });
+  try{
+   await assertTestDatabase('postgresql://test:only-test@127.0.0.1/governance_test');
+   expect({port:actual.port,options:actual.options,ssl:actual.ssl}).toEqual({port:5432,options:'-c application_name=personal-site-tests',ssl:false});
+  }finally{query.mockRestore();}
+ });
+ it('uses the checked target despite inherited application PG fields and options',()=>{
+  const inherited={SESSION_SECRET:'test-only-database-secret-over-32-characters',PGHOST:'website.invalid',PGPORT:'55433',PGDATABASE:'personal_site',PGUSER:'owner',PGPASSWORD:'application-password',PGOPTIONS:'-c search_path=public',PGSSLMODE:'require',DATABASE_SSL:'true'};
+  const env=testDatabaseEnvironment('postgresql://test:only-test@127.0.0.1:53589/governance_test',inherited);
+  for(const key of Object.keys(inherited))vi.stubEnv(key,env[key]);
+  const config=parseRuntimeConfig(env);
+  const client=new Client(config.databaseParameters??{connectionString:config.databaseUrl});
+  const actual=(client as any).connectionParameters;
+  expect({host:actual.host,port:actual.port,database:actual.database,user:actual.user}).toEqual({host:'127.0.0.1',port:53589,database:'governance_test',user:'test'});
+  expect(env.PGOPTIONS).toBeUndefined();expect(env.PGSSLMODE).toBeUndefined();expect(config.databaseSsl).toBe(false);
+  expect(inherited.PGHOST).toBe('website.invalid');
+ });
  it('requires a test URL even when the application URL is set',()=>{
   vi.stubEnv('TEST_DATABASE_URL','');vi.stubEnv('DATABASE_URL','postgres://test@127.0.0.1:1/personal_site');
   expect(()=>getTestDatabaseUrl()).toThrow('TEST_DATABASE_URL is required');

@@ -1,8 +1,16 @@
-import {Pool} from 'pg';
+import {Pool,defaults} from 'pg';
 
 const blockedPorts=new Set(['55432','55433']);
 const blockedHosts=new Set(['db','personal-site-db','personal-site-web']);
 const blockedDatabases=new Set(['personal_site','personal-site','preview']);
+
+/** @returns {Record<string,string|undefined>} */
+export function testDatabaseEnvironment(raw=process.env.TEST_DATABASE_URL,inherited=process.env){
+ const connectionString=getTestDatabaseUrl(raw);
+ const env={...inherited};
+ for(const key of Object.keys(env))if(key.startsWith('PG'))env[key]=undefined;
+ return {...env,TEST_DATABASE_URL:connectionString,DATABASE_URL:connectionString,DATABASE_SSL:'false'};
+}
 
 export function getTestDatabaseUrl(raw=process.env.TEST_DATABASE_URL){
  if(!raw)throw new Error('TEST_DATABASE_URL is required; use a dedicated PostgreSQL test database, never the website DATABASE_URL');
@@ -21,10 +29,17 @@ export function getTestDatabaseUrl(raw=process.env.TEST_DATABASE_URL){
  return url.toString();
 }
 
+/** @returns {import('pg').PoolConfig} */
+export function testDatabaseParameters(raw=process.env.TEST_DATABASE_URL){
+ const url=new URL(getTestDatabaseUrl(raw));
+ // pg falls back to PGOPTIONS/PGPASSWORD for empty strings, so keep these explicit.
+ return {host:url.hostname.replace(/^\[|\]$/g,''),port:Number(url.port||5432),database:decodeURIComponent(url.pathname.slice(1)),user:decodeURIComponent(url.username)||defaults.user,password:()=>decodeURIComponent(url.password),options:'-c application_name=personal-site-tests',ssl:false,sslnegotiation:'postgres'};
+}
+
 export async function assertTestDatabase(raw=process.env.TEST_DATABASE_URL){
  const connectionString=getTestDatabaseUrl(raw);
  const url=new URL(connectionString);
- const pool=new Pool({connectionString,max:1,connectionTimeoutMillis:1500});
+ const pool=new Pool({...testDatabaseParameters(connectionString),max:1,connectionTimeoutMillis:1500});
  try{
   const {rows:[row]}=await pool.query(`SELECT current_database() AS database,current_user AS role,current_setting('transaction_read_only') AS read_only,has_database_privilege(current_user,current_database(),'CREATE') AS can_create`);
   if(row.read_only==='on')throw new Error('TEST_DATABASE_URL points to a read-only PostgreSQL session');
