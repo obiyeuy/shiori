@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Metadata from '$lib/components/public/Metadata.svelte';
   import Toy2048 from '$lib/components/public/Toy2048.svelte';
+  import MoreGames from '$lib/components/public/games/MoreGames.svelte';
   import '$lib/components/ui/tokens.css';
   let { data } = $props();
   onMount(() => {
@@ -33,6 +34,7 @@
       <p>只有四个方向，也有无限可能。</p>
     </div>
     <Toy2048 standalone />
+    <MoreGames slug="2048" />
   </main>
   <footer>进度自动保存在当前浏览器，随时回来继续。</footer>
 </div>

@@ -2,7 +2,9 @@
   import { onMount } from 'svelte';
   import Metadata from '$lib/components/public/Metadata.svelte';
   import RunnerFox from '$lib/components/public/RunnerFox.svelte';
+  import MoreGames from '$lib/components/public/games/MoreGames.svelte';
   import { createRunner, jumpRunner, stepRunner } from '$lib/games/runner';
+  import { gameNumber } from '$lib/games/catalog';
   import '$lib/components/ui/tokens.css';
   let { data } = $props();
   let game = $state(createRunner());
@@ -10,6 +12,7 @@
   let paused = $state(false);
   let mounted = $state(false);
   let scene: HTMLButtonElement;
+  let app: HTMLDivElement;
   const score = $derived(Math.floor(game.distance / 10));
   const stars = [
     { x: 8, y: 35 },
@@ -84,6 +87,12 @@
       game = { ...game, width: Math.max(340, entry.contentRect.width) };
     });
     observer.observe(scene);
+    // A button clicked with a mouse or finger hands focus back, so Space keeps jumping
+    // instead of pressing the pause button again.
+    const release = (event: MouseEvent) => {
+      if (event.detail > 0 && event.target instanceof Element) event.target.closest('button')?.blur();
+    };
+    app.addEventListener('click', release);
     let frame = 0,
       last = 0;
     function tick(time: number) {
@@ -101,6 +110,7 @@
       mounted = false;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      app.removeEventListener('click', release);
     };
   });
 </script>
@@ -112,9 +122,9 @@
   description="陪小狐狸跑过一段月光路。空格、方向键或轻触跳跃，越过障碍。"
   path="/games/runner"
 />
-<div class="runner-app">
+<div bind:this={app} class="runner-app">
   <header class="app-nav">
-    <a href="/games"><span aria-hidden="true">←</span> 返回小游戏</a><span>PLAYROOM / 02</span>
+    <a href="/games"><span aria-hidden="true">←</span> 返回小游戏</a><span>PLAYROOM / {gameNumber('runner')}</span>
   </header>
   <main>
     <div class="runner-heading">
@@ -276,6 +286,7 @@
       <p><span>02</span>跑得越远，风也会渐渐加快。</p>
       <p><span>03</span>最高纪录只留在你的浏览器里。</p>
     </div>
+    <MoreGames slug="runner" />
     <p class="sr-only" role="status" aria-live="polite">
       {game.status === 'over'
         ? `旅程结束，得分 ${score}，最远纪录 ${best}`

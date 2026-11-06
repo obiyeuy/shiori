@@ -4,9 +4,8 @@
   let { children } = $props();
   const isPublic = $derived(page.route.id?.startsWith('/(public)') || page.route.id === '/search');
   const identity = $derived(page.data.identity);
-  const standaloneGame = $derived(
-    page.route.id === '/(public)/games/2048' || page.route.id === '/(public)/games/runner'
-  );
+  // Every game below /games runs full-screen without the public site chrome.
+  const standaloneGame = $derived(page.route.id?.startsWith('/(public)/games/') ?? false);
 </script>
 
 {#if isPublic && !standaloneGame}

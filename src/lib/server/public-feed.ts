@@ -1,4 +1,5 @@
 import { builtinTools } from '../content/builtin-tools.js';
+import { games } from '../games/catalog.js';
 import type { Pool } from 'pg';
 import { currentPublic, publicTags, publicSeries } from './public-queries.js';
 import { publicHref, type PublicRow } from '../content/public.js';
@@ -33,6 +34,8 @@ export async function sitemapDocument(pool: Pool, origin: string) {
     '/updates',
     '/tools',
     ...builtinTools.map((tool) => tool.href),
+    '/games',
+    ...games.map((game) => `/games/${game.slug}`),
     ...rows.map((r) => publicHref(r.type, r.slug)),
     ...tags.map((t) => `/tags/${t.id}`),
     ...series.map((s) => `/series/${s.id}`),
