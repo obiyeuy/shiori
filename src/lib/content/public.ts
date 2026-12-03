@@ -31,6 +31,7 @@ export type PublicRow = {
   payload: Record<string, unknown>;
   tag_names?: string[];
   reading_minutes?: number;
+  media_urls?: Record<string, string>;
   media_dimensions?: Record<string, { width: number; height: number }>;
   published_at: string | Date;
   first_published_at: string | Date;

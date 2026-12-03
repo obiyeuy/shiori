@@ -37,6 +37,8 @@ node scripts/verify-retained.mjs --acceptance
 
 ## 内容生产链
 
+长期全文收藏的前台阅读入口为 `/clippings`，登录后仅站长可见；支持帖子与指定楼层、图床转存、版本、备注和完整导出。后台 `/workspace/clippings` 用于整理、导入与更新，在 `/workspace/clippings/connector` 安装并配对个人站版 Discourse Saver，即可在浏览器一键收藏或导出 Markdown。使用与迁移说明见 [全文收藏](docs/operations/web-clippings.md)。
+
 新建/导入入口 `/workspace/import-export`，编辑器可保存版本、预览、导出与发布/排期。运行前显式执行 `pnpm db:migrate` 安装 P1 增量结构。媒体目录及排期 worker 的配置、接口和保护规则见 [内容生产链](docs/engineering/content-pipeline.md)。公开详情、搜索、RSS 与工作台现已接入；备份与部署说明见 [运行手册](docs/operations/runbook.md)。
 
 浏览器验证需要本机 Chrome（默认 macOS 安装路径，可设置 `CHROME_EXECUTABLE`），端口 5201。测试使用持久 profile 并保留，不自动删除文件或目录。

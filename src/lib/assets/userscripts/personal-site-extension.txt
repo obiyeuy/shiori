@@ -1,0 +1,210 @@
+  // Personal-site integration. Based on the supplied Discourse Saver (阿成, MIT).
+  const PersonalSiteModule = (function () {
+    const defaultSite = __PERSONAL_SITE_ORIGIN__;
+    let running = false;
+    function validateSite(value) {
+      const u = new URL(value);
+      const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+      const ip = u.hostname.split('.').map(Number);
+      const tailnet = ip.length === 4 && ip[0] === 100 && ip[1] >= 64 && ip[1] <= 127 && ip.every(n => Number.isInteger(n) && n >= 0 && n < 256);
+      if (u.username || u.password || u.search || u.hash || !['https:', 'http:'].includes(u.protocol) ||
+          (u.protocol === 'http:' && !local && !tailnet)) throw new Error('网站地址请使用 HTTPS，或本机 / Tailscale 地址');
+      return u.origin;
+    }
+    function settings() {
+      return { siteUrl: validateSite(GM_getValue('ps_site', defaultSite)), token: GM_getValue('ps_token', ''), mode: GM_getValue('ps_mode', 'author') };
+    }
+    function request(config, body, image = null) {
+      if (!/^clip_[a-f0-9]{64}$/.test(config.token)) return Promise.reject(new Error('请先打开“个人站设置与配对”完成配对'));
+      const endpoint = validateSite(config.siteUrl) + '/api/clippings/import' + (image ? '?source=' + encodeURIComponent(image.source) + '&name=' + encodeURIComponent(image.name) : '');
+      return new Promise((resolve, reject) => GM_xmlhttpRequest({
+        method: 'POST', url: endpoint, anonymous: true, redirect: 'error',
+        headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': image ? 'application/octet-stream' : 'application/json' },
+        data: image ? body : JSON.stringify(body), timeout: 180000,
+        onload(response) {
+          if (response.finalUrl && new URL(response.finalUrl).origin !== new URL(endpoint).origin) return reject(new Error('个人站返回了跨站跳转，已停止处理'));
+          let result; try { result = JSON.parse(response.responseText); } catch { return reject(new Error('个人站未返回有效数据，请检查地址和部署版本')); }
+          if (response.status < 200 || response.status >= 300 || result.error) return reject(new Error(result.error || '个人站请求失败：' + response.status));
+          resolve(result);
+        }, onerror: () => reject(new Error('无法连接个人站，请检查网站地址和 Tailscale 连接')),
+        ontimeout: () => reject(new Error('个人站响应超时；请到收藏库核对保存结果后重试'))
+      }));
+    }
+    function parseFloors(text) {
+      const values = new Set();
+      for (const item of String(text).replace(/\s/g, '').split(/[,，]/)) {
+        if (!item) continue;
+        const range = /^(\d+)(?:-(\d+))?$/.exec(item);
+        if (!range) throw new Error('楼层支持 8、2-8 或 1,3,5-7');
+        const from = Number(range[1]), to = Number(range[2] || range[1]);
+        if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < from || to - from > 99) throw new Error('请选择有效楼层，单次最多 100 个');
+        for (let n = from; n <= to; n++) values.add(n);
+      }
+      if (!values.size || values.size > 100) throw new Error('单次请选择 1 至 100 个楼层');
+      return [...values].sort((a, b) => a - b);
+    }
+    function target() {
+      const parts = location.pathname.split('/').filter(Boolean);
+      if (parts.shift() !== 't') throw new Error('请在帖子页面使用');
+      if (!/^\d+$/.test(parts[0] || '')) parts.shift();
+      const topic = Number(parts[0]), post = Number(parts[1]) || 1;
+      if (!Number.isSafeInteger(topic) || topic < 1) throw new Error('无法识别帖子编号');
+      return { topic, post };
+    }
+    async function forumJson(path) {
+      const response = await fetch(location.origin + path, { credentials: 'include', headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('论坛返回 HTTP ' + response.status + '，请确认可以正常阅读该帖');
+      return response.json();
+    }
+    function normalizedHtml(html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.querySelectorAll('img.emoji').forEach(image => image.replaceWith(doc.createTextNode(image.alt || '')));
+      doc.querySelectorAll('script,style,iframe,object,embed,.lightbox-wrapper .meta,a.anchor').forEach(node => node.remove());
+      for (const node of doc.querySelectorAll('[src],[href]')) for (const attr of ['src', 'href']) if (node.hasAttribute(attr)) {
+        try { const u = new URL(node.getAttribute(attr), location.origin); if (/^https?:$/.test(u.protocol)) node.setAttribute(attr, u.href); else node.removeAttribute(attr); }
+        catch { node.removeAttribute(attr); }
+      }
+      for (const image of doc.querySelectorAll('img')) {
+        const original = image.closest('a.lightbox')?.getAttribute('href');
+        if (original) image.src = original;
+      }
+      return doc.body.innerHTML;
+    }
+    async function collect(floors = null) {
+      const config = settings(), { topic } = target();
+      const selection = floors ? (Array.isArray(floors) ? parseFloors(floors.join(',')) : parseFloors(floors)) : [];
+      const mode = selection.length ? 'selected' : ['author', 'main', 'all'].includes(config.mode) ? config.mode : 'author';
+      UtilModule.showNotification('正在读取帖子内容…', 'info');
+      const data = await forumJson('/t/' + topic + '.json');
+      const posts = new Map((data.post_stream?.posts || []).map(post => [post.id, post]));
+      const main = [...posts.values()].find(post => post.post_number === 1);
+      if (!main || typeof main.cooked !== 'string') throw new Error('未读到主楼正文，请先确认帖子可正常访问');
+      const warnings = [];
+      const stream = data.post_stream?.stream;
+      if (mode === 'selected') {
+        for (const number of selection) if (![...posts.values()].some(post => post.post_number === number)) {
+          try { const page = await forumJson('/t/' + topic + '/' + number + '.json'); for (const post of page.post_stream?.posts || []) posts.set(post.id, post); }
+          catch { warnings.push('第 ' + number + ' 楼读取失败'); }
+        }
+      } else if (mode !== 'main') {
+        if (!Array.isArray(stream)) warnings.push('论坛未提供完整楼层清单，只保存当前返回的内容');
+        const missing = (stream || []).filter(id => !posts.has(id));
+        if (missing.length > 1000) warnings.push('补充楼层超过单次 1000 个上限，请分段保存');
+        for (let i = 0; i < Math.min(missing.length, 1000); i += 20) {
+          const batch = missing.slice(i, i + 20);
+          UtilModule.showNotification('正在读取补充楼层 ' + Math.min(i + 20, missing.length) + '/' + missing.length, 'info');
+          try {
+            const page = await forumJson('/t/' + topic + '/posts.json?' + batch.map(id => 'post_ids[]=' + id).join('&'));
+            if (!Array.isArray(page.post_stream?.posts)) throw new Error('楼层数据无效');
+            for (const post of page.post_stream.posts) posts.set(post.id, post);
+          } catch { warnings.push('有 ' + batch.length + ' 个楼层未能读取'); }
+        }
+        const absent = (stream || []).filter(id => !posts.has(id)).length;
+        if (absent) warnings.push('还有 ' + absent + ' 个楼层未读取，保存范围可能不完整');
+      }
+      const chosen = [...posts.values()].filter(post => post.post_number === 1 || mode === 'all' ||
+        (mode === 'author' && post.username === main.username) || (mode === 'selected' && selection.includes(post.post_number)))
+        .filter(post => typeof post.cooked === 'string' && post.cooked.trim()).sort((a, b) => a.post_number - b.post_number);
+      const absentSelection = selection.filter(number => !chosen.some(post => post.post_number === number));
+      if (absentSelection.length) throw new Error('指定楼层未读取成功：' + absentSelection.join(', ') + '，没有把相邻楼层当作目标保存');
+      const base = location.origin + '/t/topic/' + topic;
+      return { format: 1, url: base + (selection.length === 1 && selection[0] > 1 ? '/' + selection[0] : ''),
+        title: data.title || document.title, author: main.username || '', mode, selection,
+        posts: chosen.map(post => ({ number: post.post_number, author: post.username || '', name: post.name || post.username || '',
+          createdAt: post.created_at || null, updatedAt: post.updated_at || null, html: normalizedHtml(post.cooked), url: base + '/' + post.post_number })),
+        totalPosts: data.posts_count || stream?.length || null, fetchedAt: new Date().toISOString(), warnings, incomplete: warnings.length > 0,
+        collection: '', tags: (data.tags || []).map(tag => typeof tag === 'string' ? tag : tag.name).filter(Boolean).slice(0, 30), uploads: [] };
+    }
+    function imageBlob(url) {
+      return new Promise((resolve, reject) => GM_xmlhttpRequest({ method: 'GET', url, responseType: 'blob', timeout: 30000,
+        onload(r) { if (r.status < 200 || r.status >= 300 || !r.response?.size) reject(new Error('图片读取失败')); else if (r.response.size > 20 * 1024 * 1024) reject(new Error('单张图片超过 20 MiB')); else resolve(r.response); },
+        onerror: () => reject(new Error('图片读取失败')), ontimeout: () => reject(new Error('图片读取超时')) }));
+    }
+    function imageSources(payload) {
+      const images = new Set();
+      for (const post of payload.posts) {
+        const doc = new DOMParser().parseFromString(post.html, 'text/html');
+        for (const image of doc.querySelectorAll('img[src]')) {
+          try { const u = new URL(image.getAttribute('src'), post.url); if (/^https?:$/.test(u.protocol)) images.add(u.href); } catch { /* invalid source is reported by the site */ }
+        }
+      }
+      return [...images];
+    }
+    function receipt(config, result) {
+      const old = document.getElementById('ps-save-result'); if (old) old.remove();
+      const box = document.createElement('div'); box.id = 'ps-save-result'; box.setAttribute('role', 'status');
+      Object.assign(box.style, { position: 'fixed', right: '20px', bottom: '140px', maxWidth: 'min(380px, calc(100vw - 40px))',
+        zIndex: '1000001', background: '#fff', color: '#25231f', border: '1px solid #ccc', borderRadius: '12px', padding: '18px', boxShadow: '0 8px 30px #0002', fontSize: '14px' });
+      const message = document.createElement('p'); message.textContent = (result.partial ? '已保存，部分内容待补全' : result.unchanged ? '内容未变化，已保留原版本' : '已存入个人站') + ' · ' + result.posts + ' 个正文片段 · 图片 ' + result.images.saved + '/' + result.images.total;
+      const link = document.createElement('a'); link.textContent = '打开收藏副本 →'; link.href = validateSite(config.siteUrl) + result.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      const close = document.createElement('button'); close.textContent = '关闭'; close.style.marginLeft = '16px'; close.style.minHeight = '44px'; close.onclick = () => box.remove();
+      box.append(message, link, close); document.body.appendChild(box);
+    }
+    async function save(floors = null) {
+      if (running) return UtilModule.showNotification('正在保存，请稍等…', 'info');
+      running = true;
+      try {
+        const config = settings(); await request(config, { action: 'ping' });
+        const payload = await collect(floors); const sources = imageSources(payload); let totalBytes = 0;
+        for (let index = 0; index < Math.min(sources.length, 100); index++) {
+          UtilModule.showNotification('正在转存图片 ' + (index + 1) + '/' + sources.length, 'info');
+          try {
+            if (totalBytes >= 100 * 1024 * 1024) break;
+            const blob = await imageBlob(sources[index]); totalBytes += blob.size;
+            if (totalBytes > 100 * 1024 * 1024) break;
+            const name = new URL(sources[index]).pathname.split('/').pop() || 'image';
+            const uploaded = await request(config, await blob.arrayBuffer(), { source: sources[index], name }); payload.uploads.push(uploaded.id);
+          } catch (e) { console.warn('[个人站收藏] 此图片将由服务端尝试补抓：', sources[index], e.message); }
+        }
+        UtilModule.showNotification('正在保存正文与来源…', 'info');
+        const result = await request(config, payload); receipt(config, result);
+      } catch (e) { UtilModule.showNotification(e.message || '保存失败', 'error'); }
+      finally { running = false; }
+    }
+    function toMarkdown(payload) {
+      const q = value => JSON.stringify(String(value || ''));
+      let md = '---\n来源: ' + payload.url + '\n标题: ' + q(payload.title) + '\n作者: ' + q(payload.author) + '\n保存时间: ' + payload.fetchedAt + '\n保存范围: ' + payload.mode + '\ntags:\n' + payload.tags.map(tag => '  - ' + q(tag)).join('\n') + '\n---\n\n# ' + payload.title + '\n\n';
+      for (const post of payload.posts) {
+        md += '## ' + (post.number === 1 ? '主楼' : '第 ' + post.number + ' 楼') + '\n\n作者：' + post.author + ' · [原楼层](' + post.url + ')\n\n';
+        md += ConvertModule.initTurndown().turndown(post.html) + '\n\n';
+      }
+      if (payload.warnings.length) md += '\n## 保存范围说明\n\n' + payload.warnings.map(warning => '- ' + warning).join('\n');
+      return md;
+    }
+    async function exportMarkdown(floors = null) {
+      if (running) return UtilModule.showNotification('正在保存，请稍等…', 'info'); running = true;
+      try {
+        const payload = await collect(floors); const blob = new Blob([toMarkdown(payload)], { type: 'text/markdown;charset=utf-8' });
+        const href = URL.createObjectURL(blob), link = document.createElement('a'); link.href = href;
+        link.download = UtilModule.sanitizeFileName(payload.title) + '.md'; document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 10000);
+        UtilModule.showNotification('Markdown 已导出；导入个人站时会转存其中的图片', 'success');
+      } catch (e) { UtilModule.showNotification(e.message || '导出失败', 'error'); } finally { running = false; }
+    }
+    function saveSelected() {
+      const value = prompt('输入需要保存的楼层，例如 8 或 2-8 或 1,3,5-7；主楼会作为上下文保留。', String(target().post));
+      if (value !== null) { try { save(parseFloors(value)); } catch (e) { UtilModule.showNotification(e.message, 'error'); } }
+    }
+    function showSettings() {
+      document.getElementById('ps-settings')?.remove();
+      const config = settings(), overlay = document.createElement('div'); overlay.id = 'ps-settings';
+      Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '1000002', background: '#0006', display: 'grid', placeItems: 'center', padding: '20px' });
+      const panel = document.createElement('form'); Object.assign(panel.style, { background: '#fff', color: '#25231f', borderRadius: '16px', padding: '24px', width: 'min(520px,100%)', maxHeight: '90vh', overflow: 'auto', fontSize: '15px' });
+      panel.innerHTML = '<h2>个人站设置与配对</h2><p>在个人站“收藏库 → 连接油猴脚本”生成配对信息。</p><label>粘贴配对信息<textarea name="pairing" rows="3"></textarea></label><label>个人站地址<input name="site" type="url" required></label><label>收藏导入令牌<input name="token" type="password" autocomplete="off" required></label><label>默认保存范围<select name="mode"><option value="author">主楼与作者补充</option><option value="main">仅主楼</option><option value="all">全部可见楼层</option></select></label><p name="status" role="status"></p><button type="button" name="test">测试连接</button> <button type="submit">保存设置</button> <button type="button" name="close">关闭</button><p>图片转存到站点配置的兰空图床。配对信息只用于收藏导入。</p>';
+      for (const label of panel.querySelectorAll('label')) Object.assign(label.style, { display: 'grid', gap: '6px', margin: '16px 0' });
+      for (const field of panel.querySelectorAll('input,textarea,select')) Object.assign(field.style, { width: '100%', boxSizing: 'border-box', minHeight: '44px', padding: '8px', fontSize: '14px' });
+      for (const button of panel.querySelectorAll('button')) Object.assign(button.style, { minHeight: '44px', padding: '8px 12px', cursor: 'pointer' });
+      panel.elements.site.value = config.siteUrl; panel.elements.token.value = config.token; panel.elements.mode.value = config.mode;
+      function entered() {
+        const pair = panel.elements.pairing.value.trim();
+        if (pair) { const value = JSON.parse(pair); panel.elements.site.value = validateSite(value.siteUrl); panel.elements.token.value = value.token; }
+        const value = { siteUrl: validateSite(panel.elements.site.value.trim()), token: panel.elements.token.value.trim(), mode: panel.elements.mode.value };
+        if (!/^clip_[a-f0-9]{64}$/.test(value.token)) throw new Error('导入令牌格式无效，请重新复制配对信息'); return value;
+      }
+      const status = panel.querySelector('[name="status"]');
+      panel.elements.test.onclick = async () => { try { status.textContent = '正在连接…'; await request(entered(), { action: 'ping' }); status.textContent = '收藏库连接成功'; } catch (e) { status.textContent = e.message; } };
+      panel.onsubmit = event => { event.preventDefault(); try { const value = entered(); GM_setValue('ps_site', value.siteUrl); GM_setValue('ps_token', value.token); GM_setValue('ps_mode', value.mode); overlay.remove(); UtilModule.showNotification('个人站配对已保存', 'success'); } catch (e) { status.textContent = e.message; } };
+      panel.elements.close.onclick = () => overlay.remove(); overlay.append(panel); document.body.appendChild(overlay); panel.elements.pairing.focus();
+    }
+    return { save, saveSelected, showSettings, exportMarkdown, parseFloors, collect, toMarkdown, validateSite };
+  })();

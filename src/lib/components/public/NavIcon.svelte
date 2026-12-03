@@ -1,6 +1,7 @@
 <script lang="ts">
   let { name, size = 18 }: { name: string; size?: number } = $props();
   const paths: Record<string, string> = {
+    bookmark: 'M6 3h12v18l-6-4-6 4z',
     calendar: 'M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2',
     clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2',
     pin: 'M9 3h6 M10 3v5l-4 5v2h12v-2l-4-5V3 M12 15v7',

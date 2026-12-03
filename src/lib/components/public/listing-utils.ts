@@ -31,7 +31,12 @@ export function statusLabel(value: unknown, kind: 'project' | 'tool' = 'project'
 }
 export function coverFor(item: ListingItem, demoCovers: Record<string, CardCover>) {
   return typeof item.payload.cover === 'string' && item.payload.cover
-    ? { src: `/media/public/${item.payload.cover}` }
+    ? {
+        src:
+          typeof item.payload.coverUrl === 'string' && item.payload.coverUrl.startsWith('https://')
+            ? item.payload.coverUrl
+            : `/media/public/${item.payload.cover}`
+      }
     : (demoCovers[item.slug] ?? null);
 }
 export function externalHref(item: ListingItem) {

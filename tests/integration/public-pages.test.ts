@@ -114,26 +114,30 @@ it('preserves manual featured order and excludes other content types', async () 
   expect((await getHomeData(db)).featured.map((row) => row.content_id)).toEqual([ids[1], ids[0]]);
   await expect(getPublicListing(db, 'constructor')).rejects.toThrow('无效内容类型');
 });
-it('returns only explicitly public service fields', async () => {
+it('returns only the public Termix gateway and never the legacy or private service directory', async () => {
   const hidden = randomUUID(),
-    visible = randomUUID();
+    visible = randomUUID(),
+    legacy = randomUUID();
   await db.query(
-    "INSERT INTO service_links(id,name,url,status,host,deployment,compose_path,is_public,public_name,public_description,public_url,public_category,sort_order) VALUES($1,'隐藏服务','http://10.0.0.1:9000','available','tx-vm','Docker','/srv/hidden.yml',false,NULL,'',NULL,'管理',0),($2,'公开服务','http://10.0.0.2:9000','maintenance','hw-singapore','Docker Compose','/srv/public.yml',true,'访客服务','公开说明','https://public.example.com','工具',2)",
-    [hidden, visible]
+    "INSERT INTO service_links(id,name,url,status,host,deployment,compose_path,is_public,public_name,public_description,public_url,public_category,sort_order) VALUES($1,'内部 Termix','http://10.0.0.1:9000','available','tx-vm','Docker','/srv/hidden.yml',false,'Termix','内部入口','http://10.0.0.1:9000','运维',0),($2,'旧服务','http://10.0.0.2:9000','maintenance','hw-singapore','Docker Compose','/srv/legacy.yml',true,'旧服务','旧目录','https://legacy.example.com','工具',2)",
+    [hidden, legacy]
   );
-  const services = await getPublicServices(db);
-  expect(services).toEqual([
+  expect(await getPublicServices(db)).toEqual([]);
+  await db.query(
+    "INSERT INTO service_links(id,name,url,status,host,deployment,compose_path,is_public,public_name,public_description,public_url,public_category,sort_order) VALUES($1,'腾讯云 Termix','http://10.0.0.3:8080','unchecked','tx-vm','Docker Compose','/opt/termix/compose.yaml',true,'Termix','统一管理入口','http://100.127.175.51:8080/','运维',0)",
+    [visible]
+  );
+  const entry = await getPublicServices(db);
+  expect(entry).toEqual([
     {
-      id: visible,
-      public_name: '访客服务',
-      public_description: '公开说明',
-      public_url: 'https://public.example.com',
-      public_category: '工具',
-      status: 'maintenance',
-      status_updated_at: expect.any(Date)
+      public_name: 'Termix',
+      public_description: '统一管理入口',
+      public_url: 'http://100.127.175.51:8080/'
     }
   ]);
-  expect(JSON.stringify(services)).not.toContain('10.0.0.2');
-  expect(JSON.stringify(services)).not.toContain('tx-vm');
-  expect(JSON.stringify(services)).not.toContain('compose_path');
+  expect(JSON.stringify(entry)).not.toContain('10.0.0.');
+  expect(JSON.stringify(entry)).not.toContain('legacy.example.com');
+  expect(JSON.stringify(entry)).not.toContain('tx-vm');
+  expect(JSON.stringify(entry)).not.toContain('compose_path');
+  expect(JSON.stringify(entry)).not.toContain('status');
 });

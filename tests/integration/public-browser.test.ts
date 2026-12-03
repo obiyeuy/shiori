@@ -418,29 +418,32 @@ it('plays, pauses, restarts and remembers the runner record', async () => {
   expect(clientErrors).toEqual([]);
 });
 
-it('offers public service cards with working search and category filters', async () => {
+it('offers one Termix gateway without duplicating legacy services or manual status', async () => {
   const ids = [randomUUID(), randomUUID(), randomUUID()];
   await db.query(
-    "INSERT INTO service_links(id,name,url,status,is_public,public_name,public_description,public_url,public_category) VALUES($1,'内部音乐','http://10.0.0.1','available',true,'音乐空间','收藏的音乐','http://music.example.test:4533','音乐'),($2,'内部管理','https://10.0.0.2','maintenance',true,'容器管理','统一管理容器','https://manage.example.test','运维'),($3,'内部草稿','http://10.0.0.3','unchecked',false,NULL,'',NULL,'其他')",
+    "INSERT INTO service_links(id,name,url,status,is_public,public_name,public_description,public_url,public_category) VALUES($1,'内部音乐','http://10.0.0.1','available',true,'音乐空间','收藏的音乐','http://music.example.test:4533','音乐'),($2,'内部 Termix','http://10.0.0.2:8080','unchecked',true,'Termix','服务入口、运行状态和备份统一在 Termix 管理。','http://100.127.175.51:8080/','运维'),($3,'内部草稿','http://10.0.0.3','unchecked',false,NULL,'',NULL,'其他')",
     ids
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(base + '/services');
-  await expect.poll(() => page.locator('.service-card').count()).toBe(2);
-  const music = page.getByRole('link', { name: /音乐空间/ });
-  expect(await music.getAttribute('href')).toBe('http://music.example.test:4533');
-  expect(await music.getAttribute('rel')).toContain('noopener');
+  await expect.poll(() => page.locator('.service-card').count()).toBe(1);
+  const gateway = page.getByRole('link', { name: '打开 Termix（在新窗口打开）', exact: true });
+  expect(await gateway.getAttribute('href')).toBe('http://100.127.175.51:8080/');
+  expect(await gateway.getAttribute('target')).toBe('_blank');
+  expect(await gateway.getAttribute('rel')).toContain('noopener');
+  expect(await gateway.getAttribute('rel')).toContain('noreferrer');
   expect(await page.getByText('内部草稿').count()).toBe(0);
-  await page.getByRole('searchbox', { name: '搜索服务' }).fill('管理');
-  await expect.poll(() => page.locator('.service-card').count()).toBe(1);
-  await page.getByRole('searchbox', { name: '搜索服务' }).fill('');
-  await page.getByRole('button', { name: '音乐', exact: true }).click();
-  await expect.poll(() => page.locator('.service-card').count()).toBe(1);
-  expect(await music.isVisible()).toBe(true);
-  await page.getByRole('searchbox', { name: '搜索服务' }).fill('没有这个服务');
-  await page.getByRole('heading', { name: '没有找到匹配的服务' }).waitFor();
-  await page.getByRole('button', { name: '重置筛选' }).click();
-  await expect.poll(() => page.locator('.service-card').count()).toBe(2);
+  expect(await page.locator('.public-services').getByText('音乐空间', { exact: true }).count()).toBe(0);
+  expect(await page.getByRole('searchbox', { name: '搜索服务' }).count()).toBe(0);
+  expect(await page.getByRole('group', { name: '服务分类' }).count()).toBe(0);
+  expect(await page.locator('.ui-status').count()).toBe(0);
+  expect(await page.locator('.public-services').innerText()).toContain('Tailscale');
+  const response = await fetch(base + '/services');
+  const html = await response.text();
+  expect(html).not.toContain('music.example.test');
+  expect(html).not.toContain('10.0.0.');
+  await gateway.focus();
+  expect(await gateway.evaluate((element) => getComputedStyle(element).outlineWidth)).not.toBe('0px');
   await page.setViewportSize({ width: 375, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(
@@ -461,7 +464,7 @@ it('offers public service cards with working search and category filters', async
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  const statusContrast = await page.locator('.card-bottom .ui-status').evaluateAll((elements) => {
+  const descriptionContrast = await page.locator('.service-description').evaluateAll((elements) => {
     const canvas = document.createElement('canvas');
     canvas.width = 1;
     canvas.height = 1;
@@ -483,7 +486,7 @@ it('offers public service cards with working search and category filters', async
       return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
     });
   });
-  for (const contrast of statusContrast) expect(contrast).toBeGreaterThanOrEqual(4.5);
+  for (const contrast of descriptionContrast) expect(contrast).toBeGreaterThanOrEqual(4.5);
 });
 
 it('keeps fixed navigation readable when the scene reaches the content', async () => {

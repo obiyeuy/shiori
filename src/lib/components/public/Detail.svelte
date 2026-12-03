@@ -29,7 +29,7 @@
   description={item.summary}
   path={publicHref(item.type, item.slug)}
   type={['article', 'note', 'moment'].includes(item.type) ? 'article' : 'website'}
-  image={text('cover') ? `/media/public/${text('cover')}` : null}
+  image={text('cover') ? (item.media_urls?.[`${text('cover')}/display`] ?? `/media/public/${text('cover')}`) : null}
 />
 <main class={`detail-main detail-${item.type}`}>
   <div class="article-topline">
@@ -54,7 +54,7 @@
     {#if text('cover')}
       {@const coverSize = item.media_dimensions?.[text('cover')]}<img
         class="cover"
-        src={`/media/public/${text('cover')}`}
+        src={item.media_urls?.[`${text('cover')}/display`] ?? `/media/public/${text('cover')}`}
         alt={item.title || '内容封面'}
         loading="eager"
         decoding="async"

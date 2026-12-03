@@ -9,7 +9,6 @@ import {
   type PublicDetailNavigation
 } from '../content/public.js';
 import { decoratePublicMedia } from './media/presentation.js';
-import { runtimeConfigFromEnv } from './config.js';
 import { publicCardColumns, publicTagColumns as tagNames, publicUpdateColumn, currentPublic } from './public-card.js';
 const publicDetailColumns =
   'p.content_id,p.version_id,p.type,p.slug,p.title,p.summary,p.body_text,p.rendered_html,p.payload,p.published_at,p.rss_id';
@@ -68,7 +67,7 @@ export async function getPublicDetail(
     `SELECT ${publicDetailColumns},c.first_published_at,${tagNames},COALESCE((SELECT max(created_at) FROM publication_events e WHERE e.content_id=c.id AND e.kind='important'),c.first_published_at) update_at FROM ${currentPublic} WHERE p.type=$1 AND p.slug=$2`,
     [type, slug]
   );
-  if (r.rowCount) return decoratePublicMedia(pool, r.rows[0], runtimeConfigFromEnv().mediaRoot);
+  if (r.rowCount) return decoratePublicMedia(pool, r.rows[0]);
   const alias = await pool.query(
     `SELECT p.slug FROM url_aliases a JOIN content_items c ON c.id=a.content_id JOIN public_content p ON p.content_id=c.id AND p.version_id=c.public_version_id WHERE a.type=$1 AND a.slug=$2`,
     [type, slug]

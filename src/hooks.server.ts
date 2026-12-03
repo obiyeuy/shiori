@@ -51,7 +51,8 @@ export const handle: Handle = async ({ event, resolve }) => {
   } catch {
     throw error(400, '无效路径');
   }
-  const privatePath = /^\/(workspace|preview|media\/private)(\/|$)/.test(path);
+  const clippingReader = /^\/clippings(?:\/|$)/.test(event.url.pathname);
+  const privatePath = clippingReader || /^\/(workspace|preview|media\/private)(\/|$)/.test(path);
   const authPath = /^\/(login|logout|auth)(\/|$)/.test(path);
   event.locals.owner = null;
   if (!privatePath && !authPath) {
@@ -75,7 +76,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
   }
   if (privatePath && !event.locals.owner) {
-    if (event.request.method === 'GET' && path.startsWith('/workspace')) {
+    if (event.request.method === 'GET' && (path.startsWith('/workspace') || clippingReader)) {
       return new Response(null, {
         status: 303,
         headers: {

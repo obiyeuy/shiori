@@ -6,6 +6,7 @@
     ['/notes', '笔记'],
     ['/moments', '动态'],
     ['/projects', '作品'],
+    ['/clippings', '收藏'],
     ['/games', '小游戏'],
     ...(hasPublicServices ? [['/services', '服务']] : [])
   ]);

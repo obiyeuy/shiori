@@ -2,21 +2,17 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { beforeAll, afterAll, it, expect, vi } from 'vitest';
+import { beforeAll, afterAll, it, expect } from 'vitest';
 import { chromium, type BrowserContext, type Page } from '@playwright/test';
 import type { Pool } from 'pg';
 import sharp from 'sharp';
 import { testDatabase } from '../helpers/database.js';
 import { ContentRepository } from '../../src/lib/server/content/repository.js';
 import { PublicationService } from '../../src/lib/server/publish/service.js';
-import { MediaService } from '../../src/lib/server/media/service.js';
+import { testMediaService } from '../helpers/lsky.js';
 
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const real = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...real, statfs: async (path: string) => ({ ...(await real.statfs(path)), blocks: 100, bavail: 50 }) };
-});
-
-let db: Pool, server: ChildProcess, browser: BrowserContext, page: Page, cover: string;
+let db: Pool, server: ChildProcess, browser: BrowserContext, page: Page, cover: string, coverUrl: string;
+let coverBytes: Buffer;
 const base = 'http://127.0.0.1:5210';
 const root = resolve(process.env.SITE_VERIFY_ROOT ?? '.local/verification', 'public-metadata-browser');
 const siteName = '好奇手记',
@@ -27,19 +23,19 @@ let log = '';
 beforeAll(async () => {
   db = await testDatabase();
   await db.query("INSERT INTO site_settings(key,value) VALUES('identity',$1)", [JSON.stringify({ siteName, intro })]);
-  const mediaRoot = resolve(root, 'media');
-  await mkdir(mediaRoot, { recursive: true, mode: 0o700 });
-  const media = new MediaService(db, mediaRoot);
+  const media = testMediaService(db);
+  coverBytes = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#336677' } })
+    .png()
+    .toBuffer();
   const uploaded = await media.stageUpload({
     name: '真实封面.png',
-    bytes: await sharp({ create: { width: 4, height: 4, channels: 3, background: '#336677' } })
-      .png()
-      .toBuffer()
+    bytes: coverBytes
   });
   await media.process(uploaded.key);
   cover = uploaded.key;
+  coverUrl = uploaded.url!;
   const repo = new ContentRepository(db),
-    publish = new PublicationService(db, mediaRoot);
+    publish = new PublicationService(db);
   for (const fixture of [
     {
       title: '带封面的记录',
@@ -70,7 +66,6 @@ beforeAll(async () => {
         PGOPTIONS: db.options.options,
         NODE_ENV: 'development',
         PUBLIC_SITE_URL: base,
-        MEDIA_ROOT: mediaRoot,
         SESSION_SECRET: 'metadata-browser-test-only-session-secret-123456'
       },
       stdio: 'pipe'
@@ -101,6 +96,9 @@ beforeAll(async () => {
     executablePath: process.env.CHROME_EXECUTABLE ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     viewport: { width: 1440, height: 900 }
   });
+  await browser.route('https://images.test/i/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: coverBytes })
+  );
   page = await browser.newPage();
   page.on('pageerror', (error) => clientErrors.push(error.message));
 }, 60000);
@@ -174,9 +172,11 @@ it('shares the detail summary and actual public cover, then removes image metada
     title: `带封面的记录 · ${siteName}`,
     description: '明确的内容摘要。',
     canonical: base + '/articles/with-cover',
-    openGraph: { 'og:type': 'article', 'og:image': `${base}/media/public/${cover}` }
+    openGraph: { 'og:type': 'article', 'og:image': coverUrl }
   });
-  expect((await fetch(`${base}/media/public/${cover}`)).status).toBe(200);
+  const alias = await fetch(`${base}/media/public/${cover}`, { redirect: 'manual' });
+  expect(alias.status).toBe(307);
+  expect(alias.headers.get('location')).toBe(coverUrl);
   await page.getByRole('link', { name: '没有封面的记录', exact: true }).first().click();
   await page.waitForURL('**/articles/without-cover');
   await expect.poll(async () => (await metadata()).title).toBe(`没有封面的记录 · ${siteName}`);
@@ -192,6 +192,7 @@ it('decorates legacy body images and reserves the actual cover dimensions', asyn
     [bodyImage, 'lazy'],
     [coverImage, 'eager']
   ] as const) {
+    expect(await image.getAttribute('src')).toBe(coverUrl);
     expect(await image.getAttribute('loading')).toBe(loading);
     expect(await image.getAttribute('decoding')).toBe('async');
     expect(await image.getAttribute('width')).toBe('4');
