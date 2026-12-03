@@ -5,6 +5,7 @@ import { getDb } from '$lib/server/db/client.js';
 import { runtimeConfigFromEnv } from '$lib/server/config.js';
 import { safeReturnPath } from '$lib/server/auth/csrf.js';
 import { allowLogin } from '$lib/server/auth/rate-limit.js';
+import { readThemeStudio } from '../../lib/server/workspace/themes.js';
 const maxLoginBodyBytes = 8 * 1024;
 class LoginBodyTooLargeError extends Error {}
 async function readLoginForm(request: Request): Promise<FormData> {
@@ -35,7 +36,31 @@ async function readLoginForm(request: Request): Promise<FormData> {
     headers: { 'content-type': request.headers.get('content-type') ?? '' }
   }).formData();
 }
-export const load: PageServerLoad = () => ({ githubEnabled: Boolean(runtimeConfigFromEnv().github) });
+export const load: PageServerLoad = async () => {
+  let themePack = null;
+  let siteName = '个人综合站';
+  try {
+    const db = getDb();
+    const [studio, identityRow] = await Promise.all([
+      readThemeStudio(db),
+      db
+        .query("SELECT value->>'siteName' AS site_name FROM site_settings WHERE key='identity'")
+        .then((res) => res.rows[0])
+        .catch(() => null)
+    ]);
+    themePack = studio.activeWorkspacePack;
+    if (typeof identityRow?.site_name === 'string' && identityRow.site_name.trim()) {
+      siteName = identityRow.site_name;
+    }
+  } catch {
+    /* fall back to default theme pack */
+  }
+  return {
+    githubEnabled: Boolean(runtimeConfigFromEnv().github),
+    siteName,
+    themePack
+  };
+};
 export const actions: Actions = {
   default: async ({ request, cookies, url, getClientAddress }) => {
     const config = runtimeConfigFromEnv();

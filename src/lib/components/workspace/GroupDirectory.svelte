@@ -102,17 +102,22 @@
 
 <style>
   .group-page {
-    max-width: 1100px !important;
+    max-width: 1080px !important;
   }
   .group-page.editing {
-    max-width: 960px !important;
+    max-width: 920px !important;
   }
   .back {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: 32px;
+    padding: 4px 11px;
+    margin-bottom: 10px;
+    border: 1px solid var(--glass-border);
+    border-radius: 9px;
+    background: var(--glass-bg);
     text-decoration: none;
-    margin-bottom: 12px;
+    font-size: 12.5px;
   }
   .muted,
   .back,
@@ -120,40 +125,51 @@
   .kind {
     color: var(--muted);
   }
-
   .primary {
     display: inline-flex;
     align-items: center;
-    padding: 12px 18px;
-    min-height: 44px;
-    border-radius: 10px;
+    padding: 6px 14px;
+    min-height: 34px;
+    border-radius: 9px;
     background: var(--primary);
     color: var(--on-primary);
+    font-size: 13px;
+    font-weight: 700;
     text-decoration: none;
     white-space: nowrap;
   }
   .search {
     display: grid;
-    gap: 8px;
-    max-width: 360px;
-    margin: 0 0 12px;
+    gap: 5px;
+    max-width: 340px;
+    margin: 0 0 14px;
     color: var(--muted);
-    font-size: 0.8rem;
+    font-size: 12px;
   }
   .search input {
     width: 100%;
+    background: var(--glass-bg-strong);
   }
   .group-list {
     display: grid;
+    gap: 10px;
   }
   .group-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px 24px;
-    padding: 24px 0;
-    border-bottom: 1px solid var(--line);
+    gap: 5px 18px;
+    padding: 14px 18px;
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(var(--glass-blur));
     text-decoration: none;
     color: var(--text);
+    transition: border-color 0.15s ease;
+  }
+  .group-row:hover {
+    border-color: color-mix(in srgb, var(--primary) 38%, var(--glass-border));
   }
   .group-row:hover h2,
   .group-row:hover .row-actions {
@@ -162,8 +178,8 @@
   .row-meta,
   .row-actions {
     display: flex;
-    gap: 16px;
-    font-size: 0.76rem;
+    gap: 12px;
+    font-size: 12px;
   }
   .row-meta {
     grid-column: 1/-1;
@@ -171,13 +187,14 @@
   }
   .group-row h2 {
     margin: 2px 0;
-    font-size: 1.25rem;
+    font-size: 15px !important;
   }
   .description {
     grid-column: 1;
     margin: 0;
     color: var(--muted);
-    line-height: 1.7;
+    font-size: 12.5px;
+    line-height: 1.55;
     overflow-wrap: anywhere;
   }
   .row-actions {
@@ -187,24 +204,34 @@
     align-items: flex-end;
     flex-direction: column;
     color: var(--primary);
+    font-weight: 600;
   }
   .editor-surface {
-    padding: 0;
+    padding: 18px 20px;
+    border: 1px solid var(--glass-border);
+    border-radius: 15px;
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(var(--glass-blur));
   }
   .empty {
-    padding: 36px 0;
+    padding: 28px 18px;
+    border: 1px dashed var(--border);
+    border-radius: 14px;
+    background: var(--glass-bg-subtle);
+    text-align: center;
   }
   .empty h2 {
-    margin: 0 0 10px;
+    margin: 0 0 6px;
   }
   .empty p {
     max-width: 520px;
-    margin: 0;
-    line-height: 1.8;
+    margin: 0 auto;
+    line-height: 1.65;
   }
   .group-row:focus-visible {
     outline: 2px solid var(--focus);
-    outline-offset: 4px;
+    outline-offset: 3px;
   }
 
   @media (max-width: 600px) {
@@ -213,8 +240,8 @@
     }
     .group-row {
       grid-template-columns: 1fr;
-      gap: 10px;
-      padding: 20px 0;
+      gap: 8px;
+      padding: 14px;
     }
     .row-actions {
       grid-column: 1;
@@ -223,9 +250,6 @@
       flex-direction: row;
       justify-content: space-between;
       margin-top: 4px;
-    }
-    .empty {
-      padding: 24px 0;
     }
   }
 </style>

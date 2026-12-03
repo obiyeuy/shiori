@@ -157,32 +157,38 @@
 
 <style>
   .tags-page {
-    max-width: 1100px !important;
+    max-width: 1080px !important;
   }
   .muted,
   .hint {
     color: var(--muted);
   }
   .tag-surface {
-    padding: 0;
+    padding: 18px 20px;
+    border: 1px solid var(--glass-border);
+    border-radius: 15px;
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(var(--glass-blur));
   }
   .search {
     display: grid;
-    gap: 8px;
-    max-width: 320px;
-    font-size: 0.8rem;
+    gap: 5px;
+    max-width: 300px;
+    font-size: 12px;
     color: var(--muted);
   }
   .search input {
     width: 100%;
+    background: var(--surface-raised);
   }
   .tag-cloud {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 14px;
-    margin: 24px 0 32px;
-    min-height: 88px;
+    gap: 8px;
+    margin: 16px 0 20px;
+    min-height: 64px;
     align-content: flex-start;
   }
   .tag-item {
@@ -191,22 +197,25 @@
   .chip {
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 10px 18px;
-    border: 1px solid var(--line);
+    gap: 8px;
+    min-height: 32px !important;
+    padding: 4px 12px;
+    border: 1px solid var(--glass-line);
     border-radius: 999px;
-    background: var(--surface);
+    background: var(--surface-raised);
     color: var(--text);
+    font-size: 12.5px !important;
   }
   .chip span {
     color: var(--muted);
-    font-size: 0.75rem;
+    font-size: 11px;
+    font-family: var(--font-mono);
   }
   .chip:hover,
   .chip.active {
-    border-color: var(--focus);
-    background: var(--soft);
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    color: var(--focus);
   }
   .add {
     border-style: dashed;
@@ -215,13 +224,13 @@
   .tag-menu {
     position: absolute;
     z-index: 5;
-    top: calc(100% + 7px);
+    top: calc(100% + 5px);
     left: 0;
     display: grid;
-    min-width: 144px;
-    padding: 6px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    min-width: 132px;
+    padding: 5px;
+    border: 1px solid var(--glass-border);
+    border-radius: 11px;
     background: var(--surface-raised);
     box-shadow: var(--shadow-md);
   }
@@ -229,7 +238,8 @@
     text-align: left;
     background: transparent;
     border: 0;
-    min-height: 44px;
+    min-height: 32px !important;
+    font-size: 12.5px !important;
   }
   .tag-menu button:hover {
     background: var(--soft);

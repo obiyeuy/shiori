@@ -16,6 +16,13 @@
   import SceneBanner, { type Banner } from './SceneBanner.svelte';
   import ContextSidebar from './ContextSidebar.svelte';
   import MusicPlayer from './MusicPlayer.svelte';
+  import ClippingSidebar from './ClippingSidebar.svelte';
+  import {
+    BUILTIN_THEME_PACKS,
+    PUBLIC_THEME_STORAGE_KEY,
+    resolveThemePack,
+    type ThemePack
+  } from '$lib/theme/packs';
   type PublicTheme = {
     accent: 'purple' | 'blue' | 'pink' | 'yellow' | 'graphite';
     hue: number;
@@ -56,6 +63,41 @@
   let backdrop = $state(true);
   let menuButton: HTMLButtonElement;
   let colorButton: HTMLButtonElement;
+  let selectedPackId = $state<string | null>(null);
+  let avatarFallback = $state(false);
+  const studioData = $derived(
+    page.data.themeStudio as
+      | { packs?: ThemePack[]; activePublicThemeId?: string; allowVisitorSwitch?: boolean }
+      | undefined
+  );
+  const themePacks = $derived<ThemePack[]>(studioData?.packs?.length ? studioData.packs : BUILTIN_THEME_PACKS);
+  const allowVisitorSwitch = $derived(studioData?.allowVisitorSwitch ?? true);
+  const activePack = $derived(
+    resolveThemePack(themePacks, selectedPackId ?? studioData?.activePublicThemeId ?? 'makeine-summer')
+  );
+  const avatarSrc = $derived(avatarFallback ? '/images/makeine-anna.png' : activePack.images.avatar);
+  const themeBanner = $derived({
+    src: activePack.images.heroBanner,
+    mobileSrc: activePack.images.heroBannerMobile,
+    x: activePack.images.focusX,
+    y: activePack.images.focusY,
+    credit: activePack.images.credit,
+    source: activePack.images.source
+  });
+  $effect(() => {
+    void activePack.images.avatar;
+    avatarFallback = false;
+  });
+  function selectPublicPack(pack: ThemePack) {
+    selectedPackId = pack.id;
+    document.documentElement.dataset.color = pack.accent;
+    setHue(pack.hue, true);
+    try {
+      localStorage.setItem(PUBLIC_THEME_STORAGE_KEY, pack.id);
+    } catch {
+      /* optional */
+    }
+  }
   const home = $derived(page.url.pathname === '/');
   const homeStats = $derived([
     { label: '近期记录', value: Array.isArray(page.data.updates) ? page.data.updates.length : 0 },
@@ -63,7 +105,10 @@
     { label: '公开作品', value: Array.isArray(page.data.projects) ? page.data.projects.length : 0 },
     { label: '实用工具', value: Array.isArray(page.data.tools) ? page.data.tools.length : 0 }
   ]);
-  const detail = $derived(/^\/(articles|notes|moments|projects|tools|resources)\/[^/]+/.test(page.url.pathname));
+  const clippingPage = $derived(/^\/clippings(?:\/|$)/.test(page.url.pathname));
+  const detail = $derived(
+    /^\/(articles|notes|moments|projects|tools|resources|clippings)\/[^/]+/.test(page.url.pathname)
+  );
   const sceneMode = $derived(!backdrop ? 'off' : home ? 'home' : detail ? 'detail' : 'section');
   let sceneThreshold = $state(500);
   function measureScene(node: HTMLElement) {
@@ -125,6 +170,7 @@
     ['/games', '小游戏', 'play']
   ];
   const extraLinks = [
+    ['/clippings', '收藏', 'bookmark'],
     ['/resources', '资源', 'resources'],
     ['/tags', '标签', 'tags'],
     ['/collections', '合集', 'series'],
@@ -250,6 +296,15 @@
       if (motion === 'reduced') setMotion(true);
       const savedHue = localStorage.getItem('color-hue');
       if (savedHue && Number.isFinite(Number(savedHue))) setHue(Number(savedHue));
+      if (allowVisitorSwitch) {
+        const savedPack = localStorage.getItem(PUBLIC_THEME_STORAGE_KEY);
+        if (savedPack && themePacks.some((p) => p.id === savedPack)) {
+          selectedPackId = savedPack;
+          const pack = resolveThemePack(themePacks, savedPack);
+          document.documentElement.dataset.color = pack.accent;
+          if (savedHue === null) setHue(pack.hue, false);
+        }
+      }
       const savedFont = localStorage.getItem('font-size');
       const oldScale = localStorage.getItem('font-scale-version') !== '2';
       if (savedFont && ['small', 'normal', 'large'].includes(savedFont))
@@ -280,32 +335,34 @@
 >
   <div class="nav-inner">
     <a class="brand-profile" href="/" aria-label={`${siteName}首页`}
-      ><img src="/images/makeine-anna.png" alt="八奈见杏菜头像" width="34" height="34" /><span
-        class="brand-profile-copy"><strong>{siteName}</strong><small>记录、创作与小小日常</small></span
-      ></a
+      ><img
+        src={avatarSrc}
+        alt="站点头像"
+        width="34"
+        height="34"
+        onerror={() => (avatarFallback = true)}
+      /><span class="brand-profile-copy"><strong>{siteName}</strong><small>记录、创作与小小日常</small></span></a
     >
     <nav class="desktop-nav" aria-label="主要导航">
       {#each links as [href, label, icon]}<a
           {href}
           class:active={isActive(href)}
           aria-current={isActive(href) ? 'page' : undefined}><NavIcon name={icon} />{label}</a
-        >{/each}{#if tools}<a href="/tools" class:active={isActive('/tools')}><NavIcon name="tools" />工具</a
-        >{/if}{#if hasPublicServices}<a
-          href="/services"
-          class:active={isActive('/services')}
-          aria-current={isActive('/services') ? 'page' : undefined}><NavIcon name="tools" />服务</a
-        >{/if}<a href="/search" class:active={isActive('/search')}><NavIcon name="search" />搜索</a><a
-        href="/about"
-        class:active={isActive('/about')}
-        aria-current={isActive('/about') ? 'page' : undefined}><NavIcon name="about" />关于</a
-      ><a href="/login"><NavIcon name="settings" />登录</a>
+        >{/each}<a href="/search" class:active={isActive('/search')}><NavIcon name="search" />搜索</a>
       <div class="more-nav" role="group" use:dismissOnLeave={{ open: moreOpen, close: () => (moreOpen = false) }}>
         <button class="more-trigger" type="button" aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)}
           ><NavIcon name="more" />更多</button
         >{#if moreOpen}<div id="more-links" class="menu">
-            {#each extraLinks as [href, label, icon]}<a {href} onclick={() => (moreOpen = false)}
+            {#if tools}<a href="/tools" class:active={isActive('/tools')} onclick={() => (moreOpen = false)}
+                ><NavIcon name="tools" />工具</a
+              >{/if}{#if hasPublicServices}<a
+                href="/services"
+                class:active={isActive('/services')}
+                aria-current={isActive('/services') ? 'page' : undefined}
+                onclick={() => (moreOpen = false)}><NavIcon name="tools" />服务</a
+              >{/if}{#each extraLinks as [href, label, icon]}<a {href} onclick={() => (moreOpen = false)}
                 ><NavIcon name={icon} />{label}</a
-              >{/each}
+              >{/each}<a href="/login" onclick={() => (moreOpen = false)}><NavIcon name="settings" />登录</a>
           </div>{/if}
       </div>
     </nav>
@@ -335,10 +392,29 @@
         {#if settingsOpen}<div
             id="theme-colors"
             role="dialog"
-            aria-label="主题颜色"
+            aria-label="主题与配色"
             tabindex="-1"
             class="color-popover"
           >
+            {#if allowVisitorSwitch && themePacks.length}
+              <div class="pack-popover-head">
+                <strong>切换二次元主题</strong>
+                <span>{activePack.name}</span>
+              </div>
+              <div class="public-pack-grid">
+                {#each themePacks as pack}
+                  <button
+                    type="button"
+                    class="public-pack-card"
+                    class:selected={pack.id === activePack.id}
+                    onclick={() => selectPublicPack(pack)}
+                  >
+                    <span class="public-pack-thumb"><img src={pack.images.heroBanner} alt="" loading="lazy" /></span>
+                    <span class="public-pack-name">{pack.name}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
             <div class="hue-heading"><label for="theme-hue">主题颜色</label><output>{hue}°</output></div>
             <input
               id="theme-hue"
@@ -396,6 +472,7 @@
     <SceneBanner
       {siteName}
       {banner}
+      {themeBanner}
       mode={sceneMode === 'off' ? 'section' : sceneMode}
       fullHeight={!home}
       sectionLabel={sceneLabel}
@@ -412,7 +489,7 @@
   id="public-main"
 >
   <div class="profile-column">
-    <PersonalSpace {siteName} {intro} {status} {socialLinks} />
+    <PersonalSpace {siteName} {intro} {status} {socialLinks} portraitSrc={activePack.images.profileCard} />
     <div id="music-sidebar-slot"></div>
   </div>
   <div class="content-column">
@@ -420,7 +497,9 @@
     <div class="route-content" bind:this={contentRegion}>{@render children()}</div>
   </div>
   <aside class="context-column">
-    {#if readingItem && readingNavigation}<ReadingSidebar
+    {#if clippingPage}<ClippingSidebar
+        context={page.data.clippingContext}
+      />{:else if readingItem && readingNavigation}<ReadingSidebar
         item={readingItem}
         navigation={readingNavigation}
       />{:else if contextKind === 'search'}<ContextSidebar
@@ -440,7 +519,8 @@
   <div class="footer-inner">
     <p class="footer-signature">把好奇心写成记录，把过程留给以后。</p>
     <nav aria-label="页脚导航">
-      <a href="/articles">文章</a><a href="/notes">笔记</a><a href="/projects">作品</a><a href="/games">小游戏</a
+      <a href="/articles">文章</a><a href="/notes">笔记</a><a href="/projects">作品</a><a href="/games">小游戏</a><a
+        href="/clippings">收藏</a
       >{#if hasPublicServices}<a href="/services">服务</a>{/if}<a href="/about">关于</a><a href="/rss.xml">RSS</a>
     </nav>
     <p class="muted">© {new Date().getFullYear()} {siteName}</p>
@@ -488,9 +568,11 @@
     box-shadow: none;
   }
   .site-header.scene-header:not(.over-scene) {
-    background: var(--surface);
-    border-bottom-color: var(--line);
+    background: var(--glass-bg-strong);
+    border-bottom-color: var(--glass-border);
     box-shadow: 0 6px 24px #1d24420d;
+    backdrop-filter: blur(18px) saturate(1.2);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
   }
   .site-header.over-scene {
     background: transparent;
@@ -505,9 +587,9 @@
     margin: auto;
     padding: 7px 22px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
   }
   .brand-profile {
     display: flex;
@@ -516,6 +598,7 @@
     text-decoration: none;
     color: inherit;
     min-width: 0;
+    flex-shrink: 0;
   }
   .brand-profile img {
     width: 34px;
@@ -527,6 +610,7 @@
     display: grid;
     line-height: 1.3;
     gap: 2px;
+    white-space: nowrap;
   }
   .brand-profile-copy strong {
     font-family: var(--font-display);
@@ -543,7 +627,9 @@
   .desktop-nav {
     display: flex;
     align-items: center;
-    gap: 1px;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
   }
   .desktop-nav a,
   .desktop-nav .more-trigger {
@@ -557,6 +643,8 @@
     color: inherit;
     text-decoration: none;
     font-size: 0.75rem;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .desktop-nav a:hover,
   .desktop-nav .more-trigger:hover {
@@ -625,16 +713,81 @@
   }
   .color-popover {
     position: absolute;
-    right: 22px;
-    top: 66px;
-    width: min(280px, calc(100vw - 32px));
-    padding: 14px 18px;
-    background: var(--panel-bg);
+    right: 0;
+    top: calc(100% + 12px);
+    width: min(320px, calc(100vw - 24px));
+    padding: 14px 16px;
+    background: var(--surface-raised);
     color: var(--text);
-    border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--line));
+    border: 1px solid var(--glass-border);
     border-radius: 18px;
     box-shadow: var(--shadow-md);
     z-index: 31;
+    display: grid;
+    gap: 10px;
+  }
+  .pack-popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.78rem;
+  }
+  .pack-popover-head span {
+    color: var(--primary);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .public-pack-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    max-height: 196px;
+    overflow-y: auto;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .public-pack-card {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-height: 0;
+    padding: 4px;
+    border: 1.5px solid var(--line);
+    border-radius: 11px;
+    background: var(--canvas);
+    text-align: left;
+    overflow: hidden;
+  }
+  .public-pack-card:hover {
+    border-color: var(--primary);
+    background: var(--soft);
+  }
+  .public-pack-card.selected {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .public-pack-thumb {
+    display: block;
+    width: 100%;
+    height: 62px;
+    flex-shrink: 0;
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  .public-pack-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .public-pack-name {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0 2px 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .hue-heading {
     display: flex;
@@ -669,13 +822,11 @@
     border: 3px solid var(--primary);
   }
   .header-actions {
-    position: absolute;
-    right: 22px;
-    top: 50%;
-    transform: translateY(-50%);
     display: flex;
     align-items: center;
-    gap: 7px;
+    justify-content: flex-end;
+    gap: 4px;
+    flex-shrink: 0;
   }
   .over-scene .menu-toggle {
     background: transparent;
@@ -774,69 +925,45 @@
   :global(.public-shell :focus-visible) {
     scroll-margin-block: 84px;
   }
-  @media (max-width: 1180px) {
-    .public-shell {
-      grid-template-columns: 220px minmax(0, 1fr) 220px;
-      gap: 14px;
-      padding-inline: 16px;
-    }
-    .home-shell,
-    .aligned-shell {
-      grid-template-columns: 220px minmax(0, 1fr) 220px;
-    }
-    .nav-inner {
-      gap: 12px;
-    }
-    .desktop-nav a,
-    .desktop-nav .more-trigger {
-      padding-inline: 8px;
-    }
+  @media (max-width: 1260px) {
     .brand-profile-copy small {
       display: none;
-    }
-  }
-  @media (max-width: 1060px) {
-    .brand-profile-copy small {
-      display: none;
-    }
-    .nav-inner {
-      gap: 8px;
     }
     .desktop-nav a,
     .desktop-nav .more-trigger {
       padding-inline: 6px;
     }
   }
-  @media (max-width: 1100px) {
+  @media (max-width: 960px) {
     .brand-profile-copy {
       display: none;
     }
-  }
-  @media (max-width: 950px) {
-    .context-column {
-      display: none;
+    .nav-inner {
+      padding-inline: 14px;
+      gap: 8px;
     }
-    .public-shell {
-      grid-template-columns: 220px minmax(0, 1fr);
+    .desktop-nav {
+      gap: 0;
     }
-    .home-shell,
-    .aligned-shell {
-      grid-template-columns: 220px minmax(0, 1fr);
+    .desktop-nav a,
+    .desktop-nav .more-trigger {
+      padding-inline: 5px;
+      gap: 3px;
     }
   }
   @media (max-width: 760px) {
-    .site-header,
-    .site-header.scene-header {
-      top: 8px;
-      inset-inline: 8px;
-      margin: 0;
-      border-radius: 13px;
+    .brand-profile-copy {
+      display: grid;
     }
     .desktop-nav {
       display: none;
     }
     .menu-toggle {
-      display: block;
+      display: inline-grid;
+      place-items: center;
+    }
+    .nav-inner {
+      grid-template-columns: 1fr auto;
     }
     .mobile-menu {
       display: grid;
@@ -844,11 +971,10 @@
       max-height: calc(100dvh - 90px - env(safe-area-inset-bottom));
       overflow-y: auto;
       overscroll-behavior: contain;
-      padding: 14px 12px 16px;
+      padding: 14px 16px 16px;
       gap: 14px;
       background: var(--surface);
       border-top: 1px solid var(--line);
-      border-radius: 0 0 13px 13px;
     }
     .mobile-group {
       display: grid;
@@ -879,6 +1005,44 @@
     .mobile-menu a.active {
       background: var(--soft);
       color: var(--focus);
+    }
+  }
+  @media (max-width: 1180px) {
+    .public-shell {
+      grid-template-columns: 220px minmax(0, 1fr) 220px;
+      gap: 14px;
+      padding-inline: 16px;
+    }
+    .home-shell,
+    .aligned-shell {
+      grid-template-columns: 220px minmax(0, 1fr) 220px;
+    }
+    .nav-inner {
+      gap: 12px;
+    }
+  }
+  @media (max-width: 950px) {
+    .context-column {
+      display: none;
+    }
+    .public-shell {
+      grid-template-columns: 220px minmax(0, 1fr);
+    }
+    .home-shell,
+    .aligned-shell {
+      grid-template-columns: 220px minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 760px) {
+    .site-header,
+    .site-header.scene-header {
+      top: 8px;
+      inset-inline: 8px;
+      margin: 0;
+      border-radius: 13px;
+    }
+    .mobile-menu {
+      border-radius: 0 0 13px 13px;
     }
     .nav-inner {
       padding-inline: 10px;

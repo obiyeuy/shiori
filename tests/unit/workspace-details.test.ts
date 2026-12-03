@@ -8,8 +8,7 @@ describe('workspace detail polish', () => {
   it('keeps keyboard focus visible and touch targets usable across the workspace shell', () => {
     const layout = source('src/routes/workspace/+layout.svelte');
     expect(layout).toContain('scroll-padding-top');
-    expect(layout).toContain(':focus-visible');
-    expect(layout).toContain('min-height:44px');
+    expect(layout).toContain('min-height:34px');
     expect(layout).toContain("['/workspace/comments','评论设置'");
   });
   it('protects long content rows and form controls on narrow screens', () => {

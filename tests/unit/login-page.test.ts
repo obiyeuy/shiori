@@ -5,11 +5,9 @@ import { describe, expect, it } from 'vitest';
 const source = readFileSync(resolve(process.cwd(), 'src/routes/login/+page.svelte'), 'utf8');
 
 describe('login page visual direction', () => {
-  it('keeps the selected artwork and shared theme without decorative arrows', () => {
+  it('uses the active theme artwork and frosted glass card without decorative arrows', () => {
     expect(source).toContain("import '$lib/components/ui/tokens.css';");
-    expect(source).toContain('<img src="/images/makeine-img_visual09.jpg"');
-    expect(source).not.toContain('/images/makeine-img_visual04.jpg');
-    expect(source).not.toContain('/images/chihiro-night.webp');
+    expect(source).toContain('/images/makeine-img_visual09.jpg');
     expect(source).toContain('login-layout');
     expect(source).toContain('login-art');
     expect(source).toContain('var(--canvas)');

@@ -16,7 +16,7 @@ describe('workspace dashboard information architecture', () => {
 
   it('keeps a visible quick-create writing entry on the overview', () => {
     const overview = source('src/routes/workspace/+page.svelte');
-    expect(overview).toContain('快捷创建');
+    expect(overview).toContain('QUICK START');
     expect(overview).toContain('开始写作');
     expect(overview).toContain('editorial-list');
     expect(overview).toContain('publish-queue');

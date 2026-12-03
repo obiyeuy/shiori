@@ -33,40 +33,49 @@
 
 <style>
   .schedule-page {
-    max-width: 1100px !important;
+    max-width: 1080px !important;
   }
 
   .schedule-list {
+    display: grid;
+    gap: 8px;
     padding: 0;
     margin: 0;
     list-style: none;
   }
   li {
-    padding: 20px 0;
-    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--glass-border);
+    border-radius: 13px;
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(var(--glass-blur));
     overflow-wrap: anywhere;
   }
   .schedule-list li.failed {
-    padding-left: 16px;
     border-left: 3px solid var(--error);
-    background: color-mix(in srgb, var(--error) 5%, transparent);
+    background: color-mix(in srgb, var(--error) 8%, var(--glass-bg));
   }
   .schedule-list a {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: 30px;
     font-weight: 700;
+    text-decoration: none;
   }
   .empty {
-    padding: 36px 0;
+    padding: 28px 18px;
     margin: 0;
+    border: 1px dashed var(--border);
+    border-radius: 14px;
+    background: var(--glass-bg-subtle);
     color: var(--muted);
-    line-height: 1.8;
-  }
-
-  @media (max-width: 600px) {
-    .empty {
-      padding: 24px 0;
-    }
+    text-align: center;
+    line-height: 1.65;
   }
 </style>

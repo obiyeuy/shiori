@@ -28,7 +28,7 @@ describe('workspace editor visual structure', () => {
     expect(page).toContain('class="settings panel" aria-label="内容设置"');
     expect(page).toContain('class="settings-intro"');
     expect(page).toContain('class="settings-grid core-fields"');
-    expect(page).toContain('.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:28px');
+    expect(page).toContain('.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px');
     expect(page).toContain(
       '.core-fields{grid-template-columns:repeat(12,minmax(0,1fr));gap:14px 16px;align-items:start;grid-auto-rows:max-content}'
     );

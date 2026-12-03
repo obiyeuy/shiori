@@ -13,7 +13,7 @@ describe('workspace settings scope', () => {
     expect(settings).not.toContain('name="publicAccent"');
     expect(settings).not.toContain('自定义色相');
     expect(appearance).toContain('name="publicAccent"');
-    expect(appearance).toContain('不会改变后台工作台');
-    expect(nav).toMatch(/\['\/workspace\/appearance','公开外观'(?:,|\])/);
+    expect(appearance).toContain('外观与主题工作室');
+    expect(nav).toMatch(/\['\/workspace\/appearance','外观与主题'(?:,|\])/);
   });
 });

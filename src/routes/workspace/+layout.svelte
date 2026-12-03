@@ -6,20 +6,51 @@
   import '$lib/components/ui/tokens.css';
   import '$lib/components/workspace/workspace.css';
   import { themeBootstrap } from '$lib/components/ui/theme-bootstrap';
+  import {
+    BUILTIN_THEME_PACKS,
+    WORKSPACE_BACKDROP_OPTIONS,
+    WORKSPACE_BACKDROP_STORAGE_KEY,
+    WORKSPACE_THEME_STORAGE_KEY,
+    resolveThemePack,
+    type ThemePack,
+    type WorkspaceBackdropStrength
+  } from '$lib/theme/packs';
+  import type { LayoutData } from './$types';
 
-  let { children }: { children: Snippet } = $props();
+  let { children, data }: { children: Snippet; data: LayoutData } = $props();
   let ready = $state(false);
   let drawer: HTMLDialogElement;
   let opener: HTMLButtonElement;
+  let themePopoverEl: HTMLDivElement | undefined = $state();
+
   let theme = $state('system');
-  let hue = $state(275);
+  let hue = $state(262);
   let fontSize = $state('normal');
-  let colorOpen = $state(false);
+  let themeOpen = $state(false);
+  let backdropStrength = $state<WorkspaceBackdropStrength>('soft');
+  let activePackId = $state('makeine-summer');
+  let bgFallback = $state(false);
+  let avatarFallback = $state(false);
+
+  const packs = $derived<ThemePack[]>(data?.themeStudio?.packs?.length ? data.themeStudio.packs : BUILTIN_THEME_PACKS);
+  const activePack = $derived(resolveThemePack(packs, activePackId));
+  const bgSrc = $derived(bgFallback ? '/images/makeine-img_visual09.jpg' : activePack.images.workspaceBg);
+  const avatarSrc = $derived(avatarFallback ? '/images/makeine-anna.png' : activePack.images.avatar);
+  const siteName = $derived(data?.siteName ?? '个人综合站');
+
+  $effect(() => {
+    void activePack.images.workspaceBg;
+    bgFallback = false;
+  });
+  $effect(() => {
+    void activePack.images.avatar;
+    avatarFallback = false;
+  });
 
   const themeOptions = [
-    { value: 'system', label: '跟随系统' },
-    { value: 'light', label: '浅色' },
-    { value: 'dark', label: '深色' }
+    { value: 'system', label: '跟随系统', icon: 'system' },
+    { value: 'light', label: '浅色', icon: 'sun' },
+    { value: 'dark', label: '深色', icon: 'moon' }
   ];
   const fontOptions = [
     { value: 'small', label: '小号' },
@@ -32,51 +63,43 @@
       themeOptions.findIndex((item) => item.value === theme)
     )
   );
-  const fontIndex = $derived(
-    Math.max(
-      0,
-      fontOptions.findIndex((item) => item.value === fontSize)
-    )
-  );
   const themeHint = $derived(
     '当前：' +
       themeOptions[themeIndex].label +
       '；点击切换为' +
       themeOptions[(themeIndex + 1) % themeOptions.length].label
   );
-  const fontHint = $derived(
-    '字号：' + fontOptions[fontIndex].label + '；点击切换为' + fontOptions[(fontIndex + 1) % fontOptions.length].label
-  );
 
   const groups = [
     {
-      label: '写作',
+      label: '写作与发布',
       items: [
         ['/workspace', '概览', 'home'],
-        ['/workspace/content', '内容', 'articles'],
+        ['/workspace/content', '内容库', 'articles'],
         ['/workspace/collections', '合集', 'resources'],
         ['/workspace/series', '系列', 'series'],
-        ['/workspace/schedules', '排期', 'calendar']
+        ['/workspace/schedules', '定时排期', 'calendar']
       ]
     },
     {
-      label: '资料',
+      label: '资料与素材',
       items: [
+        ['/workspace/clippings', '收藏库', 'bookmark'],
         ['/workspace/media', '图片库', 'image'],
         ['/workspace/tags', '标签', 'tags']
       ]
     },
     {
-      label: '站点',
+      label: '站点与主题',
       items: [
-        ['/workspace/comments', '评论设置', 'moments'],
+        ['/workspace/appearance', '外观与主题', 'palette'],
         ['/workspace/settings', '站点设置', 'settings'],
-        ['/workspace/appearance', '公开外观', 'palette'],
+        ['/workspace/comments', '评论设置', 'moments'],
         ['/workspace/services', '服务入口', 'more']
       ]
     },
     {
-      label: '系统',
+      label: '系统与安全',
       items: [
         ['/workspace/security', '账号安全', 'shield'],
         ['/workspace/operations', '运行记录', 'activity'],
@@ -84,6 +107,10 @@
       ]
     }
   ] satisfies { label: string; items: [string, string, string][] }[];
+
+  const currentTitle = $derived(
+    groups.flatMap((group) => group.items).find(([href]) => isActive(href))?.[1] ?? '内容编辑'
+  );
 
   function setTheme(value: string) {
     theme = value;
@@ -107,9 +134,6 @@
       /* optional */
     }
   }
-  function cycleFont() {
-    setFontSize(fontOptions[(fontIndex + 1) % fontOptions.length].value);
-  }
   function setHue(value: number) {
     hue = value;
     document.documentElement.style.setProperty('--palette-hue', String(value));
@@ -119,19 +143,55 @@
       /* optional */
     }
   }
+  function setBackdropStrength(value: WorkspaceBackdropStrength) {
+    backdropStrength = value;
+    document.documentElement.dataset.workspaceBackdrop = value;
+    try {
+      localStorage.setItem(WORKSPACE_BACKDROP_STORAGE_KEY, value);
+    } catch {
+      /* optional */
+    }
+  }
+  function selectThemePack(pack: ThemePack) {
+    activePackId = pack.id;
+    document.documentElement.dataset.color = pack.accent;
+    setHue(pack.hue);
+    try {
+      localStorage.setItem(WORKSPACE_THEME_STORAGE_KEY, pack.id);
+    } catch {
+      /* optional */
+    }
+  }
+
   onMount(() => {
     ready = true;
+    activePackId = data?.themeStudio?.activeWorkspaceThemeId ?? 'makeine-summer';
+    backdropStrength = data?.themeStudio?.workspaceBackdrop ?? 'soft';
     try {
+      const savedPack = localStorage.getItem(WORKSPACE_THEME_STORAGE_KEY);
+      if (savedPack && packs.some((p) => p.id === savedPack)) {
+        activePackId = savedPack;
+      }
+      const resolved = resolveThemePack(packs, activePackId);
+      hue = resolved.hue;
+      document.documentElement.dataset.color = resolved.accent;
+
       const savedTheme = localStorage.getItem('theme');
       if (savedTheme && themeOptions.some((item) => item.value === savedTheme)) theme = savedTheme;
       const savedHue = localStorage.getItem('color-hue');
       if (savedHue && Number.isFinite(Number(savedHue))) hue = Number(savedHue);
       const savedFont = localStorage.getItem('font-size');
       if (savedFont && fontOptions.some((item) => item.value === savedFont)) fontSize = savedFont;
+      const savedBackdrop = localStorage.getItem(WORKSPACE_BACKDROP_STORAGE_KEY) as WorkspaceBackdropStrength | null;
+      if (savedBackdrop && ['vivid', 'soft', 'minimal'].includes(savedBackdrop)) {
+        backdropStrength = savedBackdrop;
+      }
+      document.documentElement.dataset.workspaceBackdrop = backdropStrength;
     } catch {
       /* optional */
     }
   });
+
   function isActive(href: string) {
     return href === '/workspace'
       ? page.url.pathname === href
@@ -141,28 +201,63 @@
     if (drawer?.open) drawer.close();
     opener?.focus();
   }
+  function handleWindowClick(event: MouseEvent) {
+    if (themeOpen && themePopoverEl && !themePopoverEl.contains(event.target as Node)) {
+      themeOpen = false;
+    }
+  }
 </script>
 
+<svelte:window
+  onclick={handleWindowClick}
+  onkeydown={(e) => {
+    if (e.key === 'Escape' && themeOpen) themeOpen = false;
+  }}
+/>
 <svelte:head><meta name="color-scheme" content="light dark" />{@html themeBootstrap}</svelte:head>
 
-<div class="workspace-shell">
-  <div class="workspace-atmosphere" aria-hidden="true"></div>
+<div class="workspace-shell" data-backdrop={backdropStrength}>
+  <div class="workspace-atmosphere" aria-hidden="true">
+    {#if backdropStrength !== 'minimal'}
+      <img
+        class="atmosphere-artwork"
+        src={bgSrc}
+        alt=""
+        decoding="async"
+        onerror={() => (bgFallback = true)}
+      />
+    {/if}
+    <div class="atmosphere-veil"></div>
+  </div>
+
   <a class="skip" href="#workspace-main">跳到工作台内容</a>
 
   <header class="mobile-header">
-    <div class="brand-mark" aria-hidden="true">P</div>
-    <div class="mobile-title"><span>WORKSPACE</span><strong>个人综合站</strong></div>
+    <a class="mobile-brand" href="/workspace">
+      <img
+        class="brand-avatar"
+        src={avatarSrc}
+        alt=""
+        width="34"
+        height="34"
+        onerror={() => (avatarFallback = true)}
+      />
+      <div class="mobile-title"><span>WORKSPACE</span><strong>{siteName}</strong></div>
+    </a>
     <button
       class="menu-button"
+      type="button"
       disabled={!ready}
       bind:this={opener}
       onclick={() => drawer.showModal()}
-      aria-label="打开工作台导航">菜单</button
+      aria-label="打开工作台导航"
     >
+      <NavIcon name="more" /><span>菜单</span>
+    </button>
   </header>
 
   {#snippet navigation()}
-    <nav aria-label="工作台导航">
+    <nav class="sidebar-nav" aria-label="工作台导航">
       {#each groups as group}
         <div class="nav-group">
           <p class="nav-label">{group.label}</p>
@@ -174,7 +269,8 @@
               aria-current={isActive(href) ? 'page' : undefined}
               onclick={() => drawer?.open && close()}
             >
-              <NavIcon name={icon} /><span>{label}</span>
+              <span class="nav-icon"><NavIcon name={icon} /></span>
+              <span class="nav-text">{label}</span>
             </a>
           {/each}
         </div>
@@ -185,18 +281,42 @@
   <aside class="sidebar">
     <div class="sidebar-top">
       <a class="brand" href="/workspace">
-        <span class="brand-mark" aria-hidden="true">P</span>
-        <span><small>WORKSPACE</small><strong>个人综合站</strong></span>
+        <span class="brand-avatar-wrap">
+          <img
+            class="brand-avatar"
+            src={avatarSrc}
+            alt=""
+            width="40"
+            height="40"
+            onerror={() => (avatarFallback = true)}
+          />
+        </span>
+        <span class="brand-copy">
+          <small>WORKSPACE</small>
+          <strong>{siteName}</strong>
+        </span>
       </a>
-      <a class="create-link" href="/workspace/content"><span aria-hidden="true">＋</span> 新建内容</a>
+      <a class="create-link" href="/workspace/content">
+        <span class="create-plus" aria-hidden="true">＋</span>
+        <span>新建内容</span>
+      </a>
     </div>
-    {@render navigation()}
+
+    <div class="sidebar-scroll">
+      {@render navigation()}
+    </div>
+
     <div class="sidebar-footer">
-      <small class="workspace-note">编辑与发布 · 私人空间</small>
-      <a class="public-link" href="/" target="_blank" rel="noopener noreferrer"
-        ><span>查看公开站</span><span aria-hidden="true">↗</span></a
-      >
-      <form action="/logout" method="post"><button class="logout">退出登录</button></form>
+      <div class="theme-chip-mini">
+        <span class="theme-dot" aria-hidden="true"></span>
+        <span>{activePack.name}</span>
+      </div>
+      <div class="sidebar-footer-actions">
+        <a class="public-link" href="/" target="_blank" rel="noopener noreferrer">
+          <span>公开站</span><span aria-hidden="true">↗</span>
+        </a>
+        <form action="/logout" method="post"><button class="logout" type="submit">退出</button></form>
+      </div>
     </div>
   </aside>
 
@@ -205,48 +325,145 @@
     bind:this={drawer}
     onclose={() => opener?.focus()}
     onclick={(event) => {
-      if ((event.target as HTMLElement).closest('a')) close();
+      if (event.target === drawer || (event.target as HTMLElement).closest('a')) close();
     }}
   >
-    <div class="drawer-head">
-      <strong>个人综合站</strong><button onclick={close} aria-label="关闭工作台导航">关闭</button>
-    </div>
-    {@render navigation()}
-    <div class="drawer-footer">
-      <small class="workspace-note">编辑与发布 · 私人空间</small><a href="/" target="_blank" rel="noopener noreferrer"
-        >查看公开站 ↗</a
-      >
-      <form action="/logout" method="post"><button>退出登录</button></form>
+    <div class="drawer-inner">
+      <div class="drawer-head">
+        <div class="drawer-brand">
+          <img
+            class="brand-avatar"
+            src={avatarSrc}
+            alt=""
+            width="30"
+            height="30"
+            onerror={() => (avatarFallback = true)}
+          />
+          <strong>{siteName}</strong>
+        </div>
+        <button class="drawer-close" type="button" onclick={close} aria-label="关闭工作台导航">✕</button>
+      </div>
+      <div class="drawer-scroll">
+        {@render navigation()}
+      </div>
+      <div class="drawer-footer">
+        <a class="public-link" href="/" target="_blank" rel="noopener noreferrer">
+          <span>查看公开站</span><span aria-hidden="true">↗</span>
+        </a>
+        <form action="/logout" method="post"><button class="logout" type="submit">退出</button></form>
+      </div>
     </div>
   </dialog>
 
   <div class="workspace" id="workspace-main">
-    <div class="command-bar">
-      <span
-        ><strong>工作台</strong><span aria-hidden="true">/</span>
-        {groups.flatMap((group) => group.items).find(([href]) => isActive(href))?.[1] ?? '内容编辑'}</span
-      >
+    <header class="command-bar">
+      <div class="breadcrumb">
+        <a class="crumb-root" href="/workspace">工作台</a>
+        <span class="crumb-sep" aria-hidden="true">/</span>
+        <strong class="crumb-current">{currentTitle}</strong>
+      </div>
+
       <div class="command-actions">
-        <div class="workspace-preferences" aria-label="工作台外观设置">
-          <button class="workspace-control" type="button" aria-label={fontHint} title={fontHint} onclick={cycleFont}
-            >字号：{fontOptions[fontIndex].label}</button
-          ><button class="workspace-control" type="button" aria-label={themeHint} title={themeHint} onclick={cycleTheme}
-            >当前：{themeOptions[themeIndex].label}</button
+        <div class="workspace-theme-menu" bind:this={themePopoverEl}>
+          <button
+            class="command-pill theme-trigger"
+            type="button"
+            aria-expanded={themeOpen}
+            aria-controls="workspace-theme-popover"
+            onclick={(e) => {
+              e.stopPropagation();
+              themeOpen = !themeOpen;
+            }}
           >
-          <div class="workspace-color">
-            <button
-              class="workspace-control"
-              type="button"
-              aria-expanded={colorOpen}
-              aria-controls="workspace-color-picker"
-              onclick={() => (colorOpen = !colorOpen)}>主题颜色</button
-            >{#if colorOpen}<div
-                id="workspace-color-picker"
-                class="workspace-color-popover"
-                role="dialog"
-                aria-label="主题颜色"
-              >
-                <div><label for="workspace-hue">主题颜色</label><output>{hue}°</output></div>
+            <span class="theme-swatch" aria-hidden="true"></span>
+            <span>{activePack.name}</span>
+            <NavIcon name="palette" />
+          </button>
+
+          {#if themeOpen}
+            <div
+              id="workspace-theme-popover"
+              class="theme-popover"
+              role="dialog"
+              aria-label="切换工作台主题与外观"
+            >
+              <div class="popover-head">
+                <div>
+                  <strong>二次元主题切换</strong>
+                  <p>一键更换背景插画与主题配色</p>
+                </div>
+                <a href="/workspace/appearance" onclick={() => (themeOpen = false)}>自定义管理 →</a>
+              </div>
+
+              <div class="pack-grid">
+                {#each packs as pack}
+                  <button
+                    type="button"
+                    class="pack-card"
+                    class:selected={pack.id === activePack.id}
+                    onclick={() => selectThemePack(pack)}
+                  >
+                    <span class="pack-thumb">
+                      <img src={pack.images.workspaceBg} alt="" loading="lazy" />
+                    </span>
+                    <span class="pack-meta">
+                      <strong>{pack.name}</strong>
+                      <small>{pack.tagline}</small>
+                    </span>
+                  </button>
+                {/each}
+              </div>
+
+              <div class="popover-row">
+                <span class="popover-label">背景氛围</span>
+                <div class="segmented" role="group" aria-label="背景氛围强度">
+                  {#each WORKSPACE_BACKDROP_OPTIONS as opt}
+                    <button
+                      type="button"
+                      class:active={backdropStrength === opt.value}
+                      onclick={() => setBackdropStrength(opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="popover-row">
+                <span class="popover-label">明暗模式</span>
+                <div class="segmented" role="group" aria-label="明暗模式">
+                  {#each themeOptions as opt}
+                    <button
+                      type="button"
+                      class:active={theme === opt.value}
+                      onclick={() => setTheme(opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="popover-row">
+                <span class="popover-label">文字大小</span>
+                <div class="segmented" role="group" aria-label="文字大小">
+                  {#each fontOptions as opt}
+                    <button
+                      type="button"
+                      class:active={fontSize === opt.value}
+                      onclick={() => setFontSize(opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="popover-hue">
+                <div>
+                  <label for="workspace-hue">微调主题色相</label>
+                  <output>{hue}°</output>
+                </div>
                 <input
                   id="workspace-hue"
                   type="range"
@@ -257,74 +474,47 @@
                   aria-label="主题色相"
                   oninput={(event) => setHue(Number(event.currentTarget.value))}
                 />
-              </div>{/if}
-          </div>
+              </div>
+            </div>
+          {/if}
         </div>
-        <span class="private-badge"><i aria-hidden="true"></i> 私人空间</span>
+
+        <button
+          class="command-pill icon-pill"
+          type="button"
+          aria-label={themeHint}
+          title={themeHint}
+          onclick={cycleTheme}
+        >
+          <NavIcon name={themeOptions[themeIndex].icon} />
+        </button>
+
+        <span class="private-badge"><i aria-hidden="true"></i>私人空间</span>
       </div>
+    </header>
+
+    <div class="workspace-content">
+      {@render children()}
     </div>
-    {@render children()}
   </div>
 </div>
 
 <style>
   :global(html) {
-    scroll-padding-top: 80px;
+    scroll-padding-top: 88px;
   }
+
   .workspace-shell {
-    --workspace-page-width: 1100px;
-    --canvas: oklch(95% 0.035 var(--palette-hue));
-    --surface: oklch(92% 0.05 var(--palette-hue));
-    --surface-raised: oklch(98% 0.018 var(--palette-hue));
-    --soft: oklch(88% 0.085 var(--palette-hue));
-    --soft-strong: oklch(78% 0.12 var(--palette-hue));
-    --line: oklch(82% 0.05 var(--palette-hue));
-    --border: oklch(68% 0.08 var(--palette-hue));
-    --text: oklch(28% 0.03 var(--palette-hue));
-    --muted: oklch(48% 0.04 var(--palette-hue));
-    --workspace-muted: var(--muted);
-    --workspace-text: var(--text);
-    --workspace-line: var(--line);
-    --warning: #825b13;
-    --success: #28734c;
-    --shadow-md: 0 12px 32px color-mix(in srgb, var(--text) 14%, transparent);
+    --workspace-page-width: 1080px;
+    --sidebar-width: 218px;
     position: relative;
     isolation: isolate;
     min-height: 100dvh;
-    overflow: hidden;
-    background: var(--canvas);
+    background: transparent;
     font-family: var(--font-display);
   }
-  :global(html[data-theme='dark']) .workspace-shell {
-    --canvas: oklch(21% 0.035 var(--palette-hue));
-    --surface: oklch(27% 0.05 var(--palette-hue));
-    --surface-raised: oklch(30% 0.04 var(--palette-hue));
-    --soft: oklch(36% 0.085 var(--palette-hue));
-    --soft-strong: oklch(46% 0.12 var(--palette-hue));
-    --line: oklch(42% 0.05 var(--palette-hue));
-    --border: oklch(58% 0.08 var(--palette-hue));
-    --text: oklch(94% 0.025 var(--palette-hue));
-    --muted: oklch(76% 0.04 var(--palette-hue));
-    --warning: #e5c17b;
-    --success: #81cba1;
-    --shadow-md: 0 12px 32px #0005;
-  }
-  @media (prefers-color-scheme: dark) {
-    :global(html:not([data-theme='light'])) .workspace-shell {
-      --canvas: oklch(21% 0.035 var(--palette-hue));
-      --surface: oklch(27% 0.05 var(--palette-hue));
-      --surface-raised: oklch(30% 0.04 var(--palette-hue));
-      --soft: oklch(36% 0.085 var(--palette-hue));
-      --soft-strong: oklch(46% 0.12 var(--palette-hue));
-      --line: oklch(42% 0.05 var(--palette-hue));
-      --border: oklch(58% 0.08 var(--palette-hue));
-      --text: oklch(94% 0.025 var(--palette-hue));
-      --muted: oklch(76% 0.04 var(--palette-hue));
-      --warning: #e5c17b;
-      --success: #81cba1;
-      --shadow-md: 0 12px 32px #0005;
-    }
-  }
+
+  /* Soft, clean full-screen anime atmosphere layer (no grids, no diagonal clutter) */
   .workspace-atmosphere {
     position: fixed;
     inset: 0;
@@ -332,360 +522,685 @@
     pointer-events: none;
     overflow: hidden;
     background:
-      radial-gradient(ellipse at 15% 18%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 32%),
-      radial-gradient(ellipse at 90% 72%, color-mix(in srgb, var(--soft-strong) 62%, transparent), transparent 36%),
-      radial-gradient(circle at 62% 12%, color-mix(in srgb, var(--warning) 12%, transparent), transparent 24%),
+      radial-gradient(ellipse 68% 58% at 14% 12%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 65%),
+      radial-gradient(ellipse 62% 54% at 88% 84%, color-mix(in srgb, var(--soft-strong) 42%, transparent), transparent 65%),
       var(--canvas);
   }
-  .workspace-atmosphere::before {
-    content: '';
+
+  .atmosphere-artwork {
     position: absolute;
-    inset: -7%;
-    background:
-      linear-gradient(
-        115deg,
-        color-mix(in srgb, var(--canvas) 44%, transparent),
-        color-mix(in srgb, var(--canvas) 12%, transparent)
-      ),
-      url('/images/makeine-img_visual09.jpg') center 30% / cover;
-    opacity: 0.32;
-    filter: saturate(1.18) contrast(0.96) blur(0.4px);
-    mix-blend-mode: multiply;
-    mask-image: linear-gradient(120deg, transparent 0%, black 14%, black 84%, transparent 100%);
+    inset: -24px;
+    width: calc(100% + 48px);
+    height: calc(100% + 48px);
+    object-fit: cover;
+    object-position: center 26%;
+    opacity: 0.42;
+    filter: blur(8px) saturate(1.12);
+    transform: scale(1.03);
+    transition:
+      opacity 0.35s ease,
+      filter 0.35s ease;
   }
-  .workspace-atmosphere::after {
-    content: '';
+
+  .workspace-shell[data-backdrop='vivid'] .atmosphere-artwork {
+    opacity: 0.56;
+    filter: blur(3px) saturate(1.16);
+  }
+
+  .workspace-shell[data-backdrop='soft'] .atmosphere-artwork {
+    opacity: 0.34;
+    filter: blur(10px) saturate(1.08);
+  }
+
+  .atmosphere-veil {
     position: absolute;
     inset: 0;
-    opacity: 0.42;
-    background-image:
-      radial-gradient(
-        circle at 18% 24%,
-        color-mix(in srgb, var(--surface-raised) 40%, transparent) 0 1px,
-        transparent 1.5px
-      ),
-      linear-gradient(
-        120deg,
-        transparent 0 17%,
-        color-mix(in srgb, var(--primary) 11%, transparent) 17.1% 17.25%,
-        transparent 17.4% 100%
-      ),
-      linear-gradient(color-mix(in srgb, var(--primary) 9%, transparent) 1px, transparent 1px),
-      linear-gradient(90deg, color-mix(in srgb, var(--primary) 7%, transparent) 1px, transparent 1px);
-    background-size:
-      26px 26px,
-      100% 100%,
-      34px 34px,
-      34px 34px;
-    mask-image: linear-gradient(135deg, black 0 58%, transparent 92%);
+    background: linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--canvas) 74%, transparent) 0%,
+      color-mix(in srgb, var(--canvas) 58%, transparent) 48%,
+      color-mix(in srgb, var(--canvas) 82%, transparent) 100%
+    );
   }
-  .command-bar {
+
+  .workspace-shell[data-backdrop='vivid'] .atmosphere-veil {
+    background: linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--canvas) 58%, transparent) 0%,
+      color-mix(in srgb, var(--canvas) 42%, transparent) 48%,
+      color-mix(in srgb, var(--canvas) 66%, transparent) 100%
+    );
+  }
+
+  /* Frosted-glass Sidebar */
+  .sidebar {
+    position: fixed;
+    inset: 12px auto 12px 12px;
+    z-index: 20;
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
+    width: var(--sidebar-width);
+    padding: 14px 10px 10px;
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    background: var(--glass-bg-strong);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(24px) saturate(1.25);
+    -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  }
+
+  .sidebar-top {
+    display: grid;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--glass-line);
+  }
+
+  .brand {
+    display: flex;
     align-items: center;
-    gap: 16px;
-    max-width: var(--workspace-page-width);
-    min-height: 76px;
-    margin: 0 auto 28px;
-    color: var(--muted);
-    font-size: 0.72rem;
-  }
-  .command-bar > span:first-child span {
-    margin-inline: 10px;
-    color: var(--border);
-  }
-  .command-bar strong {
+    gap: 9px;
+    padding: 2px 4px;
     color: var(--text);
-    font-weight: 700;
+    text-decoration: none;
   }
-  .command-actions {
+
+  .brand-avatar-wrap {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    padding: 2px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 35%, transparent));
+  }
+
+  .brand-avatar {
+    display: block;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    object-fit: cover;
+    background: var(--surface);
+  }
+
+  .brand-copy {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .brand-copy small,
+  .mobile-title span {
+    display: block;
+    color: var(--primary);
+    font: 600 10px/1.2 var(--font-mono);
+    letter-spacing: 0.12em;
+  }
+
+  .brand-copy strong {
+    display: block;
+    font-size: 14.5px;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .create-link {
     display: flex;
     align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 35px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 700;
+    font-size: 13px;
+    text-decoration: none;
+    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--primary) 72%, transparent);
+    transition:
+      transform 0.16s ease,
+      box-shadow 0.16s ease,
+      background-color 0.16s ease;
+  }
+
+  .create-link:hover {
+    background: var(--focus);
+    color: var(--on-primary);
+    transform: translateY(-1px);
+    box-shadow: 0 10px 20px -6px color-mix(in srgb, var(--primary) 78%, transparent);
+  }
+
+  .create-plus {
+    font-size: 15px;
+    line-height: 1;
+  }
+
+  .sidebar-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    margin: 10px -2px;
+    padding: 0 2px;
+  }
+
+  .sidebar-nav {
+    display: grid;
     gap: 12px;
   }
-  .private-badge {
+
+  .nav-group {
+    display: grid;
+    gap: 2px;
+  }
+
+  .nav-label {
+    margin: 0 8px 3px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    opacity: 0.85;
+  }
+
+  .nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 5px 9px;
+    border-radius: 9px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease;
+  }
+
+  .nav-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    opacity: 0.82;
+  }
+
+  .nav-link:hover {
+    background: var(--soft);
+    color: var(--text);
+  }
+
+  .nav-link.active {
+    background: var(--primary-soft);
+    color: var(--focus);
+    font-weight: 700;
+  }
+
+  .nav-link.active::before {
+    content: '';
+    position: absolute;
+    left: 2px;
+    top: 7px;
+    bottom: 7px;
+    width: 3px;
+    border-radius: 99px;
+    background: var(--primary);
+  }
+
+  .nav-link.active .nav-icon {
+    opacity: 1;
+    color: var(--primary);
+  }
+
+  .sidebar-footer {
+    display: grid;
+    gap: 7px;
+    padding-top: 10px;
+    border-top: 1px solid var(--glass-line);
+  }
+
+  .theme-chip-mini {
     display: flex;
     align-items: center;
     gap: 7px;
-    white-space: nowrap;
-    font-size: 0.68rem;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: var(--glass-bg-subtle);
+    color: var(--muted);
+    font-size: 11.5px;
   }
+
+  .theme-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 0 2px var(--primary-soft);
+  }
+
+  .sidebar-footer-actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .public-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 30px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  .public-link:hover {
+    background: var(--soft);
+    color: var(--focus);
+  }
+
+  .logout {
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .logout:hover {
+    background: var(--error-soft);
+    color: var(--error);
+  }
+
+  /* Main Workspace Column */
+  .workspace {
+    position: relative;
+    z-index: 1;
+    min-height: 100dvh;
+    margin-left: calc(var(--sidebar-width) + 22px);
+    padding: 12px clamp(16px, 2.5vw, 32px) 48px;
+    background: transparent;
+  }
+
+  /* Floating Frosted Command Bar */
+  .command-bar {
+    position: sticky;
+    top: 12px;
+    z-index: 15;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    max-width: var(--workspace-page-width);
+    min-height: 46px;
+    margin: 0 auto 18px;
+    padding: 6px 12px 6px 16px;
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    background: var(--glass-bg-strong);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(22px) saturate(1.2);
+    -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  }
+
+  .breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  .crumb-root {
+    color: var(--muted);
+    text-decoration: none;
+  }
+
+  .crumb-root:hover {
+    color: var(--primary);
+  }
+
+  .crumb-sep {
+    color: var(--border);
+  }
+
+  .crumb-current {
+    color: var(--text);
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .command-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .command-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 4px 10px;
+    border: 1px solid var(--glass-line);
+    border-radius: 9px;
+    background: var(--glass-bg-subtle);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .command-pill:hover,
+  .command-pill[aria-expanded='true'] {
+    background: var(--primary-soft);
+    border-color: color-mix(in srgb, var(--primary) 34%, transparent);
+    color: var(--focus);
+  }
+
+  .icon-pill {
+    padding-inline: 8px;
+  }
+
+  .theme-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 0 2px var(--primary-soft);
+  }
+
+  .private-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--success-soft);
+    color: var(--success);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
   .private-badge i {
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: var(--success);
   }
-  .workspace-preferences {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .workspace-control {
-    min-height: 44px;
-    padding: 6px 9px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 0.64rem;
-    white-space: nowrap;
-  }
-  .workspace-control:hover,
-  .workspace-control[aria-expanded='true'] {
-    background: var(--soft);
-    border-color: var(--line);
-    color: var(--text);
-  }
-  .workspace-color {
+
+  /* One-Click Theme Switcher Popover */
+  .workspace-theme-menu {
     position: relative;
   }
-  .workspace-color-popover {
+
+  .theme-popover {
     position: absolute;
     right: 0;
-    top: calc(100% + 8px);
-    z-index: 5;
-    width: 220px;
-    padding: 12px 14px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    top: calc(100% + 10px);
+    z-index: 40;
+    width: min(370px, calc(100vw - 32px));
+    padding: 16px;
+    border: 1px solid var(--glass-border);
+    border-radius: 20px;
     background: var(--surface-raised);
     box-shadow: var(--shadow-md);
     color: var(--text);
+    display: grid;
+    gap: 14px;
   }
-  .workspace-color-popover > div {
+
+  .popover-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .popover-head strong {
+    display: block;
+    font-size: 0.94rem;
+  }
+
+  .popover-head p {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 0.76rem;
+  }
+
+  .popover-head a {
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .pack-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    max-height: 224px;
+    overflow-y: auto;
+  }
+
+  .pack-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+    padding: 6px;
+    border: 1.5px solid var(--line);
+    border-radius: 13px;
+    background: var(--canvas);
+    text-align: left;
+    overflow: hidden;
+  }
+
+  .pack-card:hover {
+    border-color: var(--primary);
+    background: var(--soft);
+  }
+
+  .pack-card.selected {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+
+  .pack-thumb {
+    display: block;
+    width: 100%;
+    height: 74px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--soft);
+  }
+
+  .pack-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pack-meta {
+    display: grid;
+    gap: 1px;
+    padding: 0 2px 2px;
+  }
+
+  .pack-meta strong {
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  .pack-meta small {
+    font-size: 0.68rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .popover-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .popover-label {
+    font-size: 0.78rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .segmented {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--soft);
+    gap: 2px;
+  }
+
+  .segmented button {
+    min-height: 30px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  .segmented button:hover {
+    color: var(--text);
+    background: transparent;
+  }
+
+  .segmented button.active {
+    background: var(--surface-raised);
+    color: var(--focus);
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  }
+
+  .popover-hue {
+    display: grid;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .popover-hue > div {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 9px;
   }
-  .workspace-color-popover label {
+
+  .popover-hue label {
     margin: 0;
-    font-size: 0.72rem;
-  }
-  .workspace-color-popover output {
+    font-size: 0.78rem;
     color: var(--muted);
-    font-size: 0.68rem;
   }
-  .workspace-color-popover input {
+
+  .popover-hue output {
+    font: 600 0.74rem/1 var(--font-mono);
+    color: var(--primary);
+  }
+
+  .popover-hue input {
     width: 100%;
-    height: 14px;
-    min-height: 14px;
+    height: 12px;
+    min-height: 12px;
     padding: 0;
     border: 0;
     border-radius: 999px;
     appearance: none;
     background: linear-gradient(90deg, #ef6b7d, #edbd55, #8bcf7b, #59c8ca, #719ef0, #b47de5, #ef6b7d);
   }
-  .workspace-color-popover input::-webkit-slider-thumb {
+
+  .popover-hue input::-webkit-slider-thumb {
     appearance: none;
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: var(--surface-raised);
+    background: #fff;
     border: 3px solid var(--primary);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
   }
-  .sidebar {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 20;
-    display: flex;
-    flex-direction: column;
-    width: 224px;
-    padding: 24px 14px 18px;
-    background: color-mix(in srgb, var(--surface-raised) 88%, var(--primary) 12%);
-    border-right: 1px solid var(--workspace-line);
-    overflow: auto;
-  }
-  .sidebar-top {
-    display: grid;
-    gap: 20px;
-    margin-bottom: 26px;
-  }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    color: var(--text);
-    text-decoration: none;
-    padding: 2px 8px;
-  }
-  .brand-mark {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: 38px;
-    height: 38px;
-    border-radius: var(--radius-sm);
-    background: var(--workspace-text);
-    color: var(--on-primary);
-    font: 600 1rem/1 var(--font-accent);
-    letter-spacing: -0.04em;
-  }
-  .brand small,
-  .mobile-title span {
-    display: block;
-    color: var(--workspace-muted);
-    font: 600 0.62rem/1.2 var(--font-mono);
-    letter-spacing: 0.14em;
-  }
-  .brand strong {
-    display: block;
-    margin-top: 3px;
-    font-size: 0.96rem;
-    line-height: 1.2;
-  }
-  .create-link {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 10px 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--surface-raised);
-    color: var(--focus);
-    font-weight: 700;
-    font-size: 0.82rem;
-    text-decoration: none;
-  }
-  .create-link:hover {
-    background: var(--soft);
-    border-color: var(--primary);
-  }
-  .create-link span {
-    font-size: 1.3rem;
-    line-height: 1;
-  }
-  nav {
-    display: grid;
-    gap: 16px;
-  }
-  .nav-group {
-    display: grid;
-    gap: 4px;
-  }
-  .nav-label {
-    margin: 0 10px 5px;
-    color: var(--muted);
-    font: 400 0.67rem/1.2 var(--font-display);
-    letter-spacing: 0.06em;
-  }
-  .nav-link {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 8px 12px;
-    border-radius: 7px;
-    color: var(--muted);
-    text-decoration: none;
-    font-weight: 400;
-    font-size: 0.8rem;
-    transition:
-      background 0.18s ease,
-      color 0.18s ease;
-  }
-  .nav-link:hover {
-    background: var(--soft);
-    color: var(--text);
-  }
-  .nav-link.active {
-    background: var(--soft);
-    color: var(--focus);
-    font-weight: 700;
-  }
-  .sidebar-footer {
-    display: grid;
-    gap: 8px;
-    margin-top: auto;
-    padding-top: 22px;
-    border-top: 1px solid var(--line);
-  }
-  .workspace-note {
-    padding: 0 12px;
-    color: var(--muted);
-    font-size: 0.7rem;
-    letter-spacing: 0.02em;
-  }
-  .public-link {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 42px;
-    padding: 9px 12px;
-    color: var(--muted);
-    text-decoration: none;
-    font-size: 0.8rem;
-  }
-  .public-link:hover {
-    color: var(--focus);
-  }
-  .logout {
-    width: 100%;
-    border-color: transparent;
-    background: transparent;
-    color: var(--muted);
-    text-align: left;
-    font-size: 0.8rem;
-  }
-  .logout:hover {
-    background: color-mix(in srgb, var(--error) 9%, transparent);
-    color: var(--error);
-  }
-  .workspace {
-    position: relative;
-    z-index: 1;
-    min-height: 100dvh;
-    margin-left: 224px;
-    padding: 0 clamp(24px, 3.5vw, 52px) 64px;
-    background: transparent;
-  }
+
+  /* Workspace Page Typography & Compact Scale (crisp studio density) */
   .workspace :global(main) {
-    max-width: 1220px;
+    max-width: 1120px;
     margin: 0 auto;
     overflow-wrap: anywhere;
+    font-size: 13.5px;
+    line-height: 1.55;
   }
+
   .workspace :global(main.workspace-page) {
     max-width: var(--workspace-page-width) !important;
   }
+
   .workspace :global(.workspace-page-heading) {
-    margin: 0 0 28px;
-    padding: 0 0 24px;
-    border-bottom: 1px solid var(--line);
-  }
-  .workspace :global(.workspace-page-heading .workspace-eyebrow) {
     margin: 0 0 16px;
-    color: var(--primary);
-    font:
-      700 0.7rem/1.2 'JetBrains Mono',
-      monospace;
-    letter-spacing: 0.14em;
+    padding: 0 0 12px;
+    border-bottom: 1px solid var(--glass-line);
   }
+
+  .workspace :global(.workspace-page-heading .workspace-eyebrow) {
+    margin: 0 0 4px;
+    color: var(--primary);
+    font: 700 10.5px/1.2 var(--font-mono);
+    letter-spacing: 0.13em;
+  }
+
   .workspace :global(.workspace-page-heading h1) {
-    margin: 0 0 10px;
+    margin: 0 0 4px;
     letter-spacing: 0;
   }
+
   .workspace :global(.workspace-page-heading p:not(.workspace-eyebrow)) {
     margin: 0;
     color: var(--muted);
-    line-height: 1.7;
+    font-size: 13px;
+    line-height: 1.55;
   }
 
   .workspace :global(main h1) {
-    font-size: clamp(1.55rem, 2.8vw, 2.15rem) !important;
-    line-height: 1.25;
+    font-size: clamp(20px, 2vw, 24px) !important;
+    line-height: 1.28;
   }
+
   .workspace :global(main h2) {
-    font-size: 1.08rem !important;
+    font-size: 15.5px !important;
     line-height: 1.35;
   }
+
   .workspace :global(main h3) {
-    font-size: 1rem !important;
+    font-size: 14.5px !important;
     line-height: 1.4;
   }
+
   .workspace :global(main p),
   .workspace :global(main li),
   .workspace :global(main label),
@@ -693,40 +1208,37 @@
   .workspace :global(main select),
   .workspace :global(main textarea),
   .workspace :global(main button) {
-    font-size: 0.82rem;
+    font-size: 13.5px;
   }
+
   .workspace :global(main button),
   .workspace :global(main input),
   .workspace :global(main select),
   .workspace :global(main textarea),
   .workspace :global(main summary) {
-    min-height: 44px;
+    min-height: 34px;
+    padding-block: 5px;
+    border-radius: 9px;
   }
+
+  .workspace :global(main input[type='checkbox']) {
+    min-height: 16px;
+    min-width: 16px;
+    padding: 0;
+  }
+
   .workspace :global(main input[type='search']) {
     appearance: none;
   }
-  .workspace :global(main a:focus-visible),
-  .workspace :global(main button:focus-visible),
-  .workspace :global(main input:focus-visible),
-  .workspace :global(main select:focus-visible),
-  .workspace :global(main textarea:focus-visible),
-  .workspace :global(main summary:focus-visible),
-  .nav-link:focus-visible,
-  .create-link:focus-visible,
-  .menu-button:focus-visible,
-  .workspace-control:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 3px;
-  }
+
   .workspace :global(main small) {
-    font-size: 0.7rem;
+    font-size: 12px;
   }
-  .workspace :global(main) {
-    font-size: 0.86rem;
-  }
+
   .mobile-header {
     display: none;
   }
+
   .skip {
     position: absolute;
     left: 16px;
@@ -734,152 +1246,180 @@
     z-index: 50;
     transform: translateY(-200%);
     padding: 12px 16px;
-    border-radius: 10px;
-    background: var(--surface);
+    border-radius: 12px;
+    background: var(--surface-raised);
     color: var(--text);
     box-shadow: var(--shadow-md);
   }
   .skip:focus {
     transform: none;
   }
+
   .nav-drawer {
     inset: 0 auto 0 0;
     margin: 0;
-    width: min(340px, 92vw);
+    width: min(264px, 82vw);
     height: 100dvh;
     max-height: none;
-    padding: 24px;
+    padding: 0;
     border: 0;
-    background: var(--surface);
+    border-right: 1px solid var(--glass-border);
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(24px) saturate(1.2);
+    -webkit-backdrop-filter: blur(24px) saturate(1.2);
     color: var(--text);
     box-shadow: var(--shadow-md);
   }
+
   .nav-drawer::backdrop {
-    background: rgba(20, 15, 30, 0.52);
+    background: rgba(16, 15, 26, 0.42);
+    backdrop-filter: blur(4px);
+    cursor: pointer;
   }
+
+  .drawer-inner {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 14px 12px 12px;
+  }
+
   .drawer-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 28px;
+    gap: 8px;
+    padding: 0 4px 12px;
+    border-bottom: 1px solid var(--glass-line);
+    flex-shrink: 0;
   }
-  .drawer-head strong {
-    font-size: 1.1rem;
-  }
-  .drawer-head button {
-    min-height: 44px;
-    background: transparent;
-  }
-  .drawer-footer {
-    display: grid;
-    gap: 10px;
-    margin-top: 28px;
-    padding-top: 20px;
-    border-top: 1px solid var(--line);
-  }
-  .drawer-footer a {
+
+  .drawer-brand {
     display: flex;
     align-items: center;
-    min-height: 44px;
-    padding: 8px 12px;
+    gap: 9px;
+    min-width: 0;
   }
-  .drawer-footer button {
-    width: 100%;
-    text-align: left;
+
+  .drawer-head strong {
+    font-size: 14.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .drawer-close {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
     background: transparent;
+    color: var(--muted);
+    font-size: 14px;
   }
-  @media (max-width: 899px) {
+
+  .drawer-close:hover {
+    background: var(--soft);
+    color: var(--text);
+  }
+
+  .drawer-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    margin: 10px -2px;
+    padding: 0 2px;
+  }
+
+  .drawer-footer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    align-items: center;
+    padding-top: 10px;
+    border-top: 1px solid var(--glass-line);
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 960px) {
     .sidebar {
       display: none;
     }
+
     .mobile-header {
       position: sticky;
       top: 0;
-      z-index: 20;
+      z-index: 25;
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 12px;
-      padding: 12px 18px;
-      background: var(--surface-raised);
-      border-bottom: 1px solid var(--line);
+      padding: 10px 16px;
+      background: var(--glass-bg-strong);
+      border-bottom: 1px solid var(--glass-border);
+      backdrop-filter: blur(20px);
     }
-    .mobile-header .brand-mark {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
+
+    .mobile-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      text-decoration: none;
     }
+
     .mobile-title {
       display: grid;
-      gap: 2px;
-      margin-right: auto;
+      gap: 1px;
     }
+
     .mobile-title strong {
-      font-size: 0.98rem;
+      font-size: 0.95rem;
     }
+
     .menu-button {
-      min-height: 42px;
-      padding-inline: 14px;
-      background: var(--soft);
-      border-color: var(--soft-strong);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: 11px;
+      background: var(--primary-soft);
+      border-color: color-mix(in srgb, var(--primary) 26%, transparent);
+      color: var(--focus);
       font-weight: 700;
+      font-size: 0.85rem;
     }
+
     .workspace {
       margin-left: 0;
-      padding: 0 24px 56px;
+      padding: 14px 16px 56px;
     }
+
     .command-bar {
-      flex-wrap: wrap;
-      align-items: center;
-      min-height: 60px;
-      margin-bottom: 20px;
-      padding-block: 10px;
+      top: 66px;
+      margin-bottom: 18px;
+      padding: 8px 12px;
     }
-    .command-actions {
-      gap: 5px;
-    }
-    .workspace-preferences {
-      gap: 2px;
-    }
-    .workspace-control {
-      padding-inline: 6px;
-      font-size: 0.64rem;
-    }
+
     .private-badge {
       display: none;
     }
   }
-  @media (max-width: 600px) {
-    .workspace {
-      padding: 0 16px 48px;
-    }
-    .nav-drawer {
-      padding: 20px;
-    }
-    .mobile-header {
-      padding-inline: 14px;
-    }
+
+  @media (max-width: 560px) {
     .command-bar {
-      gap: 4px;
-      padding-top: 12px;
+      border-radius: 14px;
     }
-    .command-bar > span:first-child {
+    .crumb-root,
+    .crumb-sep {
       display: none;
     }
-    .command-actions {
-      width: 100%;
-      justify-content: flex-end;
-    }
-    .workspace-preferences {
-      justify-content: space-between;
-      width: 100%;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .nav-link {
-      transition: none;
-    }
-    .nav-link:hover {
-      transform: none;
+    .pack-grid {
+      grid-template-columns: 1fr;
     }
   }
 </style>

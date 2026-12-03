@@ -135,6 +135,11 @@
   .content-section .heading {
     margin-bottom: 14px;
   }
+  @media (min-width: 761px) {
+    .home-category-bar {
+      display: none;
+    }
+  }
   @media (max-width: 767px) {
     .home-category-bar {
       margin-bottom: 14px;

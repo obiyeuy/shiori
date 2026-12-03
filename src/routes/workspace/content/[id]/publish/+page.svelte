@@ -211,39 +211,78 @@
 <style>
   .publish-page {
     max-width: 820px !important;
+    padding: 0 !important;
   }
   .back-link {
     display: inline-flex;
-    margin-bottom: 14px;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 14px;
+    margin-bottom: 16px;
+    border: 1px solid var(--glass-border);
+    border-radius: 11px;
+    background: var(--glass-bg);
+    color: var(--text);
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: none;
+    backdrop-filter: blur(12px);
+  }
+  .back-link:hover {
+    border-color: var(--primary);
+    color: var(--primary);
   }
   .publish {
-    max-width: 680px;
-    margin: 24px auto;
+    max-width: none;
+    margin: 0;
+    padding: 28px 30px;
+    border: 1px solid var(--glass-border);
+    border-radius: 22px;
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+  .eyebrow {
+    margin: 0 0 6px;
+    color: var(--primary);
+    font: 700 0.68rem/1.3 var(--font-mono);
+    letter-spacing: 0.14em;
   }
   .publish-page h1 {
-    font-size: clamp(1.8rem, 4vw, 2.5rem);
-    letter-spacing: -0.04em;
+    margin: 0 0 8px;
   }
   .publish-page h2 {
-    margin-top: 28px;
+    margin-top: 22px;
+    margin-bottom: 8px;
+  }
+  .url {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 9px;
+    background: var(--soft);
+    color: var(--focus);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
   }
   .preflight {
+    margin-top: 18px;
     padding: 18px 20px;
-    border: 1px solid var(--line);
-    border-left: 3px solid var(--primary);
-    border-radius: 0 14px 14px 0;
-    background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--glass-line));
+    border-radius: 16px;
+    background: var(--glass-bg-subtle);
   }
   .preflight h2 {
     margin-top: 0;
   }
   .publish fieldset {
-    margin-top: 24px;
+    margin-top: 22px;
     padding-top: 20px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--glass-line);
   }
   .publish fieldset legend {
     font-weight: 700;
+    padding-right: 10px;
   }
   .publish label {
     display: grid;
@@ -252,14 +291,18 @@
   }
   .publish label.check {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
-  }
-  .publish label.check input {
-    margin-top: 5px;
+    align-items: center;
+    gap: 10px;
   }
   .publish .danger {
     color: var(--error);
+    border-color: color-mix(in srgb, var(--error) 30%, transparent);
+    background: var(--error-soft);
+    font-weight: 600;
+  }
+  .publish .danger:hover {
+    background: color-mix(in srgb, var(--error) 18%, transparent);
+    border-color: var(--error);
   }
   .url,
   li {
@@ -275,16 +318,13 @@
   }
   hr {
     border: 0;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--glass-line);
     margin: 24px 0;
   }
   @media (max-width: 767px) {
-    .page {
-      padding: 12px;
-    }
     .publish {
-      margin: 16px 0;
-      padding: 16px;
+      padding: 20px 18px;
+      border-radius: 18px;
     }
   }
 </style>

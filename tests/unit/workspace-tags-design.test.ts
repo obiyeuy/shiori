@@ -6,6 +6,6 @@ it('keeps single-tag actions discoverable and deletion confirmed', () => {
   expect(source).toContain('重命名');
   expect(source).toContain('确认删除');
   expect(source).toContain('内容本身和历史版本不会删除');
-  expect(source).toContain('min-height:44px');
+  expect(source).toContain('min-height:32px');
   expect(source).toContain("event.key==='Escape'");
 });

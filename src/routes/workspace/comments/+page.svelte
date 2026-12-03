@@ -48,43 +48,79 @@
 
 <style>
   .management-page {
-    max-width: 920px !important;
+    max-width: 960px !important;
+    overflow-wrap: anywhere;
+    display: grid;
+    gap: 14px;
   }
 
-  .management-page h2 {
-    margin-top: 28px;
-    padding-top: 20px;
-    border-top: 1px solid var(--line);
-  }
   .configuration {
     display: grid;
     gap: 8px;
-    padding: 16px 0;
-    margin-top: 24px;
-    border-block: 1px solid var(--line);
+    padding: 16px 18px;
+    border: 1px solid var(--glass-border);
+    border-radius: 15px;
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+  .configuration p {
+    margin: 0;
   }
   .configuration a {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    gap: 5px;
+    min-height: 30px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  section[aria-labelledby='recent-content-heading'] {
+    padding: 16px 18px;
+    border: 1px solid var(--glass-border);
+    border-radius: 15px;
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+  section[aria-labelledby='recent-content-heading'] h2 {
+    margin: 0 0 6px;
+  }
+  #recent-content-help {
+    margin: 0 0 12px;
+    color: var(--muted);
+    font-size: 12.5px;
   }
   ul {
     list-style: none;
     padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 6px;
   }
   li {
-    padding: 12px 0;
-    border-bottom: 1px solid var(--line);
-    overflow-wrap: anywhere;
-  }
-  li a,
-  .comment-state {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    min-height: 44px;
-  }
-  .management-page {
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 12px;
+    border: 1px solid var(--glass-line);
+    border-radius: 10px;
+    background: var(--glass-bg-subtle);
     overflow-wrap: anywhere;
+  }
+  li a {
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+  }
+  li a:hover {
+    color: var(--primary);
+  }
+  .comment-state {
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
   }
   .sr-only {
     position: absolute;

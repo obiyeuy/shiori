@@ -503,13 +503,14 @@
     position: relative;
     isolation: isolate;
     display: grid;
-    gap: 18px;
-    margin: 22px 0 30px;
-    padding: 20px 0;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    border-radius: 0;
-    background: transparent;
+    gap: 14px;
+    margin: 14px 0 18px;
+    padding: 16px 18px;
+    border: 1px solid var(--glass-border);
+    border-radius: 15px;
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(var(--glass-blur));
     overflow: hidden;
   }
   .upload-panel-heading {

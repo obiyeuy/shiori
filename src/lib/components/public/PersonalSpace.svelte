@@ -5,13 +5,21 @@
     siteName,
     intro,
     status = null,
-    socialLinks = []
+    socialLinks = [],
+    portraitSrc = '/images/makeine-img_visual03.jpg'
   }: {
     siteName: string;
     intro: string;
     status?: { text: string; updatedAt: string | null } | null;
     socialLinks?: { label: string; url: string }[];
+    portraitSrc?: string;
   } = $props();
+  let portraitFallback = $state(false);
+  $effect(() => {
+    void portraitSrc;
+    portraitFallback = false;
+  });
+  const resolvedPortrait = $derived(portraitFallback ? '/images/makeine-img_visual03.jpg' : portraitSrc);
 </script>
 
 <aside class="personal-space" aria-label="个人空间">
@@ -19,7 +27,13 @@
     <summary>认识一下 <span>{siteName}</span></summary>
     <div class="profile-body">
       <a class="portrait" href="/about" aria-label="关于站主"
-        ><img src="/images/makeine-img_visual03.jpg" alt="个人空间插画" width="260" height="220" /></a
+        ><img
+          src={resolvedPortrait}
+          alt="个人空间插画"
+          width="260"
+          height="220"
+          onerror={() => (portraitFallback = true)}
+        /></a
       >
       <div class="identity">
         <p class="overline">MY LITTLE CORNER</p>
@@ -84,6 +98,10 @@
     display: block;
     object-fit: cover;
     object-position: center 22%;
+    transition: transform 0.35s ease;
+  }
+  .portrait:hover img {
+    transform: scale(1.03);
   }
   .identity {
     padding: 18px 18px 12px;

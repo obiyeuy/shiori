@@ -11,8 +11,17 @@
     credit: string;
     source: string;
   };
+  export type ThemeBanner = {
+    src: string;
+    mobileSrc?: string;
+    x?: number;
+    y?: number;
+    credit?: string;
+    source?: string;
+  };
   let {
     banner = null,
+    themeBanner = null,
     mode = 'home',
     sectionLabel = '',
     sectionIcon = '',
@@ -21,13 +30,20 @@
     fullHeight?: boolean;
     siteName: string;
     banner?: Banner | null;
+    themeBanner?: ThemeBanner | null;
     mode?: SceneMode;
     sectionLabel?: string;
     sectionIcon?: string;
   } = $props();
   let failed = $state(false);
   const custom = $derived(Boolean(banner?.desktop));
-  const src = $derived(custom ? `/media/public/${banner!.desktop}` : '/images/makeine-img_visual03.jpg');
+  const src = $derived(
+    custom ? `/media/public/${banner!.desktop}` : themeBanner?.src || '/images/makeine-img_visual03.jpg'
+  );
+  $effect(() => {
+    void src;
+    failed = false;
+  });
   const compact = $derived(mode !== 'home');
   const titleLineOne = Array.from('保持好奇，');
   const titleLineTwoLead = Array.from('让热爱');
@@ -209,8 +225,11 @@
       <p class="pause-caption">给日常，留一点空白。</p>
     </div>
   {/if}
-  <a class="credit" href={custom ? banner?.source || '/about' : 'https://makeine-anime.com/'} rel="noopener noreferrer"
-    >{custom ? banner?.credit || '站点场景' : '©雨森たきび／小学館／マケイン応援委員会'} ↗</a
+  <a
+    class="credit"
+    href={custom ? banner?.source || '/about' : themeBanner?.source || 'https://makeine-anime.com/'}
+    rel="noopener noreferrer"
+    >{custom ? banner?.credit || '站点场景' : themeBanner?.credit || '©雨森たきび／小学館／マケイン応援委員会'} ↗</a
   >
   <svg class="shore" viewBox="0 20 150 32" preserveAspectRatio="none" shape-rendering="auto" aria-hidden="true"
     ><defs><path id="gentle-wave" d="M-160 44c30 0 58-18 88-18s58 18 88 18 58-18 88-18 58 18 88 18v48h-352z" /></defs><g

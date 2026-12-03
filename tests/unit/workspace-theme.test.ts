@@ -9,9 +9,9 @@ describe('workspace visual boundary', () => {
     const layout = source('src/routes/workspace/+layout.svelte');
     const tokens = source('src/lib/components/ui/tokens.css');
     expect(layout).toContain('workspace-shell');
-    expect(layout).toContain('workspace-preferences');
+    expect(layout).toContain('workspace-theme-popover');
     expect(layout).toContain('font-size');
-    expect(layout).toContain('主题颜色');
+    expect(layout).toContain('主题色相');
     expect(layout).not.toContain('WorkspaceAppearance');
     expect(layout).not.toContain('data-workspace-theme');
     expect(tokens).toContain('--workspace-canvas');

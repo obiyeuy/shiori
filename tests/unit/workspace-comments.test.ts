@@ -17,15 +17,13 @@ describe('workspace comments accessibility', () => {
     expect(source).toContain('aria-label="最近编辑的内容评论状态"');
     expect(source).toContain('class="comment-state"');
     expect(source).toContain('id="recent-content-help"');
-    expect(source).toContain('min-height:44px');
+    expect(source).toContain('min-height:30px');
     expect(source).toContain('.sr-only{');
   });
 
-  it('keeps the configuration area as a flat ruled section', () => {
-    expect(source).toContain(
-      '.configuration{display:grid;gap:8px;padding:16px 0;margin-top:24px;border-block:1px solid var(--line)}'
-    );
-    expect(source).not.toContain('border-radius:14px');
-    expect(source).not.toContain('background:var(--soft)');
+  it('presents the configuration area inside a frosted glass card', () => {
+    expect(source).toContain('.configuration{');
+    expect(source).toContain('background:var(--glass-bg)');
+    expect(source).toContain('border-radius:15px');
   });
 });
