@@ -230,10 +230,14 @@ export const mediaVariants = pgTable(
       .notNull()
       .references(() => media.key),
     variant: text('variant').notNull(),
-    fileKey: text('file_key').notNull().unique(),
+    fileKey: text('file_key').unique(),
     mime: text('mime').notNull(),
     bytes: bigint('bytes', { mode: 'number' }).notNull(),
-    publicAt: time('public_at')
+    publicAt: time('public_at'),
+    provider: text('provider').notNull().default('local'),
+    remoteKey: text('remote_key'),
+    remoteUrl: text('remote_url'),
+    remoteAlbumId: bigint('remote_album_id', { mode: 'number' })
   },
   (t) => [primaryKey({ columns: [t.mediaKey, t.variant] })]
 );
@@ -295,4 +299,74 @@ export const operationStatus = pgTable('operation_status', {
   lastFailureAt: time('last_failure_at'),
   state: text('state').notNull(),
   detail: jsonb('detail').notNull().default({})
+});
+export const clippings = pgTable('clippings', {
+  id: uuid('id').primaryKey(),
+  canonicalUrl: text('canonical_url').notNull().unique(),
+  sourceUrl: text('source_url').notNull(),
+  sourceHost: text('source_host').notNull(),
+  title: text('title').notNull(),
+  author: text('author').notNull().default(''),
+  mode: text('mode').notNull().default('author'),
+  selection: jsonb('selection').notNull().default([]),
+  status: text('status').notNull().default('pending'),
+  collection: text('collection').notNull().default(''),
+  tags: jsonb('tags').notNull().default([]),
+  notes: text('notes').notNull().default(''),
+  archived: boolean('archived').notNull().default(false),
+  currentVersionId: uuid('current_version_id'),
+  captureToken: uuid('capture_token'),
+  captureStartedAt: time('capture_started_at'),
+  lastError: text('last_error'),
+  createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow()
+});
+export const clippingVersions = pgTable(
+  'clipping_versions',
+  {
+    id: uuid('id').primaryKey(),
+    clippingId: uuid('clipping_id')
+      .notNull()
+      .references(() => clippings.id),
+    title: text('title').notNull(),
+    author: text('author').notNull(),
+    bodyMarkdown: text('body_markdown').notNull(),
+    bodyText: text('body_text').notNull(),
+    rawSnapshot: jsonb('raw_snapshot').notNull(),
+    manifest: jsonb('manifest').notNull(),
+    contentHash: text('content_hash').notNull(),
+    createdAt: time('created_at').notNull().defaultNow()
+  },
+  (t) => [unique().on(t.clippingId, t.id)]
+);
+export const clippingImportTokens = pgTable('clipping_import_tokens', {
+  id: uuid('id').primaryKey(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  expiresAt: time('expires_at')
+    .notNull()
+    .default(sql`now()+interval '180 days'`),
+  lastUsedAt: time('last_used_at'),
+  revokedAt: time('revoked_at'),
+  rateWindow: time('rate_window').notNull().defaultNow(),
+  rateCount: integer('rate_count').notNull().default(0)
+});
+export const clippingImportUploads = pgTable('clipping_import_uploads', {
+  id: uuid('id').primaryKey(),
+  tokenId: uuid('token_id')
+    .notNull()
+    .references(() => clippingImportTokens.id),
+  sourceUrl: text('source_url').notNull(),
+  mediaKey: uuid('media_key')
+    .notNull()
+    .references(() => media.key),
+  sha256: text('sha256').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  expiresAt: time('expires_at')
+    .notNull()
+    .default(sql`now()+interval '7 days'`)
 });

@@ -8,6 +8,7 @@ export const publicCardColumns = `
  p.content_id,p.version_id,p.type,p.slug,p.title,p.summary,
  jsonb_strip_nulls(jsonb_build_object(
   'cover',p.payload->'cover',
+  'coverUrl',(SELECT v.remote_url FROM media_variants v WHERE v.media_key=CASE WHEN p.payload->>'cover' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (p.payload->>'cover')::uuid END AND v.variant='display' AND v.public_at IS NOT NULL AND v.provider='lsky'),
   'projectStatus',p.payload->'projectStatus',
   'toolStatus',p.payload->'toolStatus',
   'toolUrl',CASE WHEN p.type='tool' AND p.payload->>'toolStatus'='available' THEN p.payload->'toolUrl' END,

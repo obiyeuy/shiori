@@ -1,16 +1,16 @@
 # 部署、备份与恢复运行手册
 
-本仓库尚未部署到服务器。本地和生产模板统一使用 `personal-site`，每台 Docker 主机二选一，不同时运行。域名/TLS/Cloudflare、服务器可用空间与端口尚未核验，须部署前通过只读方式检查。固定基础镜像摘要来自已验证的 P0；`SITE_IMAGE` 必须填写审阅后的 `仓库@sha256:摘要`，不可使用 latest。
+2026-11-24：已在腾讯云部署 Docker 网站、数据库与排期 worker，用户限定通过 Tailscale IP 访问。当前入口及备份、Termix 卡片收尾状态见 [腾讯云与 Tailscale 部署](tencent-tailscale.md)，没有开放公网或更改公网 DNS。本地和生产模板统一使用 `personal-site`，每台 Docker 主机二选一，不同时运行。其他目标的域名/TLS/Cloudflare、服务器空间与端口仍须在部署前核验。`SITE_IMAGE` 必须填写审阅后的 `仓库@sha256:摘要`，不可使用 latest。
 
 ## 本机当前入口
 
-本机 Docker 网站已运行，实际端口、配置与 Node 路径见 [本机环境定位](local-environment.md)。服务器未部署不代表本机未部署。该文档也记录了当前部署脚本与删除限制的冲突，优先按该约束执行。
+本机 Docker 网站继续运行，实际端口、配置与 Node 路径见 [本机环境定位](local-environment.md)。迁移到腾讯云没有删除或替换本机数据库。该文档也记录了部署脚本与删除限制的约束，优先按该约束执行。
 
 ## 生产准备
 
-使用 `ops/compose/production.compose.yaml`，项目名 personal-site，独立网络和数据库卷，Web 默认仅绑定 127.0.0.1:5180。数据库不发布主机端口。模板不包含 Docker socket、SSH key 或 root Web；Web 只读挂载状态目录。镜像构建、迁移、启动、DNS 和 TLS 切换均由部署操作者另行执行，本轮未执行。
+使用 `ops/compose/production.compose.yaml`，项目名 personal-site，独立网络和数据库卷，Web 默认仅绑定 127.0.0.1:5180。腾讯云显式设置 `SITE_BIND_HOST=100.127.175.51`，只发布 Tailscale IP。数据库不发布主机端口。模板不包含 Docker socket、SSH key 或 root Web；Web 只读挂载状态目录。腾讯云的镜像构建、数据库迁移、容器启动与 IP 入口已验证；其他目标的部署和入口切换仍需另行核验与授权。
 
-准备独立 0700 媒体目录，属主匹配 UID 1000；状态文件由备份专用账号创建，以组读权限 0750/0640 挂载给 Web。Web 账号不能写备份和回执。模板使用 `json-file` 保留日志，显式 `max-size: -1` 不自动轮转删除；通过 `docker compose logs --tail 200 web` 查看。日志持续占用 Docker 数据盘，需要容量监控。更新须核对当次授权及删除限制；历史授权不允许自动清理镜像、数据卷、媒体、备份或无关资源。
+文章图片使用兰空，生产模板不要求本地媒体目录或 `MEDIA_PATH`，详见 [文章图片与图床设置](article-images.md)。状态文件由备份专用账号创建，以组读权限 0750/0640 挂载给 Web。Web 账号不能写备份和回执。模板使用 `json-file`，不传入 Docker 拒绝的 `max-size: "-1"`；部署前核对 Docker daemon 未配置自动轮转，未设置限额时默认持续保留日志。通过 `docker compose logs --tail 200 web` 查看。日志持续占用 Docker 数据盘，需要容量监控。更新须核对当次授权及删除限制；历史授权不允许自动清理镜像、数据卷、媒体、备份或无关资源。
 
 已有独立日志接收器时，可按顺序叠加 `-f ops/compose/production.compose.yaml -f ops/compose/external-logging.compose.yaml`，并设置 `SITE_SYSLOG_ADDRESS`（例如受控本机接收器 `tcp://127.0.0.1:514`）。覆盖文件需要 Compose 2.24.4 以上。先执行 `config --quiet`；应用后检查接收端能收到 Web、数据库、迁移、排期日志。覆盖文件不创建接收器，也不更改远端保留策略；接收器应配置权限、限额和容量告警。不要向公网明文发送日志；远端连接应使用受控加密网络或 Docker syslog TLS 配置。切换日志驱动需要重建相应容器，先核对当次部署范围。
 
@@ -24,11 +24,11 @@ CI 使用独立 PostgreSQL，除单元、集成和构建外，还执行 `node sc
 
 备份 CLI 使用 Node 标准 AES-256-GCM 加密每个文件，每文件随机 nonce；Ed25519 签名清单。`BACKUP_ENCRYPTION_KEY_FILE` 是 32 字节随机密钥文件；`BACKUP_SIGNING_KEY_FILE` 是 Ed25519 私钥 PEM；`BACKUP_VERIFY_KEY_FILE` 是对应公钥 PEM。私钥/加密密钥权限必须 0600，位于工作区及备份目录之外，独立加密保存副本。仅在备份专用账号环境设置路径，不能传给 Web，不能把密钥正文写进日志或命令行。
 
-配置完整 PG 连接字段（或 `DATABASE_URL`）、`MEDIA_ROOT`、`BACKUP_ROOT`、`BACKUP_STATUS_ROOT`、`BACKUP_KEY_ID` 后运行 `sh ops/backup/server-backup.sh`。每次创建 UUID 目录，所有写入为独占新文件。失败集保留，不写 complete 标记。只有文件加密、校验、签名通过后写 complete 与成功记录。
+配置完整 PG 连接字段（或 `DATABASE_URL`）、`BACKUP_ROOT`、`BACKUP_STATUS_ROOT`、`BACKUP_KEY_ID` 后运行 `sh ops/backup/server-backup.sh`。全部媒体已迁移兰空时无需 `MEDIA_ROOT`；若仍有历史本地 `file_key`，备份会要求明确提供旧媒体目录。每次创建 UUID 目录，所有写入为独占新文件。失败集保留，不写 complete 标记。只有文件加密、校验、签名通过后写 complete 与成功记录。
 
 数据库转储采用本应用的版本化逻辑格式：在同一 REPEATABLE READ 事务中导出所有当前 schema 业务表、不可变迁移 SQL、媒体清单与 pg_export_snapshot 标识。它不是 pg_dump，也不覆盖 PostgreSQL 全局角色、扩展或其他 schema；恢复工具按迁移重建表和约束，再以类型化 JSON 导入，未知表直接拒绝而不忽略。可选 pg_trgm 索引需恢复后单独启用。数据库账号、SESSION_SECRET、OAuth 密钥等运行环境通过独立密码管理器恢复；keyId 仅为密钥引用。创建时通过 SQL 游标每批最多 250 行串行生成 JSON，并流式加密及计算校验和；媒体文件、校验和与 SSH 拉取也使用流，不再保留全部媒体字节或施加 512 MiB 单文件上限。签名清单仍为 format 1，兼容旧 database.json。验证不保留媒体明文；恢复先验证整个备份集，再将媒体流式解密到私有待认证文件，只有 GCM 标签、字节数和校验和均通过后才发布到目标路径，发布使用不覆盖已有目标的硬链接；私有暂存文件在成功或失败后均保留，成功时两个路径共用文件字节。验证和恢复仍会在内存中解析完整 database.json，且单行、迁移 SQL 与清单大小仍影响峰值内存；数据库达到 GiB 级前须按代表性数据演练，不能据此宣称恢复内存已恒定。
 
-media_variants 中所有文件纳入，包括未引用、历史及原图；快照后上传属于下一集。存储文件不可变，不自动清理。当前磁盘空间不足时不运行真实大体量备份；测试使用隔离小语料。
+media_variants 的远程 URL、key、相册和引用均随数据库备份，图床原图及其数据库、配置需要由图床正式备份单独保护。仍有历史本地文件时，所有非空 file_key 都纳入，包括未引用、历史及原图；快照后上传属于下一集。当前磁盘空间不足时不运行真实大体量备份；测试使用隔离小语料。
 
 format 1 的 `manifest.json` 统一限定为 8 MiB；创建端在签名及 complete 标记之前检查，拉取与本地验证使用同一边界。超过边界会保留未完成集并报告失败，不再把 Mac 无法拉取的集合宣布为成功。这个限制取决于清单条目与迁移元数据数量，与单个媒体文件大小无关；接近边界时需先升级受控格式与两端工具，不能通过清理已有媒体绕过。
 

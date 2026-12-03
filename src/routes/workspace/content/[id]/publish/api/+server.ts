@@ -7,11 +7,10 @@ import {
   validateOperationKey,
   publicationError
 } from '$lib/server/publish/input';
-import { runtimeConfigFromEnv } from '$lib/server/config';
 import { requireOwner } from '$lib/server/auth/require-owner';
 import type { RequestHandler } from './$types';
 function service() {
-  return new PublicationService(getDb(), runtimeConfigFromEnv().mediaRoot);
+  return new PublicationService(getDb());
 }
 function failure(error: unknown) {
   const result = publicationError(error);

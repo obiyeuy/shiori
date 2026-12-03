@@ -21,7 +21,7 @@ export default {
         'script-src': ['self', scriptHash(workspaceThemeScript), scriptHash(publicThemeScript), 'https://giscus.app'],
         // Svelte style: directives, KaTeX and Mermaid write inline styles.
         'style-src': ['self', 'unsafe-inline'],
-        'img-src': ['self', 'data:', 'blob:'],
+        'img-src': ['self', 'data:', 'blob:', 'https:'],
         'font-src': ['self', 'data:'],
         'media-src': ['self', 'blob:'],
         'connect-src': ['self'],

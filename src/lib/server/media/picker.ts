@@ -10,7 +10,7 @@ export type CoverMediaFilter = {
   offset?: number;
 };
 const pageSize = 60;
-const selection = `SELECT m.key,m.name,m.mime,m.bytes,v.public_at,
+const selection = `SELECT m.key,m.name,m.mime,m.bytes,v.public_at,v.remote_url AS url,
  (m.key::text=$2 AND $2<>'') AS is_cover,
  EXISTS (SELECT 1 FROM drafts d WHERE d.content_id=$1 AND
   (COALESCE(d.payload->>'body','') LIKE '%'||m.key::text||'%' OR
@@ -31,7 +31,7 @@ export async function listCoverMedia(
   const offset = filter.offset ?? 0;
   const rows = (
     await db.query(
-      `WITH available AS (${selection}) SELECT key,name,mime,bytes,public_at,is_cover,is_content FROM available
+      `WITH available AS (${selection}) SELECT key,name,mime,bytes,public_at,url,is_cover,is_content FROM available
  WHERE ($3='' OR name ILIKE '%'||$3||'%' OR key::text ILIKE '%'||$3||'%')
  AND ($4='all' OR mime=$4)
  AND ($5='all' OR ($5='authorized' AND public_at IS NOT NULL) OR ($5='pending' AND public_at IS NULL))
@@ -57,7 +57,7 @@ export async function listCoverMedia(
     currentCover =
       (
         await db.query(
-          `WITH available AS (${selection}) SELECT key,name,mime,bytes,public_at,is_cover,is_content FROM available WHERE key::text=$2`,
+          `WITH available AS (${selection}) SELECT key,name,mime,bytes,public_at,url,is_cover,is_content FROM available WHERE key::text=$2`,
           [contentId, cover]
         )
       ).rows[0] ?? null;

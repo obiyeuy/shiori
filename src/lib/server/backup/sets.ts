@@ -183,7 +183,7 @@ async function authenticateFile(
 
 export async function createBackupSet(input: {
   pool: Pool;
-  mediaRoot: string;
+  mediaRoot?: string;
   backupRoot: string;
   encryptionKey: Buffer;
   signingKey: KeyObject;
@@ -225,9 +225,13 @@ export async function createBackupSet(input: {
         input.encryptionKey
       )
     ];
-    const mediaRoot = await realpath(input.mediaRoot);
     let index = 0;
-    for await (const row of snapshotRows(client, 'SELECT DISTINCT file_key FROM media_variants ORDER BY file_key')) {
+    for await (const row of snapshotRows(
+      client,
+      'SELECT DISTINCT file_key FROM media_variants WHERE file_key IS NOT NULL ORDER BY file_key'
+    )) {
+      if (!input.mediaRoot) throw new Error('Legacy media needs explicit MEDIA_ROOT for backup');
+      const mediaRoot = await realpath(input.mediaRoot);
       const name = filename.parse(row.file_key),
         source = await realpath(resolve(mediaRoot, name));
       if (!source.startsWith(mediaRoot + sep) || !(await stat(source)).isFile()) throw new Error('invalid media path');

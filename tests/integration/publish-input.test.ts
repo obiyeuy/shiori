@@ -1,6 +1,6 @@
 import { afterAll, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Pool } from 'pg';
@@ -58,12 +58,11 @@ async function fixture(published = true, scheduled = false) {
       })
     : null;
   const media = randomUUID();
-  await writeFile(join(root, media + '.png'), Buffer.from('fixture'));
   await pool.query("INSERT INTO media(key,name,mime,bytes,state) VALUES($1,'draft.png','image/png',7,'ready')", [
     media
   ]);
   await pool.query(
-    "INSERT INTO media_variants(media_key,variant,file_key,mime,bytes) VALUES($1,'display',$2,'image/png',7)",
+    "INSERT INTO media_variants(media_key,variant,file_key,mime,bytes,provider,remote_key,remote_url,remote_album_id) VALUES($1,'display',NULL,'image/png',7,'lsky',$2,'https://images.test/i/a.png',2)",
     [media, media + '.png']
   );
   await repo.saveDraft(id, { body: `![新稿媒体](media:${media})` }, 1);

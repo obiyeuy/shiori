@@ -1,7 +1,6 @@
 import { getDb } from '$lib/server/db/client';
 import { EditorService } from '$lib/server/content/editor';
 import { PublicationService } from '$lib/server/publish/service';
-import { runtimeConfigFromEnv } from '$lib/server/config';
 import { requireOwner } from '$lib/server/auth/require-owner';
 import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
@@ -15,10 +14,7 @@ export const load: PageServerLoad = async (event) => {
     id: event.params.id,
     ...draft,
     publicVersionId: publication,
-    preflight: await new PublicationService(db, runtimeConfigFromEnv().mediaRoot).runPreflight(
-      event.params.id,
-      draft.revision
-    ),
+    preflight: await new PublicationService(db).runPreflight(event.params.id, draft.revision),
     schedule:
       (
         await db.query(

@@ -25,7 +25,10 @@ export async function testDatabase(): Promise<Pool> {
       '0004_public_search_details',
       '0005_workspace_organizing',
       '0006_public_private_services',
-      '0007_service_http_entries'
+      '0007_service_http_entries',
+      '0008_lsky_media',
+      '0009_web_clippings',
+      '0010_clipping_import'
     ]) {
       const sql = await readFile('drizzle/' + name + '.sql', 'utf8');
       await pool.query(sql);

@@ -4,20 +4,26 @@
   let uploadStatus = $state('尚未选择文件');
   let progress = $state(0);
   let description = $state('');
-  let original = $state(false);
   let selectedName = $state('');
   let dragging = $state(false);
-  let item = $state<{ key: string; mime: string; animated: boolean; state: string; error: string | null } | null>(null);
+  let item = $state<{
+    key: string;
+    mime: string;
+    animated: boolean;
+    state: string;
+    error: string | null;
+    url?: string;
+  } | null>(null);
   let xhr: XMLHttpRequest | undefined;
   let generation = 0;
   let disposed = false;
   let retryRequest: AbortController | undefined;
   function invalidateRequests() {
     generation++;
-    const previous = xhr;
-    xhr = undefined;
     retryRequest?.abort();
     retryRequest = undefined;
+    const previous = xhr;
+    xhr = undefined;
     previous?.abort();
     return generation;
   }
@@ -106,10 +112,7 @@
   }
   function insert() {
     if (!item) return;
-    const download = !item.mime.startsWith('image/') || item.animated || original;
-    oninsert(
-      `${download ? '' : '!'}[${description.replace(/[[\]\\]/g, '') || '附件'}](media:${item.key}${download ? '/original' : ''})`
-    );
+    oninsert(`![${description.replace(/[[\]\\]/g, '') || '图片'}](media:${item.key})`);
   }
 </script>
 
@@ -118,7 +121,9 @@
     <div>
       <span class="media-insert-kicker">BODY MEDIA</span>
       <h3>正文媒体</h3>
-      <p class="muted">上传后会生成可插入 Markdown 的引用，不会自动出现在正文；发布封面请在上方单独选择。</p>
+      <p class="muted">
+        图片直接上传至已配置的图床，草稿图片也可通过直链公开访问；本站不保存图片文件，发布封面请在上方单独选择。
+      </p>
     </div>
     <span class="media-insert-badge">正文引用</span>
   </div>
@@ -135,14 +140,14 @@
     <input
       class="upload-input"
       type="file"
-      accept="image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf,video/mp4,video/webm"
+      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
       onchange={(e) => {
         const f = e.currentTarget.files?.[0];
         if (f) upload(f);
       }}
     />
     <span class="upload-drop-icon" aria-hidden="true">＋</span><span class="upload-drop-copy"
-      ><strong>{selectedName || '选择或拖入文件'}</strong><small>图片、PDF、视频 · 单次上传一个文件</small></span
+      ><strong>{selectedName || '选择或拖入文件'}</strong><small>图片 · 直接托管到博客图床</small></span
     ><span class="upload-drop-action">浏览文件</span>
   </label>
   <div class="upload-status" class:error={['失败', '上传失败'].includes(uploadStatus)} role="status" aria-live="polite">
@@ -172,17 +177,12 @@
     </div>
     {#if item.error}<p class="upload-error">{item.error}</p>{/if}
     <div class="upload-options">
-      <label>图片描述 / 附件说明<input bind:value={description} placeholder="例如：ComfyUI 工作流示意图" /></label
-      ><label class="check"
-        ><input type="checkbox" bind:checked={original} />确认发布时公开原文件 <small>附件或动画必须开启</small></label
-      >
+      <label>图片描述 / 附件说明<input bind:value={description} placeholder="例如：ComfyUI 工作流示意图" /></label>
     </div>
     <button
       type="button"
       class="upload-insert"
-      disabled={item.state !== 'ready' ||
-        !description.trim() ||
-        ((!item.mime.startsWith('image/') || item.animated) && !original)}
+      disabled={item.state !== 'ready' || !description.trim()}
       onclick={insert}>插入到正文</button
     >{/if}
 </section>
@@ -388,36 +388,13 @@
   }
   .upload-options {
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(230px, 0.7fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
   .upload-options label {
     display: grid;
     gap: 6px;
     margin: 0;
-  }
-  .upload-options .check {
-    display: flex;
-    align-items: center;
-    align-content: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 9px 11px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--soft) 20%, transparent);
-    font-size: 0.72rem;
-  }
-  .upload-options .check input {
-    width: 18px;
-    min-width: 18px;
-    height: 18px;
-    margin: 0;
-    accent-color: var(--primary);
-  }
-  .upload-options .check small {
-    color: var(--muted);
-    font-size: 0.62rem;
   }
   .upload-insert {
     justify-self: end;

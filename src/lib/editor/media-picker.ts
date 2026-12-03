@@ -4,6 +4,7 @@ export type CoverMedia = {
   mime: string;
   bytes: number;
   public_at: string | null;
+  url?: string;
   is_cover: boolean;
   is_content: boolean;
 };

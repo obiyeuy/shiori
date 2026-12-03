@@ -38,7 +38,7 @@ const open = "status IN ('pending','running','retrying','failed')";
 export class PublicationService {
   constructor(
     private pool: Pool,
-    private mediaRoot = process.env.MEDIA_ROOT ?? ''
+    _legacyRoot?: string
   ) {}
   private async lock(c: PoolClient, id: string) {
     const r = (await c.query('SELECT * FROM content_items WHERE id=$1 FOR UPDATE', [id])).rows[0];
@@ -60,8 +60,9 @@ export class PublicationService {
     return r.payload as DraftInput;
   }
   private async preflight(c: PoolClient, id: string, payload: DraftInput): Promise<PreflightResult> {
+    const media = new MediaService(this.pool);
     return preflightPublication(c, id, payload, (key, variant, client) =>
-      new MediaService(this.pool, this.mediaRoot).authorizeMedia(true, key, variant, client)
+      media.authorizeMedia(true, key, variant, client)
     );
   }
   async runPreflight(id: string, revision: number) {

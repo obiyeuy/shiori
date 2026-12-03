@@ -1,8 +1,4 @@
 import { expect, it } from 'vitest';
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import sharp from 'sharp';
 import type { Pool } from 'pg';
 import type { PublicRow } from '../../src/lib/content/public.js';
 import { decoratePublicMedia } from '../../src/lib/server/media/presentation.js';
@@ -32,50 +28,31 @@ it('adds native deferred loading to newly rendered public and preview images', a
   }
 });
 
-it('sizes old HTML and covers from actual published variant bytes, including EXIF rotation', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'site-image-layout-'));
-  const bytes = await sharp({ create: { width: 12, height: 8, channels: 3, background: '#fff' } })
-    .jpeg()
-    .withMetadata({ orientation: 6 })
-    .toBuffer();
-  await writeFile(join(root, 'original.jpg'), bytes);
-  let queries = 0;
+it('rewrites old controlled HTML using registered remote metadata without a media directory', async () => {
   const pool = {
-    query: async () => {
-      queries++;
-      return {
-        rows: [
-          { media_key: key, variant: 'original', file_key: 'original.jpg', mime: 'image/jpeg', bytes: bytes.length }
-        ]
-      };
-    }
+    query: async () => ({
+      rows: [
+        { media_key: key, variant: 'display', remote_url: 'https://images.test/i/display.webp', width: 8, height: 12 }
+      ]
+    })
   } as unknown as Pool;
-  const source = item(
-    `<p><img src="/media/public/${key}?variant=original" alt="a > b width='1' loading='eager'" width="1"></p>`
-  );
-  const originalHtml = source.rendered_html;
-  const result = await decoratePublicMedia(pool, source, root);
-  expect(queries).toBe(1);
+  const source = item(`<p><img src="/media/public/${key}" alt="a > b width='1' loading='eager'" width="1"></p>`);
+  const original = source.rendered_html;
+  const result = await decoratePublicMedia(pool, source);
+  expect(result.rendered_html).toContain('src="https://images.test/i/display.webp"');
   expect(result.rendered_html).toContain('width="8"');
   expect(result.rendered_html).toContain('height="12"');
-  expect(result.rendered_html).toContain('loading="lazy" decoding="async"');
   expect(result.rendered_html).toContain("alt=\"a > b width='1' loading='eager'\"");
-  expect(result.rendered_html).not.toContain('width="1"');
-  expect(source.rendered_html).toBe(originalHtml);
+  expect(source.rendered_html).toBe(original);
 });
 
 it('only sizes authorized controlled images and batches repeated references', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'site-image-boundary-'));
-  const bytes = await sharp({ create: { width: 10, height: 5, channels: 3, background: '#fff' } })
-    .webp()
-    .toBuffer();
-  await writeFile(join(root, 'display.webp'), bytes);
   const pool = {
     query: async (sql: string) => {
       expect(sql).toContain('public_at IS NOT NULL');
       return {
         rows: [
-          { media_key: key, variant: 'display', file_key: 'display.webp', mime: 'image/webp', bytes: bytes.length }
+          { media_key: key, variant: 'display', remote_url: 'https://images.test/i/display.webp', width: 10, height: 5 }
         ]
       };
     }
@@ -84,20 +61,19 @@ it('only sizes authorized controlled images and batches repeated references', as
   const source = item(
     `<img src="/media/public/${key}"><img src="/media/public/${key}">${external}<img src="/media/private/${key}">`
   );
-  const result = await decoratePublicMedia(pool, source, root);
+  const result = await decoratePublicMedia(pool, source);
   expect(result.rendered_html.match(/width="10" height="5"/g)).toHaveLength(2);
   expect(result.rendered_html).toContain(external);
   expect(result.media_dimensions?.[key]).toEqual({ width: 10, height: 5 });
 });
 
 it('keeps text readable when a public image file is missing', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'site-image-missing-'));
   const pool = {
     query: async () => ({
-      rows: [{ media_key: key, variant: 'display', file_key: 'missing.webp', mime: 'image/webp', bytes: 10 }]
+      rows: [{ media_key: key, variant: 'display', remote_url: null }]
     })
   } as unknown as Pool;
-  const result = await decoratePublicMedia(pool, item(`<img src="/media/public/${key}">`), root);
+  const result = await decoratePublicMedia(pool, item(`<img src="/media/public/${key}">`));
   expect(result.rendered_html).toContain('loading="lazy"');
   expect(result.rendered_html).not.toContain('width=');
 });

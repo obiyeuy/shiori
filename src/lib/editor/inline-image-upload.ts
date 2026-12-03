@@ -1,4 +1,4 @@
-/** Uploads remain private; publication preflight decides display authorization. */
+/** Images are uploaded to the configured image host, including draft images. */
 export async function uploadInlineImage(file: File, request: typeof fetch = fetch): Promise<string> {
   if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'].includes(file.type))
     throw new Error('请选择 JPG、PNG、WebP、GIF 或 AVIF 图片');

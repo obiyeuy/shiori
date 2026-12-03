@@ -117,6 +117,7 @@ it('protects HTML and private routes, enforces trusted Origin and supports revoc
     '0004_public_search_details',
     '0005_workspace_organizing',
     '0006_public_private_services',
-    '0007_service_http_entries'
+    '0007_service_http_entries',
+    '0008_lsky_media'
   ]);
 });

@@ -15,13 +15,13 @@ describe('shared Markdown pipeline', () => {
     expect(r.text).not.toContain('const x');
     expect((await renderMarkdown(source, 'preview')).html).toBe(r.html);
   });
-  it('does not execute HTML/MDX/iframes or dangerous links and never loads external images', async () => {
+  it('does not execute HTML/MDX/iframes or dangerous links while rendering standard HTTPS image links', async () => {
     const r = await renderMarkdown(
       '<script>alert(1)</script>\n<iframe <img[^>]*src="https://evil.test"></iframe>\n<Widget run={alert(1)} />\n\n[x](javascript:alert(1)) ![外图](https://evil.test/x.png)',
       'public'
     );
-    expect(r.html).not.toMatch(/<script|<iframe|<Widget|<img[^>]*src="https:\/\/evil|href="javascript:/i);
-    expect(r.html).toContain('href="https://evil.test/x.png"');
+    expect(r.html).not.toMatch(/<script|<iframe|<Widget|href="javascript:/i);
+    expect(r.html).toContain('src="https://evil.test/x.png"');
   });
   it('tracks only controlled media references and blocks private routes in public HTML', async () => {
     const r = await renderMarkdown(
@@ -44,12 +44,12 @@ describe('shared Markdown pipeline', () => {
     expect(r.text).toBe('正文');
   });
 });
-it('reference-style images cannot bypass remote-image policy, and unresolved local media blocks publication', async () => {
+it('reference-style HTTPS images render, while unresolved local media still blocks publication', async () => {
   const r = await renderMarkdown(
     '![remote][r]\n\n[r]: https://evil.test/image.png\n\n![missing](./missing.png)',
     'public'
   );
-  expect(r.html).not.toMatch(/<img[^>]+https:\/\/evil/);
+  expect(r.html).toMatch(/<img[^>]+https:\/\/evil/);
   expect(r.unresolved).toContain('./missing.png');
 });
 it('supports explicitly decorative images without exposing formula/source as summary', async () => {

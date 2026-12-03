@@ -29,7 +29,11 @@ const order = [
   'publication_operations',
   'publication_events',
   'public_content',
-  'operation_status'
+  'operation_status',
+  'clippings',
+  'clipping_versions',
+  'clipping_import_tokens',
+  'clipping_import_uploads'
 ];
 export async function runIsolatedRestore(input: {
   directory: string;
@@ -84,6 +88,8 @@ export async function runIsolatedRestore(input: {
         );
       }
       await client.query('UPDATE sessions SET revoked_at=COALESCE(revoked_at,now())');
+      if (verified.database.tables.some((table) => table.name === 'clipping_import_tokens'))
+        await client.query('UPDATE clipping_import_tokens SET revoked_at=COALESCE(revoked_at,now())');
       await client.query('UPDATE oauth_attempts SET consumed_at=COALESCE(consumed_at,now())');
       await client.query(
         "UPDATE schedules SET status='cancelled' WHERE status IN ('pending','running','retrying','failed')"

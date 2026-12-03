@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isIP } from 'node:net';
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1).optional(),
@@ -14,9 +15,9 @@ const envSchema = z.object({
     .default('personal_site_session'),
   DATABASE_SSL: z.enum(['true', 'false']).default('false'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  MEDIA_ROOT: z.string().default('./.local/media'),
   BACKUP_STATUS_ROOT: z.string().default('./.local/backup-status'),
   PUBLIC_SITE_URL: z.string().url().default('http://127.0.0.1:5173'),
+  TAILSCALE_HTTP: z.enum(['true', 'false']).default('false'),
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
   GITHUB_OWNER_ID: z.string().regex(/^\d+$/).optional()
@@ -28,7 +29,6 @@ export type RuntimeConfig = {
   databaseSsl: boolean;
   sessionSecret: string;
   sessionCookieName: string;
-  mediaRoot: string;
   backupStatusRoot: string;
   publicSiteUrl: string;
   nodeEnv: 'development' | 'test' | 'production';
@@ -59,10 +59,18 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
     origin.hash
   )
     throw new Error('PUBLIC_SITE_URL must be an origin');
+  const [firstOctet, secondOctet] = origin.hostname.split('.').map(Number);
+  const tailscaleOrigin =
+    parsed.TAILSCALE_HTTP === 'true' &&
+    isIP(origin.hostname) === 4 &&
+    firstOctet === 100 &&
+    secondOctet >= 64 &&
+    secondOctet <= 127;
   if (
     parsed.NODE_ENV === 'production' &&
     origin.protocol !== 'https:' &&
-    !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
+    !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) &&
+    !tailscaleOrigin
   )
     throw new Error('Production requires HTTPS');
   const githubValues = [parsed.GITHUB_CLIENT_ID, parsed.GITHUB_CLIENT_SECRET, parsed.GITHUB_OWNER_ID];
@@ -83,7 +91,6 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
     databaseSsl: parsed.DATABASE_SSL === 'true',
     sessionSecret: parsed.SESSION_SECRET,
     sessionCookieName: parsed.SESSION_COOKIE_NAME,
-    mediaRoot: parsed.MEDIA_ROOT,
     backupStatusRoot: parsed.BACKUP_STATUS_ROOT,
     publicSiteUrl: origin.origin,
     nodeEnv: parsed.NODE_ENV,

@@ -74,6 +74,9 @@ export async function renderMarkdown(source: string, mode: 'public' | 'preview')
         node.url = `/media/${mode === 'preview' ? 'private' : 'public'}/${match[1]}${match[2] ? '?variant=original' : ''}`;
         if (node.type === 'image' && !decorative) readable.push(description);
         result.hasContent = true;
+      } else if (node.type === 'image' && safePublicUrl(node.url) && node.url.startsWith('https://')) {
+        result.hasContent = true;
+        if (node.alt) readable.push(node.alt);
       } else if (node.type === 'image' && parent && index !== undefined) {
         const label = node.alt || '外部图片来源';
         if (!safePublicUrl(node.url)) result.unresolved.push(node.url);
@@ -116,6 +119,7 @@ export async function renderMarkdown(source: string, mode: 'public' | 'preview')
     if (node.tagName === 'img') {
       node.properties.loading = 'lazy';
       node.properties.decoding = 'async';
+      node.properties.referrerPolicy = 'no-referrer';
     }
     if (node.tagName === 'table' && parent && index !== undefined) {
       parent.children[index] = {

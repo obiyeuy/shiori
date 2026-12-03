@@ -1,8 +1,6 @@
 name: personal-site
 x-logging: &retained-logging
   driver: json-file
-  options:
-    max-size: "-1"
 x-application-environment: &application
   NODE_ENV: production
   PGHOST: db
@@ -12,8 +10,8 @@ x-application-environment: &application
   PGPASSWORD: ${POSTGRES_PASSWORD:?required}
   SESSION_SECRET: ${SESSION_SECRET:?required}
   PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?required}
+  TAILSCALE_HTTP: ${TAILSCALE_HTTP:-false}
   ORIGIN: ${PUBLIC_SITE_URL:?required}
-  MEDIA_ROOT: /data/media
   BACKUP_STATUS_ROOT: /data/status
   BODY_SIZE_LIMIT: 110M
 services:
@@ -56,8 +54,8 @@ services:
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GITHUB_OWNER_ID: ${GITHUB_OWNER_ID:-}
-    ports: ["127.0.0.1:${SITE_PORT:-5180}:3000"]
-    volumes: ["${MEDIA_PATH:?required}:/data/media", "${STATUS_PATH:?required}:/data/status:ro"]
+    ports: ["${SITE_BIND_HOST:-127.0.0.1}:${SITE_PORT:-5180}:3000"]
+    volumes: ["${STATUS_PATH:?required}:/data/status:ro"]
     networks: [site-internal]
     depends_on: {db: {condition: service_healthy}}
     logging: *retained-logging
@@ -81,7 +79,6 @@ services:
     security_opt: [no-new-privileges:true]
     environment: *application
     command: [node, workers/scripts/schedule-worker.js]
-    volumes: ["${MEDIA_PATH:?required}:/data/media"]
     networks: [site-internal]
     depends_on: {db: {condition: service_healthy}}
     logging: *retained-logging

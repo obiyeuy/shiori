@@ -55,7 +55,7 @@ try {
     try {
       const set = await createBackupSet({
         pool,
-        mediaRoot: process.env.MEDIA_ROOT!,
+        mediaRoot: process.env.MEDIA_ROOT,
         backupRoot: root,
         encryptionKey: key,
         signingKey,

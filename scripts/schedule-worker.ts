@@ -1,8 +1,7 @@
 import { createDbPool } from '../src/lib/server/db/client.js';
 import { PublicationService } from '../src/lib/server/publish/service.js';
-import { runtimeConfigFromEnv } from '../src/lib/server/config.js';
 const pool = createDbPool();
-const service = new PublicationService(pool, runtimeConfigFromEnv().mediaRoot);
+const service = new PublicationService(pool);
 let stop = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let wake: (() => void) | undefined;

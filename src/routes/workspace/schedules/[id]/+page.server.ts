@@ -1,7 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { getDb } from '$lib/server/db/client';
 import { PublicationService } from '$lib/server/publish/service';
-import { runtimeConfigFromEnv } from '$lib/server/config';
 import { requireOwner } from '$lib/server/auth/require-owner';
 import type { PageServerLoad, Actions } from './$types';
 export const load: PageServerLoad = async (event) => {
@@ -22,7 +21,7 @@ export const actions: Actions = {
     const action = String(f.get('action'));
     if (!['cancel', 'retry', 'time', 'version'].includes(action)) return fail(400, { error: '未知操作' });
     try {
-      return await new PublicationService(getDb(), runtimeConfigFromEnv().mediaRoot).updateSchedule(
+      return await new PublicationService(getDb()).updateSchedule(
         event.params.id,
         Number(f.get('revision')),
         action as 'cancel' | 'retry' | 'time' | 'version',

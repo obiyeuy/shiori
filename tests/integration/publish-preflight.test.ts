@@ -1,6 +1,6 @@
 import { afterAll, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Pool } from 'pg';
@@ -53,9 +53,8 @@ async function readyMedia(root: string, variants: ('display' | 'original')[] = [
   ]);
   for (const variant of variants) {
     const fileKey = `${key}-${variant}.png`;
-    await writeFile(join(root, fileKey), bytes, { flag: 'wx', mode: 0o600 });
     await pool.query(
-      "INSERT INTO media_variants(media_key,variant,file_key,mime,bytes) VALUES($1,$2,$3,'image/png',$4)",
+      "INSERT INTO media_variants(media_key,variant,file_key,mime,bytes,provider,remote_key,remote_url,remote_album_id) VALUES($1,$2,NULL,'image/png',$4,'lsky',$3,'https://images.test/i/a.png',2)",
       [key, variant, fileKey, bytes.length]
     );
   }
@@ -214,6 +213,7 @@ it('reports description and unreadable display errors instead of authorizing the
   ]);
   await repo.saveDraft(id, { body: `![原件说明](media:${key}/original)` }, 1);
   expect((await new PublicationService(pool, root).runPreflight(id, 2)).ok).toBe(true);
+  await pool.query("UPDATE media_variants SET remote_url='invalid' WHERE media_key=$1", [key]);
   const unavailable = await new PublicationService(pool, '').runPreflight(id, 2);
   expect(unavailable.errors).toEqual([
     { field: 'body', message: `媒体 ${key} 指定文件不可读取；动画或附件请明确选择原文件公开` }

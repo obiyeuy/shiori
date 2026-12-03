@@ -1,87 +1,51 @@
-import { it, expect, afterAll, vi } from 'vitest';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { it, expect, afterAll } from 'vitest';
+import { access, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { testDatabase } from '../helpers/database.js';
-import { getTestDatabaseUrl } from '../../scripts/integration-database.mjs';
-import { MediaService } from '../../src/lib/server/media/service.js';
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const real = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...real, statfs: async (path: string) => ({ ...(await real.statfs(path)), blocks: 100, bavail: 50 }) };
-});
+import { testMediaService } from '../helpers/lsky.js';
 const pool = await testDatabase();
 afterAll(() => pool.end());
-it('retains originals, makes display variants, denies anonymous staged files and rejects traversal', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'personal-site-p1-media-'));
-  const service = new MediaService(pool, root);
-  const bytes = await sharp({ create: { width: 10, height: 10, channels: 4, background: '#fff' } })
+const makeBytes = () =>
+  sharp({ create: { width: 10, height: 10, channels: 4, background: '#fff' } })
     .png()
     .toBuffer();
-  const item = await service.stageUpload({ name: 'screenshot.png', bytes });
-  expect(item.state).toBe('pending');
-  await service.process(item.key);
-  expect((await service.get(item.key)).state).toBe('ready');
-  await expect(service.authorizeMedia(false, item.key, 'display')).rejects.toThrow(/未公开/);
-  const original = await service.authorizeMedia(true, item.key, 'original');
-  expect(await readFile(original.path)).toEqual(bytes);
-  await pool.query("UPDATE media_variants SET public_at=now() WHERE media_key=$1 AND variant='display'", [item.key]);
-  expect((await service.authorizeMedia(false, item.key, 'display')).mime).toBe('image/webp');
-  await expect(service.authorizeMedia(false, item.key, 'original')).rejects.toThrow(/未公开/);
-  await expect(service.authorizeMedia(true, '../x', 'original')).rejects.toThrow();
-});
-it('failed processing retains bytes for retry and serializes processors', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'personal-site-p1-retry-'));
-  const service = new MediaService(pool, root);
-  const bytes = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } })
-    .png()
-    .toBuffer();
-  const item = await service.stageUpload({ name: 'x.png', bytes });
-  await pool.query("UPDATE media SET state='failed',error='interrupted' WHERE key=$1", [item.key]);
-  await Promise.all([service.process(item.key), service.process(item.key)]);
-  expect((await service.get(item.key)).state).toBe('ready');
-  expect((await pool.query('SELECT * FROM media_variants WHERE media_key=$1', [item.key])).rowCount).toBe(2);
-});
-it('processes with a one-connection pool without nested-pool deadlock', async () => {
-  const { Pool } = await import('pg');
-  const single = new Pool({
-    connectionString: getTestDatabaseUrl(),
-    options: pool.options.options,
-    max: 1,
-    connectionTimeoutMillis: 150
-  });
+it('uploads an image without a local file and preserves logical publication authorization', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'site-no-local-images-'));
+  const originalRoot = process.env.MEDIA_ROOT;
+  process.env.MEDIA_ROOT = join(root, 'never-created');
   try {
-    const root = await mkdtemp(join(tmpdir(), 'personal-site-p1-single-'));
-    const service = new MediaService(single, root);
-    const bytes = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } })
-      .png()
-      .toBuffer();
-    const item = await service.stageUpload({ name: 'x.png', bytes });
-    await service.process(item.key);
-    expect((await service.get(item.key)).state).toBe('ready');
+    const service = testMediaService(pool);
+    const bytes = await makeBytes();
+    const item = await service.stageUpload({ name: 'screenshot.png', bytes });
+    expect(item.state).toBe('ready');
+    expect(item.url).toMatch(/^https:\/\/images\.test\/i\//);
+    await expect(access(process.env.MEDIA_ROOT)).rejects.toThrow();
+    const rows = (await pool.query('SELECT * FROM media_variants WHERE media_key=$1', [item.key])).rows;
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.file_key === null && r.provider === 'lsky' && r.remote_url === item.url)).toBe(true);
+    await expect(service.authorizeMedia(false, item.key, 'display')).rejects.toThrow(/未公开/);
+    expect((await service.authorizeMedia(true, item.key, 'original')).url).toBe(item.url);
+    await pool.query("UPDATE media_variants SET public_at=now() WHERE media_key=$1 AND variant='display'", [item.key]);
+    expect((await service.authorizeMedia(false, item.key, 'display')).url).toBe(item.url);
+    await expect(service.authorizeMedia(false, item.key, 'original')).rejects.toThrow(/未公开/);
+    await expect(service.authorizeMedia(true, '../x', 'original')).rejects.toThrow();
   } finally {
-    await single.end();
+    if (originalRoot === undefined) delete process.env.MEDIA_ROOT;
+    else process.env.MEDIA_ROOT = originalRoot;
   }
 });
-it('tracks draft, history and scheduled references without publishing their variants', async () => {
-  const { ContentRepository } = await import('../../src/lib/server/content/repository.js');
-  const { EditorService } = await import('../../src/lib/server/content/editor.js');
-  const service = new MediaService(pool, await mkdtemp(join(tmpdir(), 'personal-site-p1-reference-')));
-  const bytes = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#fff' } })
-    .png()
-    .toBuffer();
-  const media = await service.stageUpload({ name: 'x.png', bytes });
-  const repo = new ContentRepository(pool);
-  const id = await repo.createContent('article');
-  await repo.saveDraft(id, { title: 't', slug: 'ref', body: `![说明](media:${media.key})` }, 0);
-  const v = await new EditorService(pool).snapshot(id, 1, 'manual');
-  expect(
-    (await pool.query("SELECT * FROM media_references WHERE content_id=$1 AND scope='draft'", [id])).rowCount
-  ).toBe(1);
-  expect((await pool.query('SELECT * FROM media_references WHERE version_id=$1', [v])).rowCount).toBe(1);
-  expect(
-    (await pool.query('SELECT public_at FROM media_variants WHERE media_key=$1', [media.key])).rows.every(
-      (r) => r.public_at === null
-    )
-  ).toBe(true);
+it('failed remote uploads do not leave dangling media records', async () => {
+  const service = testMediaService(pool, async () => Response.json({ status: false, message: 'failure' }));
+  await expect(service.stageUpload({ name: 'remote-failure.png', bytes: await makeBytes() })).rejects.toThrow(
+    /上传失败/
+  );
+  expect((await pool.query("SELECT * FROM media WHERE name='remote-failure.png'")).rowCount).toBe(0);
+});
+it('requires image host configuration instead of silently falling back to disk', async () => {
+  const { MediaService } = await import('../../src/lib/server/media/service.js');
+  await expect(
+    new MediaService(pool).stageUpload({ name: 'missing-config.png', bytes: await makeBytes() })
+  ).rejects.toThrow(/配置图床/);
 });

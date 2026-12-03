@@ -36,7 +36,6 @@ services:
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-http://127.0.0.1:5173}
       ORIGIN: ${PUBLIC_SITE_URL:-http://127.0.0.1:5173}
       NODE_ENV: production
-      MEDIA_ROOT: /data/media
       BODY_SIZE_LIMIT: 110M
       NAVIDROME_URL: ${NAVIDROME_URL:-}
       NAVIDROME_ALLOW_INSECURE_HTTP: ${NAVIDROME_ALLOW_INSECURE_HTTP:-false}
@@ -45,7 +44,6 @@ services:
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GITHUB_OWNER_ID: ${GITHUB_OWNER_ID:-}
-    volumes: ["${MEDIA_ROOT_PATH:-./.local/media}:/data/media"]
     ports: ["127.0.0.1:${SITE_PORT:-5173}:3000"]
     depends_on:
       db: {condition: service_healthy}
@@ -65,8 +63,6 @@ services:
       SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-personal_site_session}
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-http://127.0.0.1:5173}
       NODE_ENV: production
-      MEDIA_ROOT: /data/media
-    volumes: ["${MEDIA_ROOT_PATH:-./.local/media}:/data/media"]
     depends_on:
       db: {condition: service_healthy}
 volumes:

@@ -17,6 +17,7 @@
     description="管理网站真正共享的内容、首页编排和外部连接。工作台界面保持固定，不读取公开站外观。"
   >
     {#snippet actions()}
+      <a class="secondary-action" href="/workspace/settings/image-host">图床设置 <span aria-hidden="true">→</span></a>
       <a class="secondary-action" href="/workspace/appearance">公开外观 <span aria-hidden="true">→</span></a>
       <a class="outline-action" href="/" target="_blank" rel="noopener noreferrer"
         >预览公开站 <span aria-hidden="true">↗</span></a
