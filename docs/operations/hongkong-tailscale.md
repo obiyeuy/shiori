@@ -34,6 +34,6 @@
 
 ## 部署记录
 
-2026-12-13 首次上线：镜像 `personal-site:no-db-20261213`（`linux/amd64`，代码提交 `b4708b6` 与 `126a402`，镜像 ID `sha256:c1ddc352192ccf0ad6e4d849b2aeaa7073897a3fd2627f2c667eea69b6c353a4`），内容提交 `a7b337e`（公开 2 篇、草稿 18 篇、收藏 4 篇、图片 35 张，校验通过）。运行内存约 87 MiB。Tailscale 入口桌面端（1384×900）与移动端（375×812）对 `/`、`/articles`、两篇长文、`/services`、`/search`、`/login`、404 页实测：字体违规、横向溢出、破图、失败请求与公网私有链接均为 0；控制台错误为 0（404 页主文档除外）。公网入口的私有路径均返回 `404`。网关修改前的 Caddyfile 保存在 `/opt/personal-site/release/gateway-pre-20261213/`。
+2026-12-13 首次上线：镜像 `personal-site:no-db-20261213`（`linux/amd64`，代码提交 `b4708b6` 与 `126a402`，镜像 ID `sha256:c1ddc352192ccf0ad6e4d849b2aeaa7073897a3fd2627f2c667eea69b6c353a4`），内容提交 `a7b337e`（公开 2 篇、草稿 18 篇、收藏 4 篇、图片 35 张，校验通过）。运行内存约 87 MiB。Tailscale 入口桌面端（1384×900）与移动端（375×812）对 `/`、`/articles`、两篇长文、`/services`、`/search`、`/login`、404 页实测：字体违规、横向溢出、破图、失败请求与公网私有链接均为 0；控制台错误为 0（404 页主文档除外）。公网入口的私有路径均返回 `404`。网关修改前的 Caddyfile 回退副本已在验收通过后删除。
 
 2026-12-13 腾讯云下线：经授权删除 `tx-vm` 上的 `personal-site-web`、`personal-site-db` 容器、`personal-site-db` 数据卷、`personal-site:*` 镜像与 `/opt/personal-site`（含旧内容 Git 仓库与回退材料，未下载到本机）；网关 Caddyfile 移除个人站的 `:15180` 监听配置与两个站点块，`service-ip-port80` 的 haproxy 移除 TLS 转发（HTTP 证书校验转发保留）；Termix 备份配置移除 `personal-site` 服务，Windows Restic 仓库中已有的历史保存点保留不动。同机其他服务（Termix、Navidrome、Immich、order-aggregator 等）运行正常，香港站经 Tailscale 调用 Navidrome 返回 `200`。公网 `8443` 需在华为云安全组放行入方向 TCP 后才能从外部访问。
