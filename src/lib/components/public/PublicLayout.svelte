@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dismissOnLeave } from './dismiss-on-leave';
+  import { onElementError } from '$lib/actions/media-events';
   import PersonalSpace from './PersonalSpace.svelte';
   import NavIcon from './NavIcon.svelte';
   import type { Snippet } from 'svelte';
@@ -35,6 +36,7 @@
     children,
     tools = false,
     hasPublicServices = false,
+    isOwner = false,
     publicTheme = defaultPublicTheme,
     siteName = '个人综合站',
     intro = '记录想法、分享作品，收藏日常。',
@@ -46,6 +48,7 @@
     children: Snippet;
     tools?: boolean;
     hasPublicServices?: boolean;
+    isOwner?: boolean;
     publicTheme?: PublicTheme;
     siteName?: string;
     intro?: string;
@@ -181,14 +184,14 @@
     ['/projects', '作品', 'projects'],
     ['/games', '小游戏', 'play']
   ];
-  const extraLinks = [
-    ['/clippings', '收藏', 'bookmark'],
+  const extraLinks = $derived([
+    ...(isOwner ? [['/clippings', '收藏', 'bookmark']] : []),
     ['/resources', '资源', 'resources'],
     ['/tags', '标签', 'tags'],
     ['/collections', '合集', 'series'],
     ['/series', '系列', 'series'],
     ['/about', '关于', 'about']
-  ];
+  ]);
   let moreOpen = $state(false);
 
   const section = $derived(
@@ -347,9 +350,13 @@
 >
   <div class="nav-inner">
     <a class="brand-profile" href="/" aria-label={`${siteName}首页`}
-      ><img src={avatarSrc} alt="站点头像" width="34" height="34" onerror={() => (avatarFallback = true)} /><span
-        class="brand-profile-copy"><strong>{siteName}</strong><small>记录、创作与小小日常</small></span
-      ></a
+      ><img
+        src={avatarSrc}
+        alt="站点头像"
+        width="34"
+        height="34"
+        use:onElementError={() => (avatarFallback = true)}
+      /><span class="brand-profile-copy"><strong>{siteName}</strong><small>记录、创作与小小日常</small></span></a
     >
     <nav class="desktop-nav" aria-label="主要导航">
       {#each links as [href, label, icon]}<a
@@ -377,7 +384,9 @@
                 onclick={() => (moreOpen = false)}><NavIcon name="tools" />服务</a
               >{/if}{#each extraLinks as [href, label, icon]}<a {href} onclick={() => (moreOpen = false)}
                 ><NavIcon name={icon} />{label}</a
-              >{/each}<a href="/login" onclick={() => (moreOpen = false)}><NavIcon name="settings" />登录</a>
+              >{/each}{#if isOwner}<a href="/workspace" onclick={() => (moreOpen = false)}
+                ><NavIcon name="settings" />工作台</a
+              >{:else}<a href="/login" onclick={() => (moreOpen = false)}><NavIcon name="settings" />登录</a>{/if}
           </div>{/if}
       </div>
     </nav>
@@ -493,7 +502,10 @@
             class:active={isActive(href)}
             aria-current={isActive(href) ? 'page' : undefined}
             onclick={closeMenu}><NavIcon name={icon} />{label}</a
-          >{/each}<a href="/login" onclick={closeMenu}><NavIcon name="settings" />登录</a>
+          >{/each}{#if isOwner}<a href="/workspace" onclick={closeMenu}><NavIcon name="settings" />工作台</a>{:else}<a
+            href="/login"
+            onclick={closeMenu}><NavIcon name="settings" />登录</a
+          >{/if}
       </div>
     </nav>{/if}
 </header>
@@ -522,7 +534,7 @@
     <div id="music-sidebar-slot"></div>
   </div>
   <div class="content-column">
-    {#if !home}<CategoryBar path={page.url.pathname} {hasPublicServices} />{/if}
+    {#if !home}<CategoryBar path={page.url.pathname} {hasPublicServices} {isOwner} />{/if}
     <div class="route-content" bind:this={contentRegion}>{@render children()}</div>
   </div>
   <aside class="context-column">
@@ -548,9 +560,10 @@
   <div class="footer-inner">
     <p class="footer-signature">把好奇心写成记录，把过程留给以后。</p>
     <nav aria-label="页脚导航">
-      <a href="/articles">文章</a><a href="/notes">笔记</a><a href="/projects">作品</a><a href="/games">小游戏</a><a
-        href="/clippings">收藏</a
-      >{#if hasPublicServices}<a href="/services">服务</a>{/if}<a href="/about">关于</a><a href="/rss.xml">RSS</a>
+      <a href="/articles">文章</a><a href="/notes">笔记</a><a href="/projects">作品</a><a href="/games">小游戏</a
+      >{#if isOwner}<a href="/clippings">收藏</a>{/if}{#if hasPublicServices}<a href="/services">服务</a>{/if}<a
+        href="/about">关于</a
+      ><a href="/rss.xml">RSS</a>
     </nav>
     <p class="muted">© {new Date().getFullYear()} {siteName}</p>
   </div>

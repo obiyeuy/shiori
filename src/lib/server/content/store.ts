@@ -43,6 +43,7 @@ export class ContentStore {
   readonly root: string;
   private snapshot?: ContentSnapshot;
   private pending?: Promise<ContentSnapshot>;
+  private bgRefresh?: Promise<ContentSnapshot>;
   private identity = '';
   private fingerprint = '';
   private lastCheck = -Infinity;
@@ -61,10 +62,37 @@ export class ContentStore {
   }
   private refresh(force: boolean): Promise<ContentSnapshot> {
     if (this.pending) return this.pending;
-    this.pending = this.load(force).finally(() => {
-      this.pending = undefined;
+    if (!force && this.snapshot && this.debounceMs > 0) {
+      const due = Date.now() - this.lastCheck >= this.debounceMs;
+      const promise = this.checkIdentityOrStale(due).finally(() => {
+        if (this.pending === promise) this.pending = undefined;
+      });
+      this.pending = promise;
+      return promise;
+    }
+    const promise = this.load(force).finally(() => {
+      if (this.pending === promise) this.pending = undefined;
     });
-    return this.pending;
+    this.pending = promise;
+    return promise;
+  }
+  private async checkIdentityOrStale(revalidate = false): Promise<ContentSnapshot> {
+    try {
+      const identity = await rootIdentity(this.root);
+      if (identity !== this.identity || this.snapshot?.warnings.some((warning) => warning.path === this.root)) {
+        return await this.load(false);
+      }
+    } catch {
+      return await this.load(false);
+    }
+    if (revalidate && !this.bgRefresh) {
+      this.bgRefresh = this.load(false)
+        .catch(() => this.snapshot!)
+        .finally(() => {
+          this.bgRefresh = undefined;
+        });
+    }
+    return this.snapshot!;
   }
   private async load(force: boolean): Promise<ContentSnapshot> {
     try {
@@ -93,6 +121,13 @@ export class ContentStore {
             if (attributes.draft) {
               draftsByType[type]++;
               continue;
+            }
+            if (attributes.date) {
+              const scheduledMs = new Date(attributes.date).getTime();
+              if (Number.isFinite(scheduledMs) && scheduledMs > Date.now()) {
+                draftsByType[type]++;
+                continue;
+              }
             }
             const asset: AssetDocument = { directory: file.directory, bundle: file.bundle, slug: file.slug, type };
             const cover = attributes.cover ?? (await discoverCover(asset));

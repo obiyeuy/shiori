@@ -15,8 +15,8 @@ const userFacingSearchErrors = new Set([
   '无效标签'
 ]);
 const searchFailureMessage = '搜索服务暂不可用，请保留条件后重试。';
-export const load: PageServerLoad = async ({ url, setHeaders }) => {
-  setHeaders({ 'cache-control': 'no-store' });
+export const load: PageServerLoad = async ({ url, setHeaders, locals }) => {
+  setHeaders({ 'cache-control': 'private, no-cache' });
   const input = {
     q: url.searchParams.get('q') ?? '',
     type: url.searchParams.getAll('type'),
@@ -53,5 +53,13 @@ export const load: PageServerLoad = async ({ url, setHeaders }) => {
       return { siteName: '个人综合站' };
     }
   })();
-  return { input, result, tags, hasTools, identity, siteUrl: runtimeConfigFromEnv().publicSiteUrl };
+  return {
+    input,
+    result,
+    tags,
+    hasTools,
+    isOwner: Boolean(locals?.owner),
+    identity,
+    siteUrl: runtimeConfigFromEnv().publicSiteUrl
+  };
 };

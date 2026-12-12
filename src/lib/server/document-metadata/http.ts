@@ -1,7 +1,30 @@
 import { maxDocumentBytes } from '../../document-metadata.js';
 import { processDocument } from './process.js';
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+const BODY_READ_TIMEOUT_MS = 30_000;
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 20;
+const MAX_RATE_KEYS = 2048;
+const rateBuckets = new Map<string, number[]>();
 let active = 0;
+
+function checkIpRateLimit(ip: string | undefined): number {
+  if (!ip) return 0;
+  const now = Date.now();
+  const cutoff = now - RATE_WINDOW_MS;
+  const recent = (rateBuckets.get(ip) ?? []).filter((ts) => ts > cutoff);
+  if (recent.length >= RATE_MAX_REQUESTS) {
+    rateBuckets.set(ip, recent);
+    return Math.max(1, Math.ceil((recent[0] + RATE_WINDOW_MS - now) / 1000));
+  }
+  recent.push(now);
+  if (!rateBuckets.has(ip) && rateBuckets.size >= MAX_RATE_KEYS) {
+    const oldest = rateBuckets.keys().next().value;
+    if (oldest) rateBuckets.delete(oldest);
+  }
+  rateBuckets.set(ip, recent);
+  return 0;
+}
 class RequestFailure extends Error {
   constructor(
     public status: number,
@@ -37,17 +60,36 @@ async function formData(request: Request) {
   if (!reader) throw new RequestFailure(400, '请选择文件');
   const chunks: Uint8Array[] = [];
   let size = 0;
+  const deadline = Date.now() + BODY_READ_TIMEOUT_MS;
   try {
     while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        await reader.cancel().catch(() => undefined);
+        throw new RequestFailure(408, '文件上传超时，请重试');
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const result = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new RequestFailure(408, '文件上传超时，请重试')), remaining);
+        })
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+      if (result.done) break;
+      size += result.value.byteLength;
       if (size > max) {
-        await reader.cancel();
+        await reader.cancel().catch(() => undefined);
         throw new RequestFailure(413, '文件不能超过 50 MiB');
       }
-      chunks.push(value);
+      chunks.push(result.value);
     }
+  } catch (error) {
+    if (error instanceof RequestFailure && error.status === 408) {
+      await reader.cancel().catch(() => undefined);
+    }
+    throw error;
   } finally {
     reader.releaseLock();
   }
@@ -57,8 +99,18 @@ async function formData(request: Request) {
     throw new RequestFailure(400, '文件上传表单无效，请重新选择文件');
   }
 }
-export async function metadataRequest(request: Request, mode: 'analyze' | 'write'): Promise<Response> {
+export async function metadataRequest(
+  request: Request,
+  mode: 'analyze' | 'write',
+  clientIp?: string
+): Promise<Response> {
   if (!sameOrigin(request)) return Response.json({ error: '请求来源无效' }, { status: 403, headers });
+  const retryAfter = checkIpRateLimit(clientIp);
+  if (retryAfter > 0)
+    return Response.json(
+      { error: '请求过于频繁，请稍后重试' },
+      { status: 429, headers: { ...headers, 'retry-after': String(retryAfter) } }
+    );
   if (active >= 2)
     return Response.json(
       { error: '正在处理其他文档，请稍后重试' },

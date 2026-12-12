@@ -2,6 +2,7 @@
   import { dateLabel } from './listing-utils';
   import NavIcon from './NavIcon.svelte';
   import { optimizedImage } from '$lib/theme/packs';
+  import { onElementError } from '$lib/actions/media-events';
   let {
     siteName,
     intro,
@@ -35,7 +36,7 @@
           alt="个人空间插画"
           width="260"
           height="220"
-          onerror={() => (portraitFallback = true)}
+          use:onElementError={() => (portraitFallback = true)}
         /></a
       >
       <div class="identity">

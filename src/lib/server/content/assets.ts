@@ -2,6 +2,7 @@ import { open, realpath, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { extname, relative as relativePath, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
@@ -127,6 +128,18 @@ export async function discoverCover(document: AssetDocument): Promise<string | u
       if (await assetPath(document, relative)) return relative;
     }
 }
+const MAX_SERVED_IMAGE_BYTES = 25 * 1024 * 1024;
+const MAX_META_CACHE = 1024;
+const imageMetaCache = new Map<string, { mime: string; etag: string }>();
+const sharpFormatMimes: Record<string, string> = {
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  avif: 'image/avif',
+  heif: 'image/avif'
+};
+
 export async function imageResponse(
   document: AssetDocument,
   raw: string,
@@ -140,41 +153,48 @@ export async function imageResponse(
   });
   const path = await assetPath(document, raw);
   if (!path) return new Response('Not Found', { status: 404, headers });
+  let handle: Awaited<ReturnType<typeof open>> | null = null;
+  let streamOwnsHandle = false;
   try {
-    await imageDimensions(path);
-    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-    let bytes: Buffer;
-    try {
-      const info = await handle.stat();
-      if (!info.isFile()) return new Response('Not Found', { status: 404, headers });
-      if ((await assetPath(document, raw)) !== path) return new Response('Not Found', { status: 404, headers });
-      bytes = await handle.readFile();
-    } finally {
-      await handle.close();
+    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const info = await handle.stat();
+    if (!info.isFile() || info.size <= 0 || info.size > MAX_SERVED_IMAGE_BYTES)
+      return new Response('Not Found', { status: 404, headers });
+    if ((await assetPath(document, raw)) !== path) return new Response('Not Found', { status: 404, headers });
+
+    const cacheKey = `${path}:${info.ino}:${info.size}:${info.mtimeMs}`;
+    let cached = imageMetaCache.get(cacheKey);
+    if (!cached) {
+      const metadata = await sharp(path).metadata();
+      const mime = sharpFormatMimes[metadata.format ?? ''];
+      if (!mime || !metadata.width || !metadata.height) return new Response('Not Found', { status: 404, headers });
+      const etag = `"${createHash('sha256').update(cacheKey).digest('hex').slice(0, 32)}"`;
+      if (imageMetaCache.size >= MAX_META_CACHE) {
+        const oldest = imageMetaCache.keys().next().value;
+        if (oldest) imageMetaCache.delete(oldest);
+      }
+      cached = { mime, etag };
+      imageMetaCache.set(cacheKey, cached);
     }
-    const metadata = await sharp(bytes).metadata();
-    const mime = (
-      {
-        jpeg: 'image/jpeg',
-        png: 'image/png',
-        webp: 'image/webp',
-        gif: 'image/gif',
-        avif: 'image/avif',
-        heif: 'image/avif'
-      } as Record<string, string>
-    )[metadata.format ?? ''];
-    if (!mime || !metadata.width || !metadata.height) return new Response('Not Found', { status: 404, headers });
-    headers.set('Content-Type', mime);
-    const etag = `"${createHash('sha256').update(bytes).digest('hex')}"`;
-    headers.set('ETag', etag);
+
+    headers.set('Content-Type', cached.mime);
+    headers.set('ETag', cached.etag);
     const matches = request.headers
       .get('if-none-match')
       ?.split(',')
       .map((value) => value.trim().replace(/^W\//, ''));
-    if (matches?.includes(etag) || matches?.includes('*')) return new Response(null, { status: 304, headers });
-    headers.set('Content-Length', String(bytes.length));
-    return new Response(request.method === 'HEAD' ? null : new Uint8Array(bytes), { headers });
+    if (matches?.includes(cached.etag) || matches?.includes('*')) return new Response(null, { status: 304, headers });
+    headers.set('Content-Length', String(info.size));
+    if (request.method === 'HEAD') return new Response(null, { headers });
+
+    streamOwnsHandle = true;
+    const nodeStream = handle.createReadStream({ autoClose: true });
+    return new Response(Readable.toWeb(nodeStream) as ReadableStream, { headers });
   } catch {
     return new Response('Not Found', { status: 404, headers });
+  } finally {
+    if (handle && !streamOwnsHandle) {
+      await handle.close().catch(() => undefined);
+    }
   }
 }

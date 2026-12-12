@@ -12,6 +12,7 @@
   <PublicLayout
     tools={page.data.hasTools}
     hasPublicServices={page.data.hasPublicServices}
+    isOwner={Boolean(page.data.isOwner)}
     publicTheme={identity?.publicTheme}
     siteName={identity?.siteName}
     intro={identity?.intro}

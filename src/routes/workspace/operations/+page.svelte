@@ -4,8 +4,8 @@
   let { data } = $props();
   const streams: Record<(typeof data.records)[number]['key'], { title: string; description: string }> = {
     'content-sync': {
-      title: '内容同步（坚果云）',
-      description: '坚果云 site-content/ 中的 Markdown 与图片同步到服务器内容目录的最近结果。'
+      title: '内容部署（Git / 同步）',
+      description: '内容仓库中的 Markdown 与图片推送或同步到服务器并完成校验切槽的最近结果。'
     },
     'server-backup': { title: '服务器备份', description: '站点数据库备份任务的最近结果。' },
     'mac-receipt': { title: 'Mac 异地副本', description: '本地异地副本的接收与校验回执。' },

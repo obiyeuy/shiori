@@ -4,6 +4,7 @@
   import { scenePullState, sceneGesture } from './scene-pull';
   import { shouldTypeHomeTitle, type SceneMode } from './scene-motion';
   import { optimizedImage, optimizedSrcset } from '$lib/theme/packs';
+  import { onElementError } from '$lib/actions/media-events';
   export type Banner = {
     desktop: string | null;
     mobile: string | null;
@@ -211,7 +212,7 @@
         width="1590"
         height="2250"
         style:object-position={focus}
-        onerror={() => (failed = true)}
+        use:onElementError={() => (failed = true)}
       />
     </picture>{/if}
   <div class="shade"></div>

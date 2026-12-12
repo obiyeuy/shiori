@@ -9,6 +9,7 @@
   } from './listing-utils';
   import { publicHref, publicLabels, publicPaths, type PublicCard, type PublicRow } from '$lib/content/public';
   import NavIcon from './NavIcon.svelte';
+  import { onElementError } from '$lib/actions/media-events';
   import ContentIllustration from './ContentIllustration.svelte';
   import type { CardCover } from './demo-content-covers';
   let {
@@ -74,7 +75,7 @@
               width="224"
               height="176"
               loading="lazy"
-              onerror={() => (failedCovers[cover.src] = true)}
+              use:onElementError={() => (failedCovers[cover.src] = true)}
             /></a
           >
         {:else if fullWidth}

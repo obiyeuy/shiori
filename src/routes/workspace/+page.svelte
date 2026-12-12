@@ -49,7 +49,7 @@
   <PageHeading
     title="站点概览"
     eyebrow="WORKSPACE / OVERVIEW"
-    description="内容以 Markdown 写在坚果云，同步到服务器后自动上线。"
+    description="内容以 Markdown 存放在本地 Git 内容库，推送到服务器后校验并原子上线。"
   >
     {#snippet actions()}
       <form
@@ -110,7 +110,7 @@
             <p class="eyebrow">LIBRARY</p>
             <h2>内容库分布</h2>
           </div>
-          <span class="summary-sub">来源：坚果云 site-content/</span>
+          <span class="summary-sub">来源：Git 内容库（personal-site-content）</span>
         </div>
         <div class="type-list">
           {#each typeRows as row (row.type)}

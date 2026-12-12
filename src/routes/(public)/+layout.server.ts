@@ -7,8 +7,8 @@ import { getPublicServices } from '$lib/server/public-services';
 import { getContentStore } from '$lib/server/content/store';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ setHeaders }) => {
-  setHeaders({ 'cache-control': 'no-store' });
+export const load: LayoutServerLoad = async ({ setHeaders, locals }) => {
+  setHeaders({ 'cache-control': 'private, no-cache' });
   const db = getDb();
   const [identity, snapshot, services, studio] = await Promise.all([
     siteIdentity(db),
@@ -21,6 +21,7 @@ export const load: LayoutServerLoad = async ({ setHeaders }) => {
     identity,
     hasTools: builtinTools.length > 0 || snapshot.documents.some((document) => document.row.type === 'tool'),
     hasPublicServices: services.length > 0,
+    isOwner: Boolean(locals.owner),
     themeStudio: {
       packs: studio.packs,
       activePublicThemeId: studio.activePublicPack.id,

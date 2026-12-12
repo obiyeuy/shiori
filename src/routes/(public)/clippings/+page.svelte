@@ -84,7 +84,7 @@
         <p>
           {data.facets.count
             ? '换一个关键词，或清除筛选条件。'
-            : '把收藏的 Markdown 放进坚果云 site-content/clippings/ 目录，同步到服务器后会出现在这里。'}
+            : '把收藏的 Markdown 放进 personal-site-content/clippings/ 目录并推送后，会自动出现在这里。'}
         </p>
         {#if data.facets.count}<a class="saved-button" href="/clippings">查看全部收藏</a>{/if}
       </div>{/each}

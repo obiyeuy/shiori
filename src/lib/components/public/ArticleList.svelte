@@ -1,5 +1,6 @@
 <script lang="ts">
   import NavIcon from './NavIcon.svelte';
+  import { onElementError } from '$lib/actions/media-events';
   import { demoContentCovers } from './demo-content-covers';
   import {
     coverFor,
@@ -29,7 +30,7 @@
             src={cover.src}
             alt=""
             loading="lazy"
-            onerror={() => (failed[cover.src] = true)}
+            use:onElementError={() => (failed[cover.src] = true)}
           />{/if}
         <span class="article-copy">
           <span class="article-kicker"

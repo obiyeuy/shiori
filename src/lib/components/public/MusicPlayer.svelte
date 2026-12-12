@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { onElementError } from '$lib/actions/media-events';
   import { afterNavigate } from '$app/navigation';
   import {
     filterTracks,
@@ -253,7 +254,7 @@
     }}
     onwaiting={() => (buffering = true)}
     oncanplay={() => (buffering = false)}
-    onerror={audioError}
+    use:onElementError={audioError}
     onended={next}
   ></audio>
 {/if}
@@ -264,7 +265,7 @@
         alt=""
         width="160"
         height="160"
-        onerror={() => (failedCover = track.coverUrl ?? '')}
+        use:onElementError={() => (failedCover = track.coverUrl ?? '')}
       />{:else}<span class="disc"><NavIcon name="music" size={large ? 36 : 18} /></span>{/if}
   </span>
 {/snippet}

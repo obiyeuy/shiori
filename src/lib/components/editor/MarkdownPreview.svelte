@@ -3,7 +3,67 @@
   import './markdown-content.css';
   let { html }: { html: string } = $props();
   let host: HTMLDivElement;
+  let dialog: HTMLDialogElement;
   let sequence = 0;
+  type LightboxImage = { src: string; alt: string; width: number; height: number };
+  let gallery = $state<LightboxImage[]>([]);
+  let activeIndex = $state(-1);
+  const activeImage = $derived(activeIndex >= 0 ? (gallery[activeIndex] ?? null) : null);
+
+  function openLightbox(target: HTMLImageElement) {
+    if (!host || !dialog) return;
+    const imgs = Array.from(host.querySelectorAll<HTMLImageElement>('img')).filter((img) => {
+      if (img.closest('a[href]')) return false;
+      const src = img.currentSrc || img.getAttribute('src') || '';
+      return Boolean(src);
+    });
+    const idx = imgs.indexOf(target);
+    if (idx < 0) return;
+    gallery = imgs.map((img) => ({
+      src: img.currentSrc || img.getAttribute('src') || '',
+      alt: (img.getAttribute('alt') || '').trim(),
+      width: img.naturalWidth || Number(img.getAttribute('width')) || 0,
+      height: img.naturalHeight || Number(img.getAttribute('height')) || 0
+    }));
+    activeIndex = idx;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function closeLightbox() {
+    activeIndex = -1;
+    if (dialog?.open) dialog.close();
+  }
+
+  function stepLightbox(delta: number) {
+    if (gallery.length <= 1 || activeIndex < 0) return;
+    activeIndex = (activeIndex + delta + gallery.length) % gallery.length;
+  }
+
+  function handleContentClick(event: MouseEvent) {
+    const target = event.target;
+    if (!(target instanceof HTMLImageElement)) return;
+    if (target.closest('a[href]')) return;
+    openLightbox(target);
+  }
+
+  function lightboxTrigger(node: HTMLElement) {
+    node.addEventListener('click', handleContentClick);
+    return {
+      destroy() {
+        node.removeEventListener('click', handleContentClick);
+      }
+    };
+  }
+
+  function handleDialogKeydown(event: KeyboardEvent) {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      stepLightbox(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      stepLightbox(1);
+    }
+  }
   $effect(() => {
     void html;
     const current = ++sequence;
@@ -104,7 +164,47 @@
   }
 </script>
 
-<div class="markdown markdown-content" bind:this={host}>{@html html}</div>
+<div class="markdown markdown-content" bind:this={host} use:lightboxTrigger>{@html html}</div>
+
+<dialog
+  class="image-lightbox"
+  bind:this={dialog}
+  aria-label="图片放大预览"
+  onclose={() => (activeIndex = -1)}
+  onkeydown={handleDialogKeydown}
+  onclick={(event) => {
+    if (event.target === dialog) closeLightbox();
+  }}
+>
+  {#if activeImage}
+    <div class="lightbox-frame">
+      <div class="lightbox-bar">
+        <span class="lightbox-meta">
+          {#if gallery.length > 1}<span>{activeIndex + 1} / {gallery.length}</span>{/if}
+          {#if activeImage.width && activeImage.height}<span>{activeImage.width} × {activeImage.height}</span>{/if}
+        </span>
+        <div class="lightbox-actions">
+          <a class="lightbox-btn" href={activeImage.src} target="_blank" rel="noopener noreferrer">原图 ↗</a>
+          <button class="lightbox-btn" type="button" onclick={closeLightbox} aria-label="关闭预览">关闭</button>
+        </div>
+      </div>
+      <div class="lightbox-stage">
+        {#if gallery.length > 1}
+          <button class="lightbox-nav prev" type="button" onclick={() => stepLightbox(-1)} aria-label="上一张图片"
+            >‹</button
+          >
+        {/if}
+        <img src={activeImage.src} alt={activeImage.alt} />
+        {#if gallery.length > 1}
+          <button class="lightbox-nav next" type="button" onclick={() => stepLightbox(1)} aria-label="下一张图片"
+            >›</button
+          >
+        {/if}
+      </div>
+      {#if activeImage.alt}<p class="lightbox-caption">{activeImage.alt}</p>{/if}
+    </div>
+  {/if}
+</dialog>
 
 <style>
   .markdown :global(.code-block) {
@@ -183,7 +283,123 @@
   .markdown :global(.code-block code) {
     font: inherit;
   }
+  .markdown :global(img) {
+    cursor: zoom-in;
+  }
+  .markdown :global(a img) {
+    cursor: pointer;
+  }
+  .image-lightbox {
+    max-width: min(96vw, 1360px);
+    max-height: 94vh;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #f6f8fc;
+    overflow: visible;
+  }
+  .image-lightbox::backdrop {
+    background: rgba(11, 15, 25, 0.84);
+    backdrop-filter: blur(8px);
+  }
+  .lightbox-frame {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(18, 22, 34, 0.94);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+  .lightbox-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font: 500 0.82rem/1 var(--font-display);
+  }
+  .lightbox-meta {
+    display: inline-flex;
+    gap: 10px;
+    color: rgba(240, 244, 252, 0.76);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+  }
+  .lightbox-actions {
+    display: inline-flex;
+    gap: 8px;
+  }
+  .lightbox-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #f6f8fc;
+    font: 500 0.8rem/1 var(--font-display);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .lightbox-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .lightbox-stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lightbox-stage img {
+    display: block;
+    max-width: min(90vw, 1280px);
+    max-height: 78vh;
+    width: auto;
+    height: auto;
+    border-radius: 10px;
+    object-fit: contain;
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .lightbox-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 40px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 50%;
+    background: rgba(18, 22, 34, 0.72);
+    color: #fff;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .lightbox-nav:hover {
+    background: rgba(18, 22, 34, 0.92);
+  }
+  .lightbox-nav.prev {
+    left: 10px;
+  }
+  .lightbox-nav.next {
+    right: 10px;
+  }
+  .lightbox-caption {
+    margin: 0;
+    text-align: center;
+    color: rgba(240, 244, 252, 0.88);
+    font: 400 0.86rem/1.5 var(--font-display);
+  }
   @media (max-width: 760px) {
+    .lightbox-frame {
+      padding: 8px;
+      border-radius: 12px;
+    }
+    .lightbox-stage img {
+      max-width: 92vw;
+      max-height: 74vh;
+    }
     .markdown :global(.code-copy) {
       width: 44px;
       min-width: 44px;

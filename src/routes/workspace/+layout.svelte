@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { onElementError } from '$lib/actions/media-events';
   import { page } from '$app/state';
   import type { Snippet } from 'svelte';
   import NavIcon from '$lib/components/public/NavIcon.svelte';
@@ -215,7 +216,13 @@
 <div class="workspace-shell" data-backdrop={backdropStrength}>
   <div class="workspace-atmosphere" aria-hidden="true">
     {#if backdropStrength !== 'minimal'}
-      <img class="atmosphere-artwork" src={bgSrc} alt="" decoding="async" onerror={() => (bgFallback = true)} />
+      <img
+        class="atmosphere-artwork"
+        src={bgSrc}
+        alt=""
+        decoding="async"
+        use:onElementError={() => (bgFallback = true)}
+      />
     {/if}
     <div class="atmosphere-veil"></div>
   </div>
@@ -224,7 +231,14 @@
 
   <header class="mobile-header">
     <a class="mobile-brand" href="/workspace">
-      <img class="brand-avatar" src={avatarSrc} alt="" width="34" height="34" onerror={() => (avatarFallback = true)} />
+      <img
+        class="brand-avatar"
+        src={avatarSrc}
+        alt=""
+        width="34"
+        height="34"
+        use:onElementError={() => (avatarFallback = true)}
+      />
       <div class="mobile-title"><span>WORKSPACE</span><strong>{siteName}</strong></div>
     </a>
     <button
@@ -271,7 +285,7 @@
             alt=""
             width="40"
             height="40"
-            onerror={() => (avatarFallback = true)}
+            use:onElementError={() => (avatarFallback = true)}
           />
         </span>
         <span class="brand-copy">
@@ -316,7 +330,7 @@
             alt=""
             width="30"
             height="30"
-            onerror={() => (avatarFallback = true)}
+            use:onElementError={() => (avatarFallback = true)}
           />
           <strong>{siteName}</strong>
         </div>

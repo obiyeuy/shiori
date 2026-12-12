@@ -55,7 +55,7 @@
     {:else}<div class="saved-empty">
         <NavIcon name="bookmark" size={28} />
         <h2>这份收藏还没有正文</h2>
-        <p>在坚果云 site-content/clippings/ 中补充 Markdown 正文，同步后会自动显示。</p>
+        <p>在 personal-site-content/clippings/ 中补充 Markdown 正文并推送后会自动显示。</p>
       </div>{/if}
   </article>
   {#if replies.length}<section id="saved-replies" class="saved-replies" aria-labelledby="saved-replies-title">

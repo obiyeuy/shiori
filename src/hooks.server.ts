@@ -65,6 +65,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   const authPath = /^\/(login|logout|auth)(\/|$)/.test(path);
   event.locals.owner = null;
   if (!privatePath && !authPath) {
+    const config = runtimeConfigFromEnv();
+    const token = event.cookies.get(config.sessionCookieName);
+    if (token) {
+      event.locals.owner = await resolveSession(getDb(), token).catch(() => null);
+    }
     return applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:');
   }
   const config = runtimeConfigFromEnv();

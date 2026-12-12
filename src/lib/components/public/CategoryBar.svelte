@@ -1,12 +1,16 @@
 <script lang="ts">
-  let { path, hasPublicServices = false }: { path: string; hasPublicServices?: boolean } = $props();
+  let {
+    path,
+    hasPublicServices = false,
+    isOwner = false
+  }: { path: string; hasPublicServices?: boolean; isOwner?: boolean } = $props();
   const categories = $derived([
     ['/', '首页'],
     ['/articles', '文章'],
     ['/notes', '笔记'],
     ['/moments', '动态'],
     ['/projects', '作品'],
-    ['/clippings', '收藏'],
+    ...(isOwner ? [['/clippings', '收藏']] : []),
     ['/games', '小游戏'],
     ...(hasPublicServices ? [['/services', '服务']] : [])
   ]);
