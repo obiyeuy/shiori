@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { compactSource, readSource } from '../helpers/source';
+import { PUBLIC_SHELL_SOURCES, compactSource, readSource, readSources } from '../helpers/source';
+import { getMobileMenuGroups } from '../../src/lib/content/public-nav';
 
 const scene = readSource('src/lib/components/public/SceneBanner.svelte', 'utf8');
-const layout = readSource('src/lib/components/public/PublicLayout.svelte', 'utf8');
+const layout = readSources(PUBLIC_SHELL_SOURCES);
 const list = readSource('src/lib/components/public/ContentList.svelte', 'utf8');
 const homePage = readSource('src/routes/(public)/+page.svelte', 'utf8');
 
@@ -31,9 +32,9 @@ describe('homepage visual and interaction baseline', () => {
     expect(scene).toContain('setTimeout(typeNext');
   });
   it('provides a clear public login entry and grouped mobile navigation', () => {
-    expect(layout).toContain('href="/login"');
-    expect(layout).toContain('内容');
-    expect(layout).toContain('站点');
+    const groups = getMobileMenuGroups({ isOwner: false });
+    expect(groups.map((group) => group.label)).toEqual(['内容', '展示', '站点']);
+    expect(groups.flatMap((group) => group.links).map((link) => link.href)).toContain('/login');
   });
   it('returns focus to menu triggers and exposes empty content state', () => {
     expect(layout).toContain('menuButton?.focus()');

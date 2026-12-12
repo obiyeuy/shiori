@@ -62,7 +62,6 @@
   --font-accent: 'Space Grotesk', 'LXGW WenKai', 'Songti SC', serif;
   --font-mono: 'JetBrains Mono', 'DM Mono', 'LXGW WenKai', monospace;
   font-family: var(--font-body);
-  color-scheme: light;
 
   --palette-hue: 262;
   --palette-chroma: 0.145;
@@ -70,49 +69,86 @@
      blue hues are perceptually lighter and need 50%. */
   --tone-lightness: 51%;
   --tone: oklch(var(--tone-lightness) var(--palette-chroma) var(--palette-hue));
-  --primary: var(--tone);
-  --focus: oklch(44% var(--palette-chroma) var(--palette-hue));
-  --on-primary: #ffffff;
+
+  /*
+   * Light/dark palette, written once. Every scheme-dependent token has the form
+   *   --token: var(--dark-palette, <light value>) var(--light-palette, <dark value>);
+   * Exactly one switch holds a single space and the other is `initial` (guaranteed-invalid):
+   *   light → --light-palette: ' ', --dark-palette: initial  ⇒ "<light value> "
+   *   dark  → --dark-palette: ' ', --light-palette: initial  ⇒ " <dark value>"
+   * The switches are flipped by the color-scheme rules below; never set them elsewhere.
+   */
+  --light-palette: ;
+  --dark-palette: initial;
+  color-scheme: light;
+
+  --primary: var(--dark-palette, var(--tone)) var(--light-palette, oklch(78% var(--palette-chroma) var(--palette-hue)));
+  --focus: var(--dark-palette, oklch(44% var(--palette-chroma) var(--palette-hue)))
+    var(--light-palette, oklch(84% var(--palette-chroma) var(--palette-hue)));
+  --on-primary: var(--dark-palette, #ffffff) var(--light-palette, #151421);
 
   /* Clean, low-chroma luminous surfaces so any anime hue stays crisp and never looks muddy. */
-  --canvas: oklch(97.5% 0.008 var(--palette-hue));
-  --surface: oklch(99.2% 0.005 var(--palette-hue));
-  --surface-raised: #ffffff;
-  --soft: oklch(94.8% 0.022 var(--palette-hue));
-  --soft-strong: oklch(89% 0.045 var(--palette-hue));
+  --canvas: var(--dark-palette, oklch(97.5% 0.008 var(--palette-hue)))
+    var(--light-palette, oklch(17% 0.015 var(--palette-hue)));
+  --surface: var(--dark-palette, oklch(99.2% 0.005 var(--palette-hue)))
+    var(--light-palette, oklch(22% 0.016 var(--palette-hue)));
+  --surface-raised: var(--dark-palette, #ffffff) var(--light-palette, oklch(26% 0.018 var(--palette-hue)));
+  --soft: var(--dark-palette, oklch(94.8% 0.022 var(--palette-hue)))
+    var(--light-palette, oklch(29% 0.028 var(--palette-hue)));
+  --soft-strong: var(--dark-palette, oklch(89% 0.045 var(--palette-hue)))
+    var(--light-palette, oklch(37% 0.045 var(--palette-hue)));
   --workspace: var(--canvas);
 
-  --text: oklch(23% 0.016 var(--palette-hue));
-  --muted: oklch(48% 0.018 var(--palette-hue));
-  --line: oklch(90% 0.014 var(--palette-hue));
-  --border: oklch(82% 0.022 var(--palette-hue));
+  --text: var(--dark-palette, oklch(23% 0.016 var(--palette-hue)))
+    var(--light-palette, oklch(94% 0.01 var(--palette-hue)));
+  --muted: var(--dark-palette, oklch(48% 0.018 var(--palette-hue)))
+    var(--light-palette, oklch(72% 0.016 var(--palette-hue)));
+  --line: var(--dark-palette, oklch(90% 0.014 var(--palette-hue)))
+    var(--light-palette, oklch(33% 0.018 var(--palette-hue)));
+  --border: var(--dark-palette, oklch(82% 0.022 var(--palette-hue)))
+    var(--light-palette, oklch(42% 0.024 var(--palette-hue)));
   /* Form controls need ≥3:1 against their surface (WCAG 1.4.11); --line/--border are decorative. */
-  --control-border: oklch(64% 0.03 var(--palette-hue));
+  --control-border: var(--dark-palette, oklch(64% 0.03 var(--palette-hue)))
+    var(--light-palette, oklch(56% 0.03 var(--palette-hue)));
 
-  --error: #cf3655;
-  --warning: #a86b11;
-  --success: #1f7a53;
+  --error: var(--dark-palette, #cf3655) var(--light-palette, #ff7a95);
+  --warning: var(--dark-palette, #a86b11) var(--light-palette, #f0be67);
+  --success: var(--dark-palette, #1f7a53) var(--light-palette, #6bd4a2);
   --error-soft: color-mix(in srgb, var(--error) 11%, transparent);
   --warning-soft: color-mix(in srgb, var(--warning) 12%, transparent);
   --success-soft: color-mix(in srgb, var(--success) 11%, transparent);
   --primary-soft: color-mix(in srgb, var(--primary) 12%, transparent);
 
-  --glass-bg: rgba(255, 255, 255, 0.78);
-  --glass-bg-strong: rgba(255, 255, 255, 0.9);
-  --glass-bg-subtle: rgba(255, 255, 255, 0.56);
-  --glass-border: rgba(255, 255, 255, 0.72);
-  --glass-line: color-mix(in srgb, var(--text) 9%, transparent);
+  --glass-bg: var(--dark-palette, rgba(255, 255, 255, 0.78)) var(--light-palette, rgba(24, 24, 36, 0.74));
+  --glass-bg-strong: var(--dark-palette, rgba(255, 255, 255, 0.9)) var(--light-palette, rgba(28, 28, 42, 0.88));
+  --glass-bg-subtle: var(--dark-palette, rgba(255, 255, 255, 0.56)) var(--light-palette, rgba(24, 24, 36, 0.52));
+  --glass-border: var(--dark-palette, rgba(255, 255, 255, 0.72)) var(--light-palette, rgba(255, 255, 255, 0.11));
+  --glass-line: var(--dark-palette, color-mix(in srgb, var(--text) 9%, transparent))
+    var(--light-palette, rgba(255, 255, 255, 0.09));
   --glass-blur: 18px;
-  --glass-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 10px 30px -12px rgba(24, 22, 42, 0.1),
-    0 2px 8px -2px rgba(24, 22, 42, 0.05);
+  --glass-shadow: var(
+      --dark-palette,
+      0 1px 0 rgba(255, 255, 255, 0.75) inset,
+      0 10px 30px -12px rgba(24, 22, 42, 0.1),
+      0 2px 8px -2px rgba(24, 22, 42, 0.05)
+    )
+    var(
+      --light-palette,
+      0 1px 0 rgba(255, 255, 255, 0.07) inset,
+      0 14px 36px -14px rgba(0, 0, 0, 0.48),
+      0 2px 10px -2px rgba(0, 0, 0, 0.25)
+    );
 
-  --panel-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.76));
-  --content-card: rgba(255, 255, 255, 0.9);
-  --card-line: color-mix(in srgb, var(--text) 9%, transparent);
+  --panel-bg: var(--dark-palette, linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.76)))
+    var(--light-palette, linear-gradient(145deg, rgba(32, 31, 48, 0.88), rgba(24, 24, 36, 0.78)));
+  --content-card: var(--dark-palette, rgba(255, 255, 255, 0.9)) var(--light-palette, rgba(28, 28, 42, 0.84));
+  --card-line: var(--dark-palette, color-mix(in srgb, var(--text) 9%, transparent))
+    var(--light-palette, rgba(255, 255, 255, 0.1));
 
-  --shadow-sm: 0 6px 20px -6px rgba(24, 22, 42, 0.08);
-  --shadow-md: 0 20px 48px -16px rgba(24, 22, 42, 0.16);
+  --shadow-sm: var(--dark-palette, 0 6px 20px -6px rgba(24, 22, 42, 0.08))
+    var(--light-palette, 0 8px 24px -6px rgba(0, 0, 0, 0.34));
+  --shadow-md: var(--dark-palette, 0 20px 48px -16px rgba(24, 22, 42, 0.16))
+    var(--light-palette, 0 22px 54px -12px rgba(0, 0, 0, 0.52));
   --radius-sm: 11px;
   --radius-md: 18px;
   --radius-lg: 26px;
@@ -142,83 +178,18 @@ html[data-color='graphite'] {
   --palette-chroma: 0.03;
 }
 
+/* Dark palette: follows the system unless the visitor forced light, or is forced explicitly. */
 @media (prefers-color-scheme: dark) {
   html:not([data-theme='light']) {
+    --light-palette: initial;
+    --dark-palette: ;
     color-scheme: dark;
-    --primary: oklch(78% var(--palette-chroma) var(--palette-hue));
-    --focus: oklch(84% var(--palette-chroma) var(--palette-hue));
-    --on-primary: #151421;
-
-    --canvas: oklch(17% 0.015 var(--palette-hue));
-    --surface: oklch(22% 0.016 var(--palette-hue));
-    --surface-raised: oklch(26% 0.018 var(--palette-hue));
-    --soft: oklch(29% 0.028 var(--palette-hue));
-    --soft-strong: oklch(37% 0.045 var(--palette-hue));
-    --workspace: var(--canvas);
-
-    --text: oklch(94% 0.01 var(--palette-hue));
-    --muted: oklch(72% 0.016 var(--palette-hue));
-    --line: oklch(33% 0.018 var(--palette-hue));
-    --border: oklch(42% 0.024 var(--palette-hue));
-    --control-border: oklch(56% 0.03 var(--palette-hue));
-
-    --error: #ff7a95;
-    --warning: #f0be67;
-    --success: #6bd4a2;
-
-    --glass-bg: rgba(24, 24, 36, 0.74);
-    --glass-bg-strong: rgba(28, 28, 42, 0.88);
-    --glass-bg-subtle: rgba(24, 24, 36, 0.52);
-    --glass-border: rgba(255, 255, 255, 0.11);
-    --glass-line: rgba(255, 255, 255, 0.09);
-    --glass-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 14px 36px -14px rgba(0, 0, 0, 0.48),
-      0 2px 10px -2px rgba(0, 0, 0, 0.25);
-
-    --panel-bg: linear-gradient(145deg, rgba(32, 31, 48, 0.88), rgba(24, 24, 36, 0.78));
-    --content-card: rgba(28, 28, 42, 0.84);
-    --card-line: rgba(255, 255, 255, 0.1);
-    --shadow-sm: 0 8px 24px -6px rgba(0, 0, 0, 0.34);
-    --shadow-md: 0 22px 54px -12px rgba(0, 0, 0, 0.52);
   }
 }
-
 html[data-theme='dark'] {
+  --light-palette: initial;
+  --dark-palette: ;
   color-scheme: dark;
-  --primary: oklch(78% var(--palette-chroma) var(--palette-hue));
-  --focus: oklch(84% var(--palette-chroma) var(--palette-hue));
-  --on-primary: #151421;
-
-  --canvas: oklch(17% 0.015 var(--palette-hue));
-  --surface: oklch(22% 0.016 var(--palette-hue));
-  --surface-raised: oklch(26% 0.018 var(--palette-hue));
-  --soft: oklch(29% 0.028 var(--palette-hue));
-  --soft-strong: oklch(37% 0.045 var(--palette-hue));
-  --workspace: var(--canvas);
-
-  --text: oklch(94% 0.01 var(--palette-hue));
-  --muted: oklch(72% 0.016 var(--palette-hue));
-  --line: oklch(33% 0.018 var(--palette-hue));
-  --border: oklch(42% 0.024 var(--palette-hue));
-  --control-border: oklch(56% 0.03 var(--palette-hue));
-
-  --error: #ff7a95;
-  --warning: #f0be67;
-  --success: #6bd4a2;
-
-  --glass-bg: rgba(24, 24, 36, 0.74);
-  --glass-bg-strong: rgba(28, 28, 42, 0.88);
-  --glass-bg-subtle: rgba(24, 24, 36, 0.52);
-  --glass-border: rgba(255, 255, 255, 0.11);
-  --glass-line: rgba(255, 255, 255, 0.09);
-  --glass-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 14px 36px -14px rgba(0, 0, 0, 0.48), 0 2px 10px -2px rgba(0, 0, 0, 0.25);
-
-  --panel-bg: linear-gradient(145deg, rgba(32, 31, 48, 0.88), rgba(24, 24, 36, 0.78));
-  --content-card: rgba(28, 28, 42, 0.84);
-  --card-line: rgba(255, 255, 255, 0.1);
-  --shadow-sm: 0 8px 24px -6px rgba(0, 0, 0, 0.34);
-  --shadow-md: 0 22px 54px -12px rgba(0, 0, 0, 0.52);
 }
 
 html {
@@ -519,26 +490,13 @@ html[data-motion='reduced'] * {
   animation: none !important;
 }
 
-/* Private workspace surface tokens: harmonize with active theme pack while staying crisp and readable. */
+/* Private workspace surface aliases kept for workspace pages and their documented contract. */
 .workspace-shell {
   --workspace-canvas: var(--canvas);
   --workspace-sidebar: var(--glass-bg-strong);
   --workspace-surface: var(--glass-bg);
-  --workspace-surface-raised: var(--glass-bg-strong);
-  --workspace-soft: var(--soft);
-  --workspace-soft-strong: var(--soft-strong);
   --workspace-text: var(--text);
-  --workspace-muted: var(--muted);
-  --workspace-line: var(--glass-line);
-  --workspace-border: var(--border);
   --workspace-accent: var(--primary);
-  --workspace-accent-strong: var(--focus);
-  --workspace-on-accent: var(--on-primary);
-  --workspace-error: var(--error);
-  --workspace-warning: var(--warning);
-  --workspace-success: var(--success);
-  --workspace-shadow: var(--glass-shadow);
-  --workspace: var(--canvas);
   display: block;
   min-height: 100dvh;
   background: var(--canvas);

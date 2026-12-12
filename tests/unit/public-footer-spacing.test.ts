@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { parse, type AST } from 'svelte/compiler';
 
-const layoutPath = 'src/lib/components/public/PublicLayout.svelte';
+const layoutPath = 'src/lib/components/public/PublicFooter.svelte';
 // Read-only red check: use HEAD without reverting protected working-tree changes.
 const layout =
   process.env.PUBLIC_FOOTER_BASELINE === 'HEAD'
@@ -75,15 +75,15 @@ function finalFooterLinkMinHeight(source: string, width: number) {
 }
 
 describe('mobile public footer spacing', () => {
-  it.each([320, 375, 480, 760])('keeps the final mobile padding-bottom at %ipx after shorthand cascade', (width) => {
+  it.each([320, 375, 480, 767])('keeps the final mobile padding-bottom at %ipx after shorthand cascade', (width) => {
     expect(finalFooterPaddingBottom(layout, width)).toBe('calc(110px + env(safe-area-inset-bottom))');
   });
 
-  it.each([761, 1440])('retains the desktop footer spacing at %ipx', (width) => {
+  it.each([768, 1440])('retains the desktop footer spacing at %ipx', (width) => {
     expect(finalFooterPaddingBottom(layout, width)).toBe('24px');
   });
 
-  it.each([320, 375, 480, 760])('gives mobile footer links a 44px touch target at %ipx', (width) => {
+  it.each([320, 375, 480, 767])('gives mobile footer links a 44px touch target at %ipx', (width) => {
     expect(finalFooterLinkMinHeight(layout, width)).toBe('44px');
   });
 

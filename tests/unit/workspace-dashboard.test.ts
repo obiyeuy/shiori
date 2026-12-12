@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { WORKSPACE_SHELL_SOURCES, readRawSources } from '../helpers/source';
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 describe('workspace dashboard information architecture', () => {
   it('organizes the private navigation around the overview, site settings, and operations', () => {
-    const layout = source('src/routes/workspace/+layout.svelte');
+    const layout = readRawSources(WORKSPACE_SHELL_SOURCES);
     expect(layout).toContain("label: '工作台'");
     expect(layout).toContain("label: '站点与主题'");
     expect(layout).toContain("label: '系统与安全'");

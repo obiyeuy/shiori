@@ -1,33 +1,27 @@
 <script lang="ts">
+  import { CATEGORY_BAR_ABOUT, getCategoryBarLinks, isPublicPathActive } from '$lib/content/public-nav';
+
   let {
     path,
     hasPublicServices = false,
     isOwner = false
   }: { path: string; hasPublicServices?: boolean; isOwner?: boolean } = $props();
-  const categories = $derived([
-    ['/', '首页'],
-    ['/articles', '文章'],
-    ['/notes', '笔记'],
-    ['/moments', '动态'],
-    ['/projects', '作品'],
-    ...(isOwner ? [['/clippings', '收藏']] : []),
-    ['/games', '小游戏'],
-    ...(hasPublicServices ? [['/services', '服务']] : [])
-  ]);
-  const active = (href: string) => path === href || (href !== '/' && path.startsWith(`${href}/`));
+  const categories = $derived(getCategoryBarLinks({ isOwner, hasPublicServices }));
+  const active = (href: string) => isPublicPathActive(path, href);
 </script>
 
 <nav class="category-bar" aria-label="内容分类">
-  {#each categories as [href, label]}<a
+  {#each categories as { href, label } (href)}<a
       {href}
       class:active={active(href)}
       aria-current={active(href) ? 'page' : undefined}>{label}</a
     >{/each}
   <a
     class="category-more"
-    href="/about"
-    class:active={active('/about')}
-    aria-current={active('/about') ? 'page' : undefined}>关于我 <span aria-hidden="true">↗</span></a
+    href={CATEGORY_BAR_ABOUT.href}
+    class:active={active(CATEGORY_BAR_ABOUT.href)}
+    aria-current={active(CATEGORY_BAR_ABOUT.href) ? 'page' : undefined}
+    >{CATEGORY_BAR_ABOUT.label} <span aria-hidden="true">↗</span></a
   >
 </nav>
 

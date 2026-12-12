@@ -1,8 +1,8 @@
-import { readSource } from '../helpers/source';
+import { WORKSPACE_SHELL_SOURCES, readSource, readSources } from '../helpers/source';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const source = readSource(resolve(process.cwd(), 'src/routes/workspace/+layout.svelte'), 'utf8');
+const source = readSources(WORKSPACE_SHELL_SOURCES);
 
 describe('workspace visual background', () => {
   it('keeps the operational surface readable over a dynamic theme atmosphere', () => {

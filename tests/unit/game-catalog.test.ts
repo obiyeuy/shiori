@@ -38,7 +38,7 @@ describe('game catalog', () => {
   it('gives each game a cover and runs every page outside the public site chrome', () => {
     const cover = readFileSync('src/lib/components/public/games/GameCover.svelte', 'utf8');
     for (const game of games) expect(cover, game.slug).toContain(`'${game.slug}'`);
-    const layout = readFileSync('src/routes/+layout.svelte', 'utf8');
+    const layout = readFileSync('src/routes/(public)/+layout.svelte', 'utf8');
     expect(layout).toContain("startsWith('/(public)/games/')");
   });
 });

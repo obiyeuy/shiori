@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { WORKSPACE_SHELL_SOURCES, readRawSources } from '../helpers/source';
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 describe('workspace visual boundary', () => {
   it('exposes the shared theme and font controls inside the workspace shell', () => {
-    const layout = source('src/routes/workspace/+layout.svelte');
+    const layout = readRawSources(WORKSPACE_SHELL_SOURCES);
     const tokens = source('src/lib/components/ui/tokens.css');
     expect(layout).toContain('workspace-shell');
     expect(layout).toContain('workspace-theme-popover');
