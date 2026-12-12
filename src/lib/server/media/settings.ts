@@ -100,6 +100,8 @@ export function prepareImageHostSettings(
 }
 
 export async function testImageHost(config: LskyConfig, request: typeof fetch = fetch) {
+  // One overall budget for all album pages, so a slow host cannot hold the request for minutes.
+  const deadline = AbortSignal.timeout(20_000);
   try {
     for (let page = 1; page <= 10; page++) {
       const url = new URL('albums', config.uploadUrl);
@@ -107,7 +109,7 @@ export async function testImageHost(config: LskyConfig, request: typeof fetch = 
       const response = await request(url, {
         headers: { authorization: `Bearer ${config.token}`, accept: 'application/json' },
         redirect: 'error',
-        signal: AbortSignal.timeout(10_000)
+        signal: AbortSignal.any([deadline, AbortSignal.timeout(10_000)])
       });
       const result = await response.json();
       if (!response.ok || result.status !== true || !Array.isArray(result.data?.data)) break;

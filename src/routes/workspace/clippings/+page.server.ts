@@ -1,4 +1,5 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { ZodError } from 'zod';
 import { requireOwner } from '$lib/server/auth/require-owner';
 import { getDb } from '$lib/server/db/client';
 import { ClippingService } from '$lib/server/clippings/service';
@@ -18,7 +19,12 @@ export const load: PageServerLoad = async (event) => {
     archived: params.get('archived') === 'yes',
     page: Number(params.get('page') || 1)
   };
-  return { ...(await new ClippingService(getDb()).list(filter)), filter };
+  try {
+    return { ...(await new ClippingService(getDb()).list(filter)), filter };
+  } catch (cause) {
+    if (cause instanceof ZodError) throw error(400, '筛选条件无效，请重新选择');
+    throw cause;
+  }
 };
 export const actions: Actions = {
   import: async (event) => {
