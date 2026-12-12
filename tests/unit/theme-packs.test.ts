@@ -87,6 +87,31 @@ describe('theme pack hardening', () => {
     expect(isSafeThemeImageUrl('/media/private/abc?variant=display')).toBe(false);
   });
 
+  it('repairs a stored pack whose image URLs became invalid instead of dropping it', () => {
+    const legacy = {
+      ...customPack,
+      id: 'legacy-pack',
+      images: {
+        ...customPack.images,
+        heroBanner: '/media/private/abc?variant=display',
+        heroBannerMobile: 'https://img.example/a (1).jpg'
+      }
+    };
+    const parsed = parseThemeStudioConfig({
+      activePublicThemeId: 'legacy-pack',
+      activeWorkspaceThemeId: 'makeine-summer',
+      workspaceBackdrop: 'soft',
+      allowVisitorSwitch: true,
+      customPacks: [legacy]
+    });
+    expect(parsed.activePublicThemeId).toBe('legacy-pack');
+    const pack = parsed.customPacks[0];
+    expect(pack.name).toBe('保留');
+    expect(isSafeThemeImageUrl(pack.images.heroBanner)).toBe(true);
+    expect(pack.images.heroBannerMobile).toBeUndefined();
+    expect(pack.images.avatar).toBe(customPack.images.avatar);
+  });
+
   it('keeps valid custom packs when one stored pack is invalid', () => {
     const parsed = parseThemeStudioConfig({
       activePublicThemeId: 'ok-pack',

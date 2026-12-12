@@ -11,9 +11,12 @@ if (process.argv.includes('--once')) {
   }
 } else {
   const loop = scheduleLoopForPool(pool);
+  let stopping = false;
   for (const signal of ['SIGINT', 'SIGTERM'])
     process.on(signal, async () => {
+      if (stopping) return;
+      stopping = true;
       await loop.stop();
-      await pool.end();
+      await pool.end().catch(() => undefined);
     });
 }

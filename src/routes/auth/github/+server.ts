@@ -8,6 +8,8 @@ import { safeReturnPath } from '$lib/server/auth/csrf.js';
 export const GET: RequestHandler = async ({ cookies, url, getClientAddress }) => {
   const config = runtimeConfigFromEnv();
   if (!config.github) throw error(503, 'GitHub 登录尚未配置');
+  // GitHub always returns to the canonical origin; start there so the state cookie is readable.
+  if (url.origin !== config.publicSiteUrl) throw redirect(303, `${config.publicSiteUrl}${url.pathname}${url.search}`);
   if (!(await allowLogin(getDb(), getClientAddress(), 'github', 10, config.sessionSecret)))
     throw error(429, '请稍后重试');
   const attempt = await beginOAuth(getDb());

@@ -52,6 +52,10 @@ services:
       # the request origin therefore follows the entrance instead of a single fixed ORIGIN.
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
+      # Caddy overwrites X-Forwarded-For with the peer it sees; take that one entry as the client
+      # address so login rate limits are per visitor instead of one bucket for everyone.
+      ADDRESS_HEADER: x-forwarded-for
+      XFF_DEPTH: 1
       # Scheduled publishing runs inside the web process; the separate scheduler service is optional.
       SCHEDULE_IN_PROCESS: ${SCHEDULE_IN_PROCESS:-true}
       NAVIDROME_URL: ${NAVIDROME_URL:-}

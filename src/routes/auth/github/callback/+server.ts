@@ -12,8 +12,9 @@ export const GET: RequestHandler = async ({ url, cookies, locals }) => {
   const state = url.searchParams.get('state') ?? '';
   const saved = cookies.get('oauth_state') ?? '';
   const next = safeReturnPath(cookies.get('oauth_next') ?? null);
-  cookies.delete('oauth_state', { path: '/auth/github' });
-  cookies.delete('oauth_next', { path: '/auth/github' });
+  const secure = url.protocol === 'https:';
+  cookies.delete('oauth_state', { path: '/auth/github', secure });
+  cookies.delete('oauth_next', { path: '/auth/github', secure });
   try {
     const binding = (
       await getDb().query('SELECT binding_session_id FROM oauth_attempts WHERE state_digest=$1', [

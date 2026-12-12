@@ -5,7 +5,8 @@ export function createDbPool(config: PoolConfig = {}): Pool {
   const pool = new Pool({
     ...(runtime.databaseParameters ?? { connectionString: runtime.databaseUrl }),
     ssl: runtime.databaseSsl ? { rejectUnauthorized: true } : undefined,
-    max: 5,
+    // Public pages run up to ~8 queries concurrently and the schedule loop shares this process.
+    max: 10,
     connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 30000,
     ...config

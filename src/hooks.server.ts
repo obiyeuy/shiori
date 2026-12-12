@@ -49,7 +49,14 @@ function localAliasRedirect(event: Parameters<Handle>[0]['event'], canonical: st
 export const init: ServerInit = () => {
   if (process.env.SCHEDULE_IN_PROCESS !== 'true') return;
   const loop = scheduleLoopForPool(getDb());
-  process.once('SIGTERM', () => void loop.stop());
+  // adapter-node emits this after it stops accepting requests. Close the pool too: idle clients would
+  // otherwise keep the process alive past Docker's stop grace period.
+  process.once('sveltekit:shutdown', async () => {
+    await loop.stop();
+    await getDb()
+      .end()
+      .catch(() => undefined);
+  });
 };
 export const handle: Handle = async ({ event, resolve }) => {
   let path: string;

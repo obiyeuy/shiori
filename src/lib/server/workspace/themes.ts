@@ -6,6 +6,7 @@ import { readPublicTheme } from './identity.js';
 import { requireWorkspaceSession } from './service.js';
 import { z } from 'zod';
 import {
+  BUILTIN_THEME_PACKS,
   DEFAULT_THEME_STUDIO_CONFIG,
   isSafeExternalLink,
   isSafeThemeImageUrl,
@@ -66,6 +67,25 @@ export const themeStudioConfigSchema = z.object({
   customPacks: z.array(themePackSchema).max(20)
 });
 
+const REQUIRED_IMAGE_SLOTS = ['heroBanner', 'avatar', 'profileCard', 'workspaceBg', 'loginHero'] as const;
+const OPTIONAL_IMAGE_SLOTS = ['heroBannerMobile'] as const;
+
+/**
+ * Image URL rules may tighten over time (e.g. private media, characters unsafe in CSS url()).
+ * Replace only the offending images with the built-in artwork instead of discarding the whole pack.
+ */
+function repairPackImages(pack: unknown): unknown {
+  if (!pack || typeof pack !== 'object') return pack;
+  const raw = pack as Record<string, unknown>;
+  const images = { ...((raw.images as Record<string, unknown> | undefined) ?? {}) };
+  const fallback =
+    BUILTIN_THEME_PACKS.find((builtin) => builtin.id === raw.id)?.images ?? BUILTIN_THEME_PACKS[0].images;
+  const valid = (value: unknown) => typeof value === 'string' && isSafeThemeImageUrl(value);
+  for (const slot of REQUIRED_IMAGE_SLOTS) if (!valid(images[slot])) images[slot] = fallback[slot];
+  for (const slot of OPTIONAL_IMAGE_SLOTS) if (images[slot] && !valid(images[slot])) delete images[slot];
+  return { ...raw, images };
+}
+
 /**
  * Parse stored config field by field. A single invalid pack (e.g. after a schema tightening) must not
  * reset everything, because the next save would then permanently overwrite all custom packs.
@@ -82,10 +102,12 @@ export function parseThemeStudioConfig(value: unknown): ThemeStudioConfig {
   const packs = Array.isArray(raw.customPacks) ? raw.customPacks.slice(0, 20) : [];
   const customPacks = packs.flatMap((pack) => {
     const result = themePackSchema.safeParse(pack);
-    return result.success ? [result.data] : [];
+    if (result.success) return [result.data];
+    const repaired = themePackSchema.safeParse(repairPackImages(pack));
+    return repaired.success ? [repaired.data] : [];
   });
   if (customPacks.length !== packs.length)
-    console.warn(`[theme] dropped ${packs.length - customPacks.length} invalid stored theme pack(s)`);
+    console.warn(`[theme] dropped ${packs.length - customPacks.length} unrecoverable stored theme pack(s)`);
   return {
     activePublicThemeId: field('activePublicThemeId'),
     activeWorkspaceThemeId: field('activeWorkspaceThemeId'),
