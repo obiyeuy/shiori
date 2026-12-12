@@ -1,3 +1,5 @@
+> 历史文档：2026-12-13 起个人站已迁至香港服务器且不再使用数据库，见 [香港服务器与 Tailscale 部署](hongkong-tailscale.md)。本文仅保留腾讯云时期的部署记录。
+
 # 腾讯云与 Tailscale 部署
 
 当前代码已移除数据库运行依赖，Compose 仅保留网站进程。部署新镜像前须设置 `OWNER_PASSWORD_DIGEST`（原有 Argon2 摘要）或 GitHub 站长凭据，并把内网入口写入 `PRIVATE_SITE_ORIGINS`。公网入口不提供登录和工作台；GitHub 回调使用当前私有入口。配置文件随镜像打包，生产主题页不能保存。
