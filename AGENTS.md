@@ -2,7 +2,7 @@
 
 ## 页面修改后的验收入口
 
-- 正式运行环境在腾讯云 `tx-vm`（通过 Termix 管理）：Tailscale 入口 `http://100.127.175.51:5180`（容器 `personal-site-web`），公网 HTTPS 入口经 Caddy 转发到 `personal-site-web-public`。影响页面外观、交互或内容展示的修改，以这里的实际页面为验收依据。
+- 正式运行环境在腾讯云 `tx-vm`（通过 Termix 管理）：单个网站容器 `personal-site-web`（仅监听 `127.0.0.1:5181`），经 Caddy 提供公网 `https://49.233.199.110:80` 与 Tailscale `http://100.127.175.51:5180` 两个入口。影响页面外观、交互或内容展示的修改，以这里的实际页面为验收依据。
 - 部署流程、镜像摘要、回退材料与备份见 [腾讯云与 Tailscale 部署](docs/operations/tencent-tailscale.md)：在本机构建 `linux/amd64` 镜像，传输后以不可变摘要更新，并保留回退材料；需要迁移时显式执行。部署前先确认服务器磁盘余量。
 - 本机 Docker 只用于临时测试，不再作为验收入口；任务结束后可整体删除本机测试容器、镜像与测试数据库卷。不要把宿主机 Vite 预览或本机容器画面当作线上部署结果。
 - 不直接使用 `sh ops/site.sh deploy`：该分支包含 `--remove-orphans` 和旧镜像清理步骤。服务器上不得执行 `down`、`prune`、批量镜像清理或数据库/媒体清理。
