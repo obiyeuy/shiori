@@ -14,7 +14,8 @@ try {
     '0007_service_http_entries',
     '0008_lsky_media',
     '0009_web_clippings',
-    '0010_clipping_import'
+    '0010_clipping_import',
+    '0011_public_read_indexes'
   ]) {
     const sql = await readFile(new URL(`../drizzle/${name}.sql`, import.meta.url), 'utf8');
     console.log(name, await applyMigration(pool, name, sql));

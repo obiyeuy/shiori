@@ -17,10 +17,18 @@ export function readPublicTheme(value: unknown): PublicTheme {
   return parsed.success ? parsed.data : defaultPublicTheme;
 }
 export async function siteIdentity(pool: Pool) {
-  const banner = (await pool.query("SELECT value FROM site_settings WHERE key='banner'")).rows[0]?.value as
+  // One round trip for the three settings every public page needs.
+  const rows = (
+    await pool.query<{ key: string; value: unknown }>(
+      "SELECT key, value FROM site_settings WHERE key IN ('banner','identity','public_theme')"
+    )
+  ).rows;
+  const setting = (key: string) => rows.find((row) => row.key === key)?.value;
+  const banner = setting('banner') as
     { desktop: string | null; mobile: string | null; x: number; y: number; credit: string; source: string } | undefined;
-  const raw = (await pool.query("SELECT value FROM site_settings WHERE key='identity'")).rows[0]?.value;
-  const publicTheme = (await pool.query("SELECT value FROM site_settings WHERE key='public_theme'")).rows[0]?.value;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- free-form JSON, validated field by field below
+  const raw = setting('identity') as any;
+  const publicTheme = setting('public_theme');
   const status =
     typeof raw?.status?.text === 'string' && raw.status.text.trim()
       ? {

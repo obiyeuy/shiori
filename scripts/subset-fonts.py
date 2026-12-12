@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DEST = ROOT / "static/fonts/wenkai-v1"
 CSS = ROOT / "src/lib/components/ui/fonts.css"
 MANIFEST = DEST / "manifest.json"
+# Full source fonts live outside static/ so they are not shipped to visitors (~68 MB).
+FONT_SOURCES = ROOT / "assets/font-sources"
 SOURCES = {400: "LXGWWenKai-Regular.ttf", 700: "LXGWWenKai-Medium.ttf"}
 
 
@@ -30,7 +32,7 @@ def ranges(points):
 
 
 def generate_weight(weight):
-    source = ROOT / "static/fonts" / SOURCES[weight]
+    source = FONT_SOURCES / SOURCES[weight]
     font = TTFont(source)
     remaining = set(font.getBestCmap())
     counts = Counter()
@@ -76,7 +78,7 @@ def generate_weight(weight):
 
 def verify(entries):
     for weight, source in SOURCES.items():
-        expected = set(TTFont(ROOT / "static/fonts" / source).getBestCmap())
+        expected = set(TTFont(FONT_SOURCES / source).getBestCmap())
         seen = set()
         for entry in (e for e in entries if e["weight"] == weight):
             actual = set(TTFont(DEST / entry["file"]).getBestCmap())

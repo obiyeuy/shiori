@@ -128,14 +128,6 @@ export async function publicDetailNavigation(
   type: PublicType,
   seriesId?: string | null
 ): Promise<PublicDetailNavigation> {
-  const memberships = (
-    await pool.query<{ id: string; name: string; kind: 'series' | 'collection' }>(
-      `SELECT s.id,s.name,s.kind FROM series_members m JOIN series s ON s.id=m.series_id WHERE m.content_id=$1 AND s.status='public' ORDER BY s.name`,
-      [id]
-    )
-  ).rows;
-  const membership = memberships.find((s) => s.kind === 'series' && s.id === seriesId);
-  const fields = 'p.content_id,p.type,p.slug,p.title,p.summary';
   const neighbors = async (join: string, where: string, order: string, params: unknown[]) => {
     const { rows } = await pool.query(
       `WITH ordered AS (SELECT p.content_id,count(*) OVER() total,lag(jsonb_build_object('content_id',p.content_id,'type',p.type,'slug',p.slug,'title',p.title,'summary',p.summary)) OVER(ORDER BY ${order}) previous,lead(jsonb_build_object('content_id',p.content_id,'type',p.type,'slug',p.slug,'title',p.title,'summary',p.summary)) OVER(ORDER BY ${order}) next FROM ${currentPublic} ${join} WHERE ${where}) SELECT * FROM ordered WHERE content_id=$1`,
@@ -144,7 +136,22 @@ export async function publicDetailNavigation(
     return rows[0] as
       { total: string; previous: PublicNavigationItem | null; next: PublicNavigationItem | null } | undefined;
   };
-  const sameType = await neighbors('', 'p.type=$2', 'c.first_published_at DESC,c.id', [type]);
+  // Memberships, same-type neighbours and related items are independent: run them together.
+  // Only the series neighbours depend on the membership result.
+  const [membershipRows, sameType, relatedRows] = await Promise.all([
+    pool.query<{ id: string; name: string; kind: 'series' | 'collection' }>(
+      `SELECT s.id,s.name,s.kind FROM series_members m JOIN series s ON s.id=m.series_id WHERE m.content_id=$1 AND s.status='public' ORDER BY s.name`,
+      [id]
+    ),
+    neighbors('', 'p.type=$2', 'c.first_published_at DESC,c.id', [type]),
+    pool.query<PublicNavigationItem>(
+      `SELECT p.content_id,p.type,p.slug,p.title,p.summary FROM ${currentPublic} JOIN version_tags vt ON vt.version_id=p.version_id WHERE p.content_id<>$1 AND vt.tag_id IN (SELECT own.tag_id FROM version_tags own JOIN content_items ci ON ci.public_version_id=own.version_id WHERE ci.id=$1) GROUP BY p.content_id,c.first_published_at ORDER BY count(*) DESC,c.first_published_at DESC,p.content_id LIMIT 3`,
+      [id]
+    )
+  ]);
+  const memberships = membershipRows.rows;
+  const related = relatedRows.rows;
+  const membership = memberships.find((s) => s.kind === 'series' && s.id === seriesId);
   const seriesNeighbors = membership
     ? await neighbors('JOIN series_members m ON m.content_id=c.id', 'm.series_id=$2', 'm.position,c.id', [
         membership.id
@@ -153,12 +160,6 @@ export async function publicDetailNavigation(
   const excluded = new Set([id, seriesNeighbors?.previous?.content_id, seriesNeighbors?.next?.content_id]);
   const previous = sameType?.previous && !excluded.has(sameType.previous.content_id) ? sameType.previous : null;
   const next = sameType?.next && !excluded.has(sameType.next.content_id) ? sameType.next : null;
-  const related = (
-    await pool.query<PublicNavigationItem>(
-      `SELECT ${fields} FROM ${currentPublic} JOIN version_tags vt ON vt.version_id=p.version_id WHERE p.content_id<>$1 AND vt.tag_id IN (SELECT own.tag_id FROM version_tags own JOIN content_items ci ON ci.public_version_id=own.version_id WHERE ci.id=$1) GROUP BY p.content_id,c.first_published_at ORDER BY count(*) DESC,c.first_published_at DESC,p.content_id LIMIT 3`,
-      [id]
-    )
-  ).rows;
   return {
     memberships,
     series:

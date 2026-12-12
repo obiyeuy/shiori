@@ -1,5 +1,4 @@
 <script lang="ts">
-  import DOMPurify from 'dompurify';
   import 'katex/dist/katex.min.css';
   import './markdown-content.css';
   let { html }: { html: string } = $props();
@@ -73,7 +72,8 @@
     }
     const blocks = host.querySelectorAll<HTMLElement>('.mermaid-block');
     if (!blocks.length) return;
-    const { default: mermaid } = await import('mermaid');
+    // Both are only needed when the document actually contains diagrams.
+    const [{ default: mermaid }, { default: DOMPurify }] = await Promise.all([import('mermaid'), import('dompurify')]);
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',

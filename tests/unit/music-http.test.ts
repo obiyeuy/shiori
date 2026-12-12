@@ -3,6 +3,11 @@ vi.mock('$env/dynamic/private', () => ({
   env: { NAVIDROME_URL: 'https://music.invalid', NAVIDROME_USER: 'test-user', NAVIDROME_PASSWORD: 'test-password' }
 }));
 vi.mock('$lib/server/music/navidrome', () => import('../../src/lib/server/music/navidrome'));
+// The playlist cache has its own tests; here every request should reach the (stubbed) upstream.
+vi.mock('$lib/server/music/playlist-cache', async () => {
+  const { listSongs } = await import('../../src/lib/server/music/navidrome');
+  return { cachedSongs: () => listSongs() };
+});
 import { GET as playlist } from '../../src/routes/api/music/playlist/+server';
 import { GET as stream } from '../../src/routes/api/music/stream/[id]/+server';
 import { GET as cover } from '../../src/routes/api/music/cover/[id]/+server';

@@ -7,9 +7,9 @@ export const load: PageServerLoad = async ({ params, url }) => {
   const item = await getPublicDetail(getDb(), 'resource', params.slug);
   if (!item) throw error(404, '内容不存在');
   if ('redirect' in item) throw redirect(308, item.redirect);
-  return {
-    item,
-    navigation: await publicDetailNavigation(getDb(), item.content_id, 'resource', url.searchParams.get('series')),
-    giscus: item.payload.commentsEnabled === true ? await publicGiscusConfig(getDb()) : null
-  };
+  const [navigation, giscus] = await Promise.all([
+    publicDetailNavigation(getDb(), item.content_id, 'resource', url.searchParams.get('series')),
+    item.payload.commentsEnabled === true ? publicGiscusConfig(getDb()) : null
+  ]);
+  return { item, navigation, giscus };
 };
