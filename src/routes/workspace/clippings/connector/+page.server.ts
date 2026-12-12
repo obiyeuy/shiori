@@ -19,7 +19,7 @@ export const load: PageServerLoad = async (event) => {
     last_used_at: Date | null;
     revoked_at: Date | null;
   }[];
-  return { tokens, siteUrl: runtimeConfigFromEnv().publicSiteUrl, reauthenticatedAt: owner.reauthenticatedAt };
+  return { tokens, siteUrl: runtimeConfigFromEnv().adminSiteUrl, reauthenticatedAt: owner.reauthenticatedAt };
 };
 export const actions: Actions = {
   create: async (event) => {

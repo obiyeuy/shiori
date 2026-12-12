@@ -1,8 +1,9 @@
-import { error, type Handle } from '@sveltejs/kit';
+import { error, type Handle, type ServerInit } from '@sveltejs/kit';
 import { runtimeConfigFromEnv } from './lib/server/config.js';
 import { getDb } from './lib/server/db/client.js';
 import { resolveSession } from './lib/server/auth/service.js';
 import { verifyCsrf } from './lib/server/auth/session.js';
+import { scheduleLoopForPool } from './lib/server/publish/schedule-loop.js';
 // Page CSP (including frame-ancestors) comes from kit.csp in svelte.config.js.
 // X-Frame-Options still covers non-HTML responses and older browsers.
 const sharedHeaders = {
@@ -44,6 +45,12 @@ function localAliasRedirect(event: Parameters<Handle>[0]['event'], canonical: st
     headers: { ...privateHeaders, location: `${canonical}${event.url.pathname}${event.url.search}` }
   });
 }
+// Run scheduled publishing inside the web process instead of a separate worker container.
+export const init: ServerInit = () => {
+  if (process.env.SCHEDULE_IN_PROCESS !== 'true') return;
+  const loop = scheduleLoopForPool(getDb());
+  process.once('SIGTERM', () => void loop.stop());
+};
 export const handle: Handle = async ({ event, resolve }) => {
   let path: string;
   try {
@@ -59,11 +66,15 @@ export const handle: Handle = async ({ event, resolve }) => {
     return applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:');
   }
   const config = runtimeConfigFromEnv();
-  const aliasRedirect = localAliasRedirect(event, config.publicSiteUrl);
+  // With a separate admin origin (e.g. Tailscale), owner pages do not exist on the public entrance.
+  if (config.adminSiteUrl !== config.publicSiteUrl && event.url.origin !== config.adminSiteUrl) {
+    return new Response('Not Found', { status: 404, headers: privateHeaders });
+  }
+  const aliasRedirect = localAliasRedirect(event, config.adminSiteUrl);
   if (aliasRedirect) return aliasRedirect;
   if (
     !['GET', 'HEAD', 'OPTIONS'].includes(event.request.method) &&
-    !verifyCsrf(event.request.headers.get('origin'), config.publicSiteUrl)
+    !verifyCsrf(event.request.headers.get('origin'), config.adminSiteUrl)
   ) {
     return new Response('请求来源无效', { status: 403, headers: privateHeaders });
   }

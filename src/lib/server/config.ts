@@ -17,6 +17,9 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   BACKUP_STATUS_ROOT: z.string().default('./.local/backup-status'),
   PUBLIC_SITE_URL: z.string().url().default('http://127.0.0.1:5173'),
+  // Optional separate origin for owner pages (login, workspace, private media). When set, those
+  // paths are only served on this origin, e.g. a Tailscale address while the public origin is HTTPS.
+  ADMIN_SITE_URL: z.string().url().optional(),
   TAILSCALE_HTTP: z.enum(['true', 'false']).default('false'),
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
@@ -31,6 +34,7 @@ export type RuntimeConfig = {
   sessionCookieName: string;
   backupStatusRoot: string;
   publicSiteUrl: string;
+  adminSiteUrl: string;
   nodeEnv: 'development' | 'test' | 'production';
   github?: { clientId: string; clientSecret: string; ownerId: string };
 };
@@ -49,30 +53,35 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
     throw new Error('PGHOST, PGDATABASE, PGUSER and PGPASSWORD must be configured together; PGPORT is optional');
   if (!independentDatabase && !parsed.DATABASE_URL)
     throw new Error('DATABASE_URL or complete PGHOST, PGDATABASE, PGUSER and PGPASSWORD is required');
-  const origin = new URL(parsed.PUBLIC_SITE_URL);
-  if (
-    !['http:', 'https:'].includes(origin.protocol) ||
-    origin.username ||
-    origin.password ||
-    origin.pathname !== '/' ||
-    origin.search ||
-    origin.hash
-  )
-    throw new Error('PUBLIC_SITE_URL must be an origin');
-  const [firstOctet, secondOctet] = origin.hostname.split('.').map(Number);
-  const tailscaleOrigin =
-    parsed.TAILSCALE_HTTP === 'true' &&
-    isIP(origin.hostname) === 4 &&
-    firstOctet === 100 &&
-    secondOctet >= 64 &&
-    secondOctet <= 127;
-  if (
-    parsed.NODE_ENV === 'production' &&
-    origin.protocol !== 'https:' &&
-    !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) &&
-    !tailscaleOrigin
-  )
-    throw new Error('Production requires HTTPS');
+  const siteOrigin = (value: string, name: string) => {
+    const origin = new URL(value);
+    if (
+      !['http:', 'https:'].includes(origin.protocol) ||
+      origin.username ||
+      origin.password ||
+      origin.pathname !== '/' ||
+      origin.search ||
+      origin.hash
+    )
+      throw new Error(`${name} must be an origin`);
+    const [firstOctet, secondOctet] = origin.hostname.split('.').map(Number);
+    const tailscaleOrigin =
+      parsed.TAILSCALE_HTTP === 'true' &&
+      isIP(origin.hostname) === 4 &&
+      firstOctet === 100 &&
+      secondOctet >= 64 &&
+      secondOctet <= 127;
+    if (
+      parsed.NODE_ENV === 'production' &&
+      origin.protocol !== 'https:' &&
+      !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) &&
+      !tailscaleOrigin
+    )
+      throw new Error('Production requires HTTPS');
+    return origin.origin;
+  };
+  const publicSiteUrl = siteOrigin(parsed.PUBLIC_SITE_URL, 'PUBLIC_SITE_URL');
+  const adminSiteUrl = parsed.ADMIN_SITE_URL ? siteOrigin(parsed.ADMIN_SITE_URL, 'ADMIN_SITE_URL') : publicSiteUrl;
   const githubValues = [parsed.GITHUB_CLIENT_ID, parsed.GITHUB_CLIENT_SECRET, parsed.GITHUB_OWNER_ID];
   if (githubValues.some(Boolean) && githubValues.some((value) => !value)) {
     throw new Error('GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and GITHUB_OWNER_ID must be configured together');
@@ -92,7 +101,8 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
     sessionSecret: parsed.SESSION_SECRET,
     sessionCookieName: parsed.SESSION_COOKIE_NAME,
     backupStatusRoot: parsed.BACKUP_STATUS_ROOT,
-    publicSiteUrl: origin.origin,
+    publicSiteUrl,
+    adminSiteUrl,
     nodeEnv: parsed.NODE_ENV,
     github:
       parsed.GITHUB_CLIENT_ID && parsed.GITHUB_CLIENT_SECRET && parsed.GITHUB_OWNER_ID

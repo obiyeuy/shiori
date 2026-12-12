@@ -14,7 +14,7 @@ export const GET: RequestHandler = async ({ cookies, url, getClientAddress }) =>
   const options = {
     path: '/auth/github',
     httpOnly: true,
-    secure: config.publicSiteUrl.startsWith('https:'),
+    secure: config.adminSiteUrl.startsWith('https:'),
     sameSite: 'lax' as const,
     maxAge: 600
   };

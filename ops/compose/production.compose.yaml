@@ -11,7 +11,8 @@ x-application-environment: &application
   SESSION_SECRET: ${SESSION_SECRET:?required}
   PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?required}
   TAILSCALE_HTTP: ${TAILSCALE_HTTP:-false}
-  ORIGIN: ${PUBLIC_SITE_URL:?required}
+  # Owner pages (login, workspace, private media) are only served on this origin when it is set.
+  ADMIN_SITE_URL: ${ADMIN_SITE_URL:-}
   BACKUP_STATUS_ROOT: /data/status
   BODY_SIZE_LIMIT: 110M
 services:
@@ -47,6 +48,12 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       <<: *application
+      # One process serves every entrance behind the reverse proxy (Caddy), which sets these headers;
+      # the request origin therefore follows the entrance instead of a single fixed ORIGIN.
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: x-forwarded-host
+      # Scheduled publishing runs inside the web process; the separate scheduler service is optional.
+      SCHEDULE_IN_PROCESS: ${SCHEDULE_IN_PROCESS:-true}
       NAVIDROME_URL: ${NAVIDROME_URL:-}
       NAVIDROME_ALLOW_INSECURE_HTTP: ${NAVIDROME_ALLOW_INSECURE_HTTP:-false}
       NAVIDROME_USER: ${NAVIDROME_USER:-}
@@ -69,6 +76,7 @@ services:
     networks: [site-internal]
     depends_on: {db: {condition: service_healthy}}
     logging: *retained-logging
+  # Optional standalone scanner; only start it with SCHEDULE_IN_PROCESS=false.
   scheduler:
     container_name: personal-site-scheduler
     profiles: [jobs]
