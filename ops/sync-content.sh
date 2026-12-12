@@ -79,7 +79,11 @@ if active:
     directory = root / active
     if not directory.is_dir():
         raise SystemExit('Active slot is missing')
-    existing = {path.relative_to(directory).as_posix() for path in directory.rglob('*.md') if path.is_file()}
+    existing = {
+        path.relative_to(directory).as_posix()
+        for path in directory.rglob('*.md')
+        if path.is_file() and not path.name.startswith('._')
+    }
 deleted = existing - remote
 if os.environ['ALLOW_BULK_DELETE'] != '1' and (len(deleted) > int(os.environ['MAX_MD_DELETE']) or (existing and len(deleted) * 4 > len(existing))):
     raise SystemExit(f'Deletion guard: {len(deleted)} of {len(existing)} Markdown files would disappear')
@@ -106,7 +110,11 @@ PY
   python3 - <<'PY'
 import os, pathlib
 slot = pathlib.Path(os.environ['CONTENT_HOST_ROOT']) / os.environ['TARGET_SLOT']
-actual = {path.relative_to(slot).as_posix() for path in slot.rglob('*.md') if path.is_file()}
+actual = {
+    path.relative_to(slot).as_posix()
+    for path in slot.rglob('*.md')
+    if path.is_file() and not path.name.startswith('._')
+}
 if actual != set(os.environ['REMOTE_MD'].splitlines()):
     raise SystemExit('Transferred Markdown inventory does not match preflight')
 PY

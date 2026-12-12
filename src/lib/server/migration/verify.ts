@@ -35,7 +35,7 @@ export async function verifyContentTree(
   root: string,
   options: VerifyContentTreeOptions = {}
 ): Promise<VerificationResult> {
-  root = resolve(root);
+  root = await realpath(resolve(root));
   const errors: string[] = [],
     markdown: string[] = [],
     images: string[] = [];
