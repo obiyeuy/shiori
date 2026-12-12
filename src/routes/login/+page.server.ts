@@ -85,7 +85,7 @@ export const actions: Actions = {
       cookies.set(config.sessionCookieName, session.token, {
         path: '/',
         httpOnly: true,
-        secure: config.adminSiteUrl.startsWith('https:'),
+        secure: url.protocol === 'https:',
         sameSite: 'lax',
         maxAge: 604800
       });

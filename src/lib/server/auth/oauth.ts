@@ -39,7 +39,7 @@ export function githubAuthorization(config: RuntimeConfig, state: string, challe
   const url = new URL(server.authorization_endpoint);
   url.search = new URLSearchParams({
     client_id: config.github.clientId,
-    redirect_uri: config.adminSiteUrl + '/auth/github/callback',
+    redirect_uri: config.publicSiteUrl + '/auth/github/callback',
     scope: 'read:user',
     state,
     code_challenge: challenge,
@@ -62,7 +62,7 @@ export async function githubIdentity(
     client,
     oauth.ClientSecretPost(config.github.clientSecret),
     params,
-    config.adminSiteUrl + '/auth/github/callback',
+    config.publicSiteUrl + '/auth/github/callback',
     verifier,
     {
       [oauth.customFetch]: (url, options) =>

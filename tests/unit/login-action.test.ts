@@ -27,7 +27,7 @@ const config = {
   mediaRoot: '.local/test-media',
   backupStatusRoot: '.local/test-backup',
   publicSiteUrl: 'https://site.example',
-  adminSiteUrl: 'https://site.example',
+  trustedOrigins: ['https://site.example'],
   nodeEnv: 'test' as const
 };
 

@@ -1,7 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { requireOwner } from '$lib/server/auth/require-owner';
 import { getDb } from '$lib/server/db/client';
-import { runtimeConfigFromEnv } from '$lib/server/config';
 import { createImportToken, revokeImportToken } from '$lib/server/clippings/auth';
 import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
@@ -19,7 +18,7 @@ export const load: PageServerLoad = async (event) => {
     last_used_at: Date | null;
     revoked_at: Date | null;
   }[];
-  return { tokens, siteUrl: runtimeConfigFromEnv().adminSiteUrl, reauthenticatedAt: owner.reauthenticatedAt };
+  return { tokens, siteUrl: event.url.origin, reauthenticatedAt: owner.reauthenticatedAt };
 };
 export const actions: Actions = {
   create: async (event) => {

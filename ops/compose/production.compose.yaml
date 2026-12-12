@@ -11,8 +11,8 @@ x-application-environment: &application
   SESSION_SECRET: ${SESSION_SECRET:?required}
   PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?required}
   TAILSCALE_HTTP: ${TAILSCALE_HTTP:-false}
-  # Owner pages (login, workspace, private media) are only served on this origin when it is set.
-  ADMIN_SITE_URL: ${ADMIN_SITE_URL:-}
+  # Other entrances served by the same process, e.g. the Tailscale origin (comma-separated).
+  EXTRA_SITE_ORIGINS: ${EXTRA_SITE_ORIGINS:-}
   BACKUP_STATUS_ROOT: /data/status
   BODY_SIZE_LIMIT: 110M
 services:

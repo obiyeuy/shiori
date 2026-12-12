@@ -71,7 +71,7 @@ export const actions: Actions = {
     const options = {
       path: '/auth/github',
       httpOnly: true,
-      secure: config.adminSiteUrl.startsWith('https:'),
+      secure: event.url.protocol === 'https:',
       sameSite: 'lax' as const,
       maxAge: 600
     };

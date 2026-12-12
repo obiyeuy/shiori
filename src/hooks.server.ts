@@ -1,5 +1,5 @@
 import { error, type Handle, type ServerInit } from '@sveltejs/kit';
-import { runtimeConfigFromEnv } from './lib/server/config.js';
+import { isTrustedOrigin, runtimeConfigFromEnv } from './lib/server/config.js';
 import { getDb } from './lib/server/db/client.js';
 import { resolveSession } from './lib/server/auth/service.js';
 import { verifyCsrf } from './lib/server/auth/session.js';
@@ -66,15 +66,16 @@ export const handle: Handle = async ({ event, resolve }) => {
     return applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:');
   }
   const config = runtimeConfigFromEnv();
-  // With a separate admin origin (e.g. Tailscale), owner pages do not exist on the public entrance.
-  if (config.adminSiteUrl !== config.publicSiteUrl && event.url.origin !== config.adminSiteUrl) {
+  const aliasRedirect = localAliasRedirect(event, config.publicSiteUrl);
+  if (aliasRedirect) return aliasRedirect;
+  // One process serves several entrances (public HTTPS, Tailscale). Owner pages only exist on the
+  // site's own origins, and a form must be posted from the same entrance it is submitted to.
+  if (!isTrustedOrigin(config, event.url.origin)) {
     return new Response('Not Found', { status: 404, headers: privateHeaders });
   }
-  const aliasRedirect = localAliasRedirect(event, config.adminSiteUrl);
-  if (aliasRedirect) return aliasRedirect;
   if (
     !['GET', 'HEAD', 'OPTIONS'].includes(event.request.method) &&
-    !verifyCsrf(event.request.headers.get('origin'), config.adminSiteUrl)
+    !verifyCsrf(event.request.headers.get('origin'), event.url.origin)
   ) {
     return new Response('请求来源无效', { status: 403, headers: privateHeaders });
   }

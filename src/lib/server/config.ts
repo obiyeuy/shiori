@@ -17,9 +17,9 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   BACKUP_STATUS_ROOT: z.string().default('./.local/backup-status'),
   PUBLIC_SITE_URL: z.string().url().default('http://127.0.0.1:5173'),
-  // Optional separate origin for owner pages (login, workspace, private media). When set, those
-  // paths are only served on this origin, e.g. a Tailscale address while the public origin is HTTPS.
-  ADMIN_SITE_URL: z.string().url().optional(),
+  // Further origins served by the same process (comma-separated), e.g. a Tailscale address next to
+  // the public HTTPS origin. Owner pages work on every trusted origin and nowhere else.
+  EXTRA_SITE_ORIGINS: z.string().optional(),
   TAILSCALE_HTTP: z.enum(['true', 'false']).default('false'),
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
@@ -34,7 +34,7 @@ export type RuntimeConfig = {
   sessionCookieName: string;
   backupStatusRoot: string;
   publicSiteUrl: string;
-  adminSiteUrl: string;
+  trustedOrigins: string[];
   nodeEnv: 'development' | 'test' | 'production';
   github?: { clientId: string; clientSecret: string; ownerId: string };
 };
@@ -81,7 +81,12 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
     return origin.origin;
   };
   const publicSiteUrl = siteOrigin(parsed.PUBLIC_SITE_URL, 'PUBLIC_SITE_URL');
-  const adminSiteUrl = parsed.ADMIN_SITE_URL ? siteOrigin(parsed.ADMIN_SITE_URL, 'ADMIN_SITE_URL') : publicSiteUrl;
+  const extraOrigins = (parsed.EXTRA_SITE_ORIGINS ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .map((value) => siteOrigin(value, 'EXTRA_SITE_ORIGINS'));
+  const trustedOrigins = [...new Set([publicSiteUrl, ...extraOrigins])];
   const githubValues = [parsed.GITHUB_CLIENT_ID, parsed.GITHUB_CLIENT_SECRET, parsed.GITHUB_OWNER_ID];
   if (githubValues.some(Boolean) && githubValues.some((value) => !value)) {
     throw new Error('GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and GITHUB_OWNER_ID must be configured together');
@@ -102,7 +107,7 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
     sessionCookieName: parsed.SESSION_COOKIE_NAME,
     backupStatusRoot: parsed.BACKUP_STATUS_ROOT,
     publicSiteUrl,
-    adminSiteUrl,
+    trustedOrigins,
     nodeEnv: parsed.NODE_ENV,
     github:
       parsed.GITHUB_CLIENT_ID && parsed.GITHUB_CLIENT_SECRET && parsed.GITHUB_OWNER_ID
@@ -113,6 +118,11 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
           }
         : undefined
   };
+}
+
+/** Whether a request origin is one of the site's own entrances. */
+export function isTrustedOrigin(config: Pick<RuntimeConfig, 'trustedOrigins'>, origin: string): boolean {
+  return config.trustedOrigins.includes(origin);
 }
 
 export function runtimeConfigFromEnv(): RuntimeConfig {
