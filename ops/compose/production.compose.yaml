@@ -3,35 +3,17 @@ x-logging: &retained-logging
   driver: json-file
 x-application-environment: &application
   NODE_ENV: production
-  PGHOST: db
-  PGPORT: 5432
-  PGDATABASE: personal_site
-  PGUSER: personal_site
-  PGPASSWORD: ${POSTGRES_PASSWORD:?required}
   SESSION_SECRET: ${SESSION_SECRET:?required}
+  OWNER_PASSWORD_DIGEST: ${OWNER_PASSWORD_DIGEST:-}
+  PRIVATE_SITE_ORIGINS: ${PRIVATE_SITE_ORIGINS:-}
+  SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-personal_site_session}
   PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?required}
   TAILSCALE_HTTP: ${TAILSCALE_HTTP:-false}
-  # Other entrances served by the same process, e.g. the Tailscale origin (comma-separated).
+  # Additional public entrances; private routes use PRIVATE_SITE_ORIGINS.
   EXTRA_SITE_ORIGINS: ${EXTRA_SITE_ORIGINS:-}
   BACKUP_STATUS_ROOT: /data/status
   BODY_SIZE_LIMIT: 110M
 services:
-  db:
-    container_name: personal-site-db
-    image: postgres:16-bookworm@sha256:efedf3595f1d6f415c08568ba171029bf54052e754cc9f030e3f2412b21f3d67
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: personal_site
-      POSTGRES_USER: personal_site
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-    volumes: ["production-db:/var/lib/postgresql/data"]
-    networks: [site-internal]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U personal_site -d personal_site"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
-    logging: *retained-logging
   web:
     container_name: personal-site-web
     healthcheck:
@@ -69,21 +51,6 @@ services:
       - "${STATUS_PATH:?required}:/data/status:ro"
       - "${CONTENT_HOST_ROOT:?required}:/data/content:ro"
     networks: [site-internal]
-    depends_on: {db: {condition: service_healthy}}
     logging: *retained-logging
-  migrate:
-    container_name: personal-site-migrate
-    profiles: [maintenance]
-    image: ${SITE_IMAGE:?Set a reviewed immutable image digest}
-    user: "1000:1000"
-    environment: *application
-    command: [node, node_modules/tsx/dist/cli.mjs, scripts/migrate.ts]
-    networks: [site-internal]
-    depends_on: {db: {condition: service_healthy}}
-    logging: *retained-logging
-volumes:
-  production-db:
-    name: ${DB_VOLUME_NAME:-personal-site-db}
-    external: ${DB_VOLUME_EXTERNAL:-false}
 networks:
   site-internal:

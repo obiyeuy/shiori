@@ -25,7 +25,18 @@ export function validateDraft(input: DraftInput, mode: 'draft' | 'publish' = 'dr
   const add = (field: string, message: string) => errors.push({ field, message });
   if (!input || !contentTypes.includes(input.type))
     return { ok: false, errors: [{ field: 'type', message: 'unsupported content type' }] };
-  const common = ['type', 'title', 'body', 'slug', 'summary', 'cover', 'tags', 'commentsEnabled', 'related'];
+  const common = [
+    'type',
+    'title',
+    'body',
+    'slug',
+    'summary',
+    'cover',
+    'tags',
+    'featured',
+    'commentsEnabled',
+    'related'
+  ];
   const specific: Record<string, string[]> = {
     article: [],
     note: [],
@@ -62,6 +73,7 @@ export function validateDraft(input: DraftInput, mode: 'draft' | 'publish' = 'dr
     )
       add(field, 'invalid references');
   }
+  if (input.featured !== undefined && typeof input.featured !== 'boolean') add('featured', 'must be boolean');
   if (input.commentsEnabled !== undefined && typeof input.commentsEnabled !== 'boolean')
     add('commentsEnabled', 'must be boolean');
   for (const field of ['demoUrl', 'codeUrl'] as const)

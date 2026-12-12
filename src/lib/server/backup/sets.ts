@@ -4,16 +4,12 @@ import {
   createHash,
   randomBytes,
   randomUUID,
-  sign,
   verify,
   type KeyObject
 } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { mkdir, open, readFile, writeFile, readdir, stat, lstat, link } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { z } from 'zod';
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 const filename = z
@@ -62,71 +58,6 @@ export function encrypt(data: Buffer, key: Buffer) {
   const nonce = randomBytes(12),
     cipher = createCipheriv('aes-256-gcm', key, nonce);
   return Buffer.concat([nonce, cipher.update(data), cipher.final(), cipher.getAuthTag()]);
-}
-
-// SQL cursors keep every table and the media inventory in the same repeatable-read snapshot.
-async function* snapshotRows(client: PoolClient, query: string): AsyncGenerator<QueryResultRow> {
-  await client.query(`DECLARE backup_rows NO SCROLL CURSOR FOR ${query}`);
-  try {
-    for (;;) {
-      const batch = await client.query('FETCH FORWARD 250 FROM backup_rows');
-      if (!batch.rows.length) break;
-      for (const row of batch.rows) yield row;
-    }
-  } finally {
-    await client.query('CLOSE backup_rows');
-  }
-}
-async function* databaseJson(client: PoolClient, names: string[], migrations: DatabaseDump['migrations']) {
-  yield Buffer.from('{"tables":[');
-  let firstTable = true;
-  for (const name of names) {
-    yield Buffer.from((firstTable ? '' : ',') + '{"name":' + JSON.stringify(name) + ',"rows":[');
-    firstTable = false;
-    let firstRow = true;
-    for await (const row of snapshotRows(client, `SELECT * FROM "${name}"`)) {
-      yield Buffer.from((firstRow ? '' : ',') + JSON.stringify(row));
-      firstRow = false;
-    }
-    yield Buffer.from(']}');
-  }
-  yield Buffer.from('],"migrations":' + JSON.stringify(migrations) + '}');
-}
-async function saveEncrypted(
-  directory: string,
-  name: string,
-  logicalName: string,
-  source: AsyncIterable<Buffer>,
-  key: Buffer
-): Promise<BackupFile> {
-  requireKey(key);
-  const nonce = randomBytes(12),
-    encoder = createCipheriv('aes-256-gcm', key, nonce),
-    digest = createHash('sha256');
-  let bytes = 0,
-    encryptedBytes = 0;
-  async function* encrypted() {
-    yield nonce;
-    for await (const chunk of source) {
-      bytes += chunk.length;
-      yield encoder.update(chunk);
-    }
-    yield encoder.final();
-    yield encoder.getAuthTag();
-  }
-  const meter = new Transform({
-    transform(chunk: Buffer, _encoding, callback) {
-      encryptedBytes += chunk.length;
-      digest.update(chunk);
-      callback(null, chunk);
-    }
-  });
-  await pipeline(
-    Readable.from(encrypted()),
-    meter,
-    createWriteStream(resolve(directory, name), { flags: 'wx', mode: 0o600 })
-  );
-  return { name, logicalName, bytes, encryptedBytes, sha256: digest.digest('hex') };
 }
 
 // Plaintext passed to this private consumer is untrusted until this function resolves.
@@ -181,91 +112,6 @@ async function authenticateFile(
   }
 }
 
-export async function createBackupSet(input: {
-  pool: Pool;
-  mediaRoot?: string;
-  backupRoot: string;
-  encryptionKey: Buffer;
-  signingKey: KeyObject;
-  keyId: string;
-  afterSnapshot?: () => Promise<void>;
-}) {
-  filename.parse(input.keyId);
-  requireKey(input.encryptionKey);
-  const id = randomUUID(),
-    directory = resolve(input.backupRoot, id);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const client = await input.pool.connect();
-  try {
-    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const snapshot = (await client.query('SELECT pg_export_snapshot() id,transaction_timestamp() at')).rows[0];
-    const tableNames = (
-      await client.query(
-        "SELECT tablename FROM pg_tables WHERE schemaname=current_schema() AND tablename<>'schema_migrations' ORDER BY tablename"
-      )
-    ).rows.map((r) => String(r.tablename));
-    for (const name of tableNames) if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error('unsupported table name');
-    await input.afterSnapshot?.();
-    const migrations: DatabaseDump['migrations'] = [];
-    const applied = (await client.query('SELECT name,checksum FROM schema_migrations ORDER BY name')).rows;
-    for (const row of applied) {
-      const name = filename.parse(row.name);
-      if (name.startsWith('optional_')) continue;
-      const sql = await readFile(resolve('drizzle', name + '.sql'), 'utf8');
-      if (hash(sql) !== row.checksum) throw new Error('source migration checksum mismatch');
-      migrations.push({ name, sql });
-    }
-    if (!migrations.length) throw new Error('missing applied migrations');
-    const files: BackupManifest['files'] = [
-      await saveEncrypted(
-        directory,
-        'database.enc',
-        'database.json',
-        databaseJson(client, tableNames, migrations),
-        input.encryptionKey
-      )
-    ];
-    await client.query('COMMIT');
-    const manifest: BackupManifest = {
-      format: 1,
-      id,
-      snapshotId: snapshot.id,
-      snapshotAt: new Date(snapshot.at).toISOString(),
-      completedAt: new Date().toISOString(),
-      keyId: input.keyId,
-      cipher: 'aes-256-gcm',
-      signature: 'ed25519',
-      files,
-      migrations: migrations.map((m) => ({ name: m.name, sha256: hash(m.sql) }))
-    };
-    // Enforce the receiver's bound before signing or marking a set as complete.
-    manifestSchema.parse(manifest);
-    const bytes = Buffer.from(JSON.stringify(manifest));
-    await writeFile(resolve(directory, 'manifest.json'), bytes, { flag: 'wx', mode: 0o600 });
-    await writeFile(resolve(directory, 'manifest.sig'), sign(null, bytes, input.signingKey), {
-      flag: 'wx',
-      mode: 0o600
-    });
-    // The dump was generated from checked migrations; creation need not parse it back into memory.
-    await verifyBackupFiles(directory, input.encryptionKey, input.signingKey, true);
-    await writeFile(
-      resolve(directory, 'complete.json'),
-      JSON.stringify({ digest: hash(bytes), completedAt: manifest.completedAt }),
-      { flag: 'wx', mode: 0o600 }
-    );
-    return { directory, manifest, digest: hash(bytes) };
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    await writeFile(
-      resolve(directory, 'failure.json'),
-      JSON.stringify({ state: 'failure', at: new Date().toISOString(), reason: '备份集未完成，检查受保护运行日志' }),
-      { flag: 'wx', mode: 0o600 }
-    );
-    throw error;
-  } finally {
-    client.release();
-  }
-}
 export async function readManifest(directory: string, publicKey: KeyObject) {
   const path = resolve(directory, 'manifest.json');
   if ((await stat(path)).size > backupManifestMaxBytes)

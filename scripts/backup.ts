@@ -3,11 +3,9 @@ import { encrypt } from '../src/lib/server/backup/sets.js';
 import { randomUUID } from 'node:crypto';
 import { pullBackup } from '../src/lib/server/backup/pull.js';
 import { readFile, stat, mkdir, writeFile } from 'node:fs/promises';
-import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { createPublicKey } from 'node:crypto';
 import { resolve } from 'node:path';
-import { createDbPool } from '../src/lib/server/db/client.js';
-import { createBackupSet, verifyBackupSet, recordMacReceipt } from '../src/lib/server/backup/sets.js';
-import { runIsolatedRestore } from '../src/lib/server/backup/restore.js';
+import { verifyBackupSet, recordMacReceipt } from '../src/lib/server/backup/sets.js';
 import { writeStatus } from '../src/lib/server/backup/status.js';
 async function privateFile(env: string) {
   const path = process.env[env];
@@ -45,38 +43,6 @@ try {
         collectedAt: new Date().toISOString()
       });
       throw new Error('giscus export failed');
-    }
-  } else if (command === 'create') {
-    const key = await privateFile('BACKUP_ENCRYPTION_KEY_FILE'),
-      signingKey = createPrivateKey(await privateFile('BACKUP_SIGNING_KEY_FILE')),
-      pool = createDbPool();
-    const started = new Date().toISOString();
-    await writeStatus(statusRoot, 'server-backup', { state: 'running', eventAt: started, collectedAt: started });
-    try {
-      const set = await createBackupSet({
-        pool,
-        mediaRoot: process.env.MEDIA_ROOT,
-        backupRoot: root,
-        encryptionKey: key,
-        signingKey,
-        keyId: process.env.BACKUP_KEY_ID ?? 'primary'
-      });
-      await writeStatus(statusRoot, 'server-backup', {
-        state: 'success',
-        eventAt: set.manifest.snapshotAt,
-        collectedAt: new Date().toISOString(),
-        backupSetId: set.manifest.id
-      });
-      console.log(JSON.stringify({ id: set.manifest.id, digest: set.digest }));
-    } catch {
-      await writeStatus(statusRoot, 'server-backup', {
-        state: 'failure',
-        eventAt: new Date().toISOString(),
-        collectedAt: new Date().toISOString()
-      });
-      throw new Error('backup failed; incomplete set retained');
-    } finally {
-      await pool.end();
     }
   } else {
     const publicKey = createPublicKey(await readFile(process.env.BACKUP_VERIFY_KEY_FILE!));
@@ -130,21 +96,7 @@ try {
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       }
       console.log(path);
-    } else if (command === 'restore') {
-      const id = process.argv[3];
-      if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('invalid set ID');
-      console.log(
-        JSON.stringify(
-          await runIsolatedRestore({
-            directory: resolve(root, id),
-            encryptionKey: await privateFile('BACKUP_ENCRYPTION_KEY_FILE'),
-            publicKey,
-            adminUrl: process.env.DATABASE_URL!,
-            outputRoot: process.env.RESTORE_ROOT!
-          })
-        )
-      );
-    } else throw new Error('choose create, verify, receipt or restore');
+    } else throw new Error('choose giscus, pull, verify or receipt');
   }
 } catch {
   console.error('备份操作失败；保留产物并检查配置、权限和完整性，未宣布成功。');

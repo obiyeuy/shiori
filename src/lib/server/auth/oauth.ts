@@ -1,45 +1,59 @@
 import { timingSafeEqual } from 'node:crypto';
-import type { Pool } from 'pg';
 import * as oauth from 'oauth4webapi';
-import { createSessionToken, hashToken } from './session.js';
-import type { RuntimeConfig } from '../config.js';
+import { createSessionToken } from './session.js';
+import { isPrivateOrigin, type RuntimeConfig } from '../config.js';
+import { readSignedCookie, signCookie } from './signed-cookie.js';
+import { safeReturnPath } from './csrf.js';
+import { z } from 'zod';
 const server = {
   issuer: 'https://github.com',
   authorization_endpoint: 'https://github.com/login/oauth/authorize',
   token_endpoint: 'https://github.com/login/oauth/access_token'
 };
-export async function beginOAuth(
-  pool: Pool,
-  bindingSessionId: string | null = null
-): Promise<{ state: string; challenge: string }> {
+const attemptSchema = z
+  .object({
+    state: z.string().regex(/^[a-f0-9]{64}$/),
+    verifier: z.string().min(43).max(128),
+    origin: z.string(),
+    next: z.string(),
+    iat: z.number().int().nonnegative()
+  })
+  .strict();
+export async function beginOAuth(config: RuntimeConfig, origin: string, next: string | null = null) {
+  if (!isPrivateOrigin(config, origin)) throw new Error('invalid OAuth origin');
   const state = createSessionToken();
   const verifier = oauth.generateRandomCodeVerifier();
-  await pool.query(
-    "INSERT INTO oauth_attempts(state_digest,verifier,binding_session_id,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')",
-    [await hashToken(state), verifier, bindingSessionId]
+  const cookie = signCookie(
+    { state, verifier, origin, next: safeReturnPath(next), iat: Date.now() },
+    config.sessionSecret,
+    'oauth'
   );
-  return { state, challenge: await oauth.calculatePKCECodeChallenge(verifier) };
+  return { state, cookie, challenge: await oauth.calculatePKCECodeChallenge(verifier) };
 }
-export async function consumeOAuth(pool: Pool, state: string, cookie: string): Promise<string> {
+export function consumeOAuth(config: RuntimeConfig, state: string, cookie: string, origin: string, now = Date.now()) {
+  const parsed = attemptSchema.safeParse(readSignedCookie(cookie, config.sessionSecret, 'oauth'));
+  if (!parsed.success || !/^[a-f0-9]{64}$/.test(state)) throw new Error('invalid OAuth state');
+  const attempt = parsed.data;
   if (
-    !/^[a-f0-9]{64}$/.test(state) ||
-    state.length !== cookie.length ||
-    !timingSafeEqual(Buffer.from(state), Buffer.from(cookie))
+    !isPrivateOrigin(config, origin) ||
+    attempt.origin !== origin ||
+    now < attempt.iat ||
+    now - attempt.iat >= 600_000 ||
+    !timingSafeEqual(Buffer.from(state), Buffer.from(attempt.state))
   )
-    throw new Error('invalid OAuth state');
-  const { rows } = await pool.query(
-    'UPDATE oauth_attempts SET consumed_at=now() WHERE state_digest=$1 AND consumed_at IS NULL AND expires_at>now() RETURNING verifier',
-    [await hashToken(state)]
-  );
-  if (!rows[0]) throw new Error('invalid or expired OAuth state');
-  return rows[0].verifier;
+    throw new Error('invalid or expired OAuth state');
+  return { verifier: attempt.verifier, next: safeReturnPath(attempt.next) };
 }
-export function githubAuthorization(config: RuntimeConfig, state: string, challenge: string): string {
+function redirectUri(config: RuntimeConfig, origin: string): string {
+  if (!isPrivateOrigin(config, origin)) throw new Error('invalid OAuth origin');
+  return origin + '/auth/github/callback';
+}
+export function githubAuthorization(config: RuntimeConfig, state: string, challenge: string, origin: string): string {
   if (!config.github) throw new Error('OAuth not configured');
   const url = new URL(server.authorization_endpoint);
   url.search = new URLSearchParams({
     client_id: config.github.clientId,
-    redirect_uri: config.publicSiteUrl + '/auth/github/callback',
+    redirect_uri: redirectUri(config, origin),
     scope: 'read:user',
     state,
     code_challenge: challenge,
@@ -55,6 +69,7 @@ export async function githubIdentity(
   transport: typeof fetch = fetch
 ): Promise<string> {
   if (!config.github) throw new Error('OAuth not configured');
+  redirectUri(config, callback.origin);
   const client = { client_id: config.github.clientId };
   const params = oauth.validateAuthResponse(server, client, callback, state);
   const response = await oauth.authorizationCodeGrantRequest(
@@ -62,7 +77,7 @@ export async function githubIdentity(
     client,
     oauth.ClientSecretPost(config.github.clientSecret),
     params,
-    config.publicSiteUrl + '/auth/github/callback',
+    redirectUri(config, callback.origin),
     verifier,
     {
       [oauth.customFetch]: (url, options) =>

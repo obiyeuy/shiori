@@ -4,6 +4,7 @@ export { contentTypes, type ContentType } from '../../content/types.js';
 export type DraftInput = {
   type: ContentType;
   title?: string;
+  featured?: boolean;
   body?: string;
   slug?: string;
   summary?: string;

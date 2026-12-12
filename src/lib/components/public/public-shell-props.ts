@@ -16,6 +16,7 @@ export function publicShellProps(data: Record<string, unknown>, contextKind: She
     tools: data.hasTools as boolean | undefined,
     hasPublicServices: data.hasPublicServices as boolean | undefined,
     isOwner: Boolean(data.isOwner),
+    privateOrigin: Boolean(data.privateOrigin),
     publicTheme: identity?.publicTheme,
     siteName: identity?.siteName,
     intro: identity?.intro,

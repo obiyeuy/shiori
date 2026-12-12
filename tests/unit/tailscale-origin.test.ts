@@ -3,7 +3,6 @@ import { parseRuntimeConfig } from '../../src/lib/server/config.js';
 import { verifyCsrf } from '../../src/lib/server/auth/session.js';
 
 const environment = {
-  DATABASE_URL: 'postgres://db/site',
   SESSION_SECRET: 'tailscale-private-origin-test-secret',
   NODE_ENV: 'production'
 };

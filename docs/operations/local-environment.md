@@ -1,5 +1,9 @@
 # 本机 Docker 与 Node 环境定位
 
+当前分支已改为无数据库运行。请先按 [README](../../README.md) 配置 `SESSION_SECRET`、站长登录凭据和 `PRIVATE_SITE_ORIGINS`；开发时无需 PostgreSQL、迁移或初始化站长。下文保留旧环境的定位记录，涉及数据库、旧容器和初始化的命令仅作历史参考，不能用于当前分支。已有数据库、卷和备份未因代码变更获得清理授权。
+
+当前生产仍以 [腾讯云与 Tailscale 部署](tencent-tailscale.md) 的真实环境验收；本次代码变更尚未部署到服务器。
+
 > 2026-12-12 更新：本机 Docker 网站已按用户要求整体删除（容器、镜像、`personal-site-preview_preview-db` 卷），不再作为验收入口。正式环境与验收以 [腾讯云与 Tailscale 部署](tencent-tailscale.md) 为准；下文为历史记录，本机仅在需要时临时重建测试环境。
 
 2026-11-24 更新：文章图片改为直接托管到兰空，Compose Web/worker 不再挂载本地媒体目录。图床设置入口为 `/workspace/settings/image-host`；旧媒体目录仅供一次性迁移和校验后清理，详见 [文章图片与图床设置](article-images.md)。下方 2026-10-02 快照中的媒体挂载记录是历史状态。
@@ -36,17 +40,15 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5181/articles
 
 ## Node 与 pnpm 在哪里
 
-宿主机已有 Codex 自带 Node，无需重新安装：
+当前项目要求 Node `24.19.0` 和 pnpm `11.19.0`，以 `.nvmrc`、`package.json` 为准。先检查现有运行时：
 
 ```sh
-export PATH="/Users/yyb/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH"
+command -v node
 node --version
-pnpm --version
+corepack pnpm --version
 ```
 
-本次实测为 Node `v24.19.0`、pnpm `11.19.0`，符合 `.nvmrc` 与 `package.json`。当前 pnpm 可执行文件为 `/Users/yyb/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback/pnpm`。若 pnpm 也不在 PATH，可直接使用该绝对路径；它启动的子进程仍需以上 Node PATH。
-
-`NODE=/路径/node` 不是把 Node 加入 PATH；pnpm 子进程按名称执行 `node` 时仍会报 `exec: node: not found`。修改只需作用于当前命令或 shell，无需改全局配置。应用更新后若路径失效，先通过 Codex 的 `load_workspace_dependencies` 工具重新定位，再验证版本，不能直接断言机器未安装 Node。
+shell 找不到 Node 时，先核对 nvm、fnm、已有运行时目录以及 shell 的 PATH 配置。把实际的 Node `bin` 目录加入当前命令或 shell 的 PATH，再检查版本；不要仅设置 `NODE=/路径/node`，因为子进程仍会按名称查找 `node`。无需为一次验证修改全局配置。
 
 容器内独立提供 `/usr/local/bin/node`，本次为 `v24.21.0`：
 

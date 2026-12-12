@@ -11,7 +11,7 @@ describe('client dependency boundary', () => {
   for (const filePath of ['src/lib/client/boundary-probe.ts', 'src/lib/components/public/BoundaryProbe.svelte']) {
     const wrap = (source: string) => (filePath.endsWith('.svelte') ? `<script lang="ts">${source}</script>` : source);
     it(`rejects server runtime dependencies in ${filePath}`, async () => {
-      for (const path of ['$lib/server/db/client', '../../server/config', 'node:fs', '$env/dynamic/private']) {
+      for (const path of ['$lib/server/config', '../../server/config', 'node:fs', '$env/dynamic/private']) {
         const [result] = await eslint.lintText(wrap(`import {value} from '${path}'; console.log(value);`), {
           filePath
         });
@@ -30,9 +30,9 @@ describe('client dependency boundary', () => {
       expect(result.messages).toEqual([]);
     });
   }
-  it('continues to permit database imports in server loaders', async () => {
+  it('continues to permit runtime configuration in server loaders', async () => {
     const [result] = await eslint.lintText(
-      "import {getDb} from '$lib/server/db/client'; export const load=()=>getDb();",
+      "import {runtimeConfigFromEnv} from '$lib/server/config'; export const load=()=>runtimeConfigFromEnv();",
       { filePath: 'src/routes/probe/+page.server.ts' }
     );
     expect(result.messages).toEqual([]);

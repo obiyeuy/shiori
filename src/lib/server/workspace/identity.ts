@@ -1,4 +1,5 @@
-import type { Pool } from 'pg';
+import site from '../../config/site.json';
+import themeStudio from '../../config/theme-studio.json';
 import { z } from 'zod';
 
 export const publicThemeSchema = z
@@ -14,21 +15,20 @@ export const defaultPublicTheme: PublicTheme = { accent: 'purple', hue: 275, mod
 
 export function readPublicTheme(value: unknown): PublicTheme {
   const parsed = publicThemeSchema.safeParse(value);
-  return parsed.success ? parsed.data : defaultPublicTheme;
+  if (!parsed.success) console.warn('[config] Invalid public theme; using defaults');
+  return parsed.success ? parsed.data : { ...defaultPublicTheme };
 }
-export async function siteIdentity(pool: Pool) {
-  // One round trip for the three settings every public page needs.
-  const rows = (
-    await pool.query<{ key: string; value: unknown }>(
-      "SELECT key, value FROM site_settings WHERE key IN ('banner','identity','public_theme')"
-    )
-  ).rows;
-  const setting = (key: string) => rows.find((row) => row.key === key)?.value;
-  const banner = setting('banner') as
-    { desktop: string | null; mobile: string | null; x: number; y: number; credit: string; source: string } | undefined;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- free-form JSON, validated field by field below
-  const raw = setting('identity') as any;
-  const publicTheme = setting('public_theme');
+const themeStudioSource: unknown = themeStudio;
+const themeStudioData =
+  themeStudioSource && typeof themeStudioSource === 'object' ? (themeStudioSource as Record<string, unknown>) : {};
+export function siteIdentity(value: unknown = site, theme: unknown = themeStudioData.publicTheme) {
+  const raw: {
+    siteName?: string;
+    intro?: string;
+    status?: { text?: string; updatedAt?: string };
+    socialLinks?: unknown;
+  } = value && typeof value === 'object' ? value : {};
+  const banner = site.banner;
   const status =
     typeof raw?.status?.text === 'string' && raw.status.text.trim()
       ? {
@@ -58,7 +58,7 @@ export async function siteIdentity(pool: Pool) {
     status,
     socialLinks,
     banner: banner ?? null,
-    publicTheme: readPublicTheme(publicTheme),
+    publicTheme: readPublicTheme(theme),
     siteName: typeof raw?.siteName === 'string' ? raw.siteName : '个人综合站',
     intro: typeof raw?.intro === 'string' ? raw.intro : '这里整理文章与笔记，记录近况，分享作品、工具和有用的资源。'
   };

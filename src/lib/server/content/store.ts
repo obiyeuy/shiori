@@ -17,6 +17,7 @@ export type ContentDocument = {
   row: PublicRow;
   markdown: string;
   frontmatter: ContentFrontmatter;
+  featured: boolean;
   asset: AssetDocument;
   filePath: string;
   search: { title: string; tags: string; summary: string; details: string; body: string };
@@ -192,6 +193,7 @@ export class ContentStore {
               row,
               markdown: body,
               frontmatter: attributes,
+              featured: attributes.featured,
               asset,
               filePath: file.path,
               search: {

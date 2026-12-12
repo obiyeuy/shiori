@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { ContentStore } from '../../src/lib/server/content/store.js';
 import { ClippingFsStore } from '../../src/lib/server/clippings/fs-store.js';
-import { serializeFrontmatter } from '../../src/lib/server/migration/export.js';
+import { serializeFrontmatter } from '../../src/lib/server/content/frontmatter.js';
 
 export async function fileContentFixture() {
   const base = resolve('.local/verification');

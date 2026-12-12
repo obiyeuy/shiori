@@ -118,6 +118,7 @@ export const frontmatterSchema = z
     date: date.optional(),
     updated: date.optional(),
     draft: z.boolean().default(false),
+    featured: z.boolean().default(false),
     tags: names.default([]),
     summary: text.optional(),
     cover: text.optional(),
@@ -147,6 +148,18 @@ export function parseFrontmatter(source: string, type: PublicType): { attributes
   const parsed = frontmatterSchema.parse(attributes);
   parsed.comments ??= ['article', 'note', 'project'].includes(type);
   return { attributes: parsed, body };
+}
+export function serializeFrontmatter(attributes: Record<string, unknown>, body = ''): string {
+  return (
+    '---\n' +
+    Object.entries(attributes)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
+      .join('\n') +
+    '\n---\n\n' +
+    body +
+    '\n'
+  );
 }
 export function inferredDate(slug: string, mtime: Date): string {
   const prefix = /^(\d{4}-\d{2}-\d{2})(?:-|$)/.exec(slug)?.[1];

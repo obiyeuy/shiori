@@ -8,7 +8,6 @@ export default defineConfig({
   ...base,
   test: {
     ...shared,
-    include: ['tests/integration/**/*.test.ts'],
-    setupFiles: ['tests/helpers/integration-guard.ts']
+    include: ['tests/integration/**/*.test.ts']
   }
 });

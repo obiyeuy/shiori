@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { searchPageHref } from '../../src/lib/components/public/search-layout';
 
 const dependencies = vi.hoisted(() => ({
-  getDb: vi.fn(),
   searchPublic: vi.fn(),
   publicTags: vi.fn(),
   siteIdentity: vi.fn(),
@@ -10,18 +9,19 @@ const dependencies = vi.hoisted(() => ({
   getSnapshot: vi.fn()
 }));
 
-vi.mock('$lib/server/db/client', () => ({ getDb: dependencies.getDb }));
 vi.mock('$lib/server/search/query', () => ({ searchPublic: dependencies.searchPublic }));
 vi.mock('$lib/server/public-queries', () => ({ publicTags: dependencies.publicTags }));
 vi.mock('$lib/server/content/store', () => ({
   getContentStore: () => ({ getSnapshot: dependencies.getSnapshot })
 }));
 vi.mock('$lib/server/workspace/identity', () => ({ siteIdentity: dependencies.siteIdentity }));
-vi.mock('$lib/server/config', () => ({ runtimeConfigFromEnv: dependencies.runtimeConfigFromEnv }));
+vi.mock('$lib/server/config', () => ({
+  runtimeConfigFromEnv: dependencies.runtimeConfigFromEnv,
+  isPrivateOrigin: () => false
+}));
 
 import { load } from '../../src/routes/search/+page.server';
 
-const database = {};
 const searchResult = { terms: ['test'], total: 1, page: 1, items: [], error: null };
 type LoadResult = Exclude<Awaited<ReturnType<typeof load>>, void>;
 
@@ -34,7 +34,6 @@ async function loadPage(query = ''): Promise<LoadResult> {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  dependencies.getDb.mockReturnValue(database);
   dependencies.searchPublic.mockResolvedValue(searchResult);
   dependencies.publicTags.mockResolvedValue([]);
   dependencies.siteIdentity.mockResolvedValue({ siteName: '测试站' });
@@ -54,7 +53,6 @@ describe('public search route page boundary', () => {
         status: 400,
         body: { message: '无效页码' }
       });
-      expect(dependencies.getDb).not.toHaveBeenCalled();
       expect(dependencies.searchPublic).not.toHaveBeenCalled();
       expect(dependencies.publicTags).not.toHaveBeenCalled();
       expect(dependencies.siteIdentity).not.toHaveBeenCalled();
@@ -120,8 +118,8 @@ describe('public search route page boundary', () => {
     }
   );
 
-  it('uses a safe identity fallback when getDb throws synchronously', async () => {
-    dependencies.getDb.mockImplementation(() => {
+  it('uses a safe identity fallback when the configuration reader throws synchronously', async () => {
+    dependencies.siteIdentity.mockImplementation(() => {
       throw new Error('database credentials leaked');
     });
     const result = await loadPage('?q=test&page=2');

@@ -26,11 +26,14 @@ describe('public navigation model', () => {
     const anonymous = everySurface({ isOwner: false, hasTools: true, hasPublicServices: true });
     expect(anonymous).not.toContain('/clippings');
     expect(anonymous).not.toContain('/workspace');
-    expect(anonymous).toContain('/login');
+    expect(anonymous).not.toContain('/login');
+    expect(everySurface({ privateOrigin: true })).toContain('/login');
+    expect(everySurface({ isOwner: true })).not.toContain('/clippings');
+    expect(everySurface({ isOwner: true })).not.toContain('/workspace');
   });
 
   it('shows clippings and the workspace entry on every menu surface for the owner', () => {
-    const owner = { isOwner: true };
+    const owner = { isOwner: true, privateOrigin: true };
     expect(hrefs(getHeaderMoreLinks(owner))).toEqual(expect.arrayContaining(['/clippings', '/workspace']));
     expect(hrefs(getMobileMenuGroups(owner).flatMap((group) => group.links))).toEqual(
       expect.arrayContaining(['/clippings', '/workspace'])
@@ -43,7 +46,7 @@ describe('public navigation model', () => {
 
   it('keeps the established link order on each surface', () => {
     expect(hrefs(getHeaderPrimaryLinks())).toEqual(['/', '/articles', '/notes', '/moments', '/projects', '/games']);
-    expect(hrefs(getHeaderExtraLinks({ isOwner: true }))).toEqual([
+    expect(hrefs(getHeaderExtraLinks({ isOwner: true, privateOrigin: true }))).toEqual([
       '/clippings',
       '/resources',
       '/tags',
@@ -51,7 +54,7 @@ describe('public navigation model', () => {
       '/series',
       '/about'
     ]);
-    expect(hrefs(getHeaderMoreLinks({ hasTools: true, hasPublicServices: true }))).toEqual([
+    expect(hrefs(getHeaderMoreLinks({ hasTools: true, hasPublicServices: true, privateOrigin: true }))).toEqual([
       '/tools',
       '/services',
       '/resources',
@@ -62,13 +65,16 @@ describe('public navigation model', () => {
       '/login'
     ]);
     expect(
-      getMobileMenuGroups({ hasTools: true, hasPublicServices: true }).map((group) => [group.label, hrefs(group.links)])
+      getMobileMenuGroups({ hasTools: true, hasPublicServices: true, privateOrigin: true }).map((group) => [
+        group.label,
+        hrefs(group.links)
+      ])
     ).toEqual([
       ['内容', ['/', '/articles', '/notes', '/moments', '/projects', '/games', '/tools']],
       ['展示', ['/services', '/search', '/about']],
       ['站点', ['/resources', '/tags', '/collections', '/series', '/login']]
     ]);
-    expect(hrefs(getCategoryBarLinks({ isOwner: true, hasPublicServices: true }))).toEqual([
+    expect(hrefs(getCategoryBarLinks({ isOwner: true, privateOrigin: true, hasPublicServices: true }))).toEqual([
       '/',
       '/articles',
       '/notes',
@@ -78,7 +84,7 @@ describe('public navigation model', () => {
       '/games',
       '/services'
     ]);
-    expect(hrefs(getFooterLinks({ isOwner: true, hasPublicServices: true }))).toEqual([
+    expect(hrefs(getFooterLinks({ isOwner: true, privateOrigin: true, hasPublicServices: true }))).toEqual([
       '/articles',
       '/notes',
       '/projects',
@@ -109,7 +115,7 @@ describe('public navigation model', () => {
     expect(findPublicSection('/updates')).toMatchObject({ label: '全部记录' });
     expect(findPublicSection('/privacy')).toMatchObject({ label: '隐私说明' });
     expect(findPublicSection('/services/x')).toMatchObject({ label: '服务', icon: 'tools' });
-    expect(findPublicSection('/clippings/x', { isOwner: true })).toMatchObject({ label: '收藏' });
+    expect(findPublicSection('/clippings/x', { isOwner: true, privateOrigin: true })).toMatchObject({ label: '收藏' });
     expect(findPublicSection('/clippings/x', { isOwner: false })).toBeUndefined();
   });
 });

@@ -11,10 +11,10 @@ import { setPage } from '../helpers/app-page.svelte';
 import { render } from '../helpers/render';
 
 const pack = BUILTIN_THEME_PACKS[0];
-const header = (isOwner: boolean) =>
+const header = (isOwner: boolean, privateOrigin = true) =>
   render(PublicHeader, {
     siteName: '测试站',
-    nav: { isOwner, hasTools: true, hasPublicServices: true },
+    nav: { isOwner, privateOrigin, hasTools: true, hasPublicServices: true },
     prefs: new PublicPreferences(),
     packs: BUILTIN_THEME_PACKS,
     activePack: pack,
@@ -47,6 +47,18 @@ describe('public shell navigation', () => {
     expect(hrefs(view, '#more-links a')).toContain('/login');
     expect(view.querySelector('.desktop-nav a[href="/articles"]')?.getAttribute('aria-current')).toBe('page');
     expect(view.querySelector('#mobile-menu a[href="/articles"]')?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('hides all private links on public desktop and mobile surfaces even with owner context', () => {
+    setPage('/articles');
+    const view = header(true, false);
+    view.querySelector<HTMLButtonElement>('.more-trigger')!.click();
+    view.querySelector<HTMLButtonElement>('.menu-toggle')!.click();
+    flushSync();
+    const footer = render(PublicFooter, { siteName: '测试站', nav: { isOwner: true, privateOrigin: false } });
+    const bar = render(CategoryBar, { path: '/articles', isOwner: true, privateOrigin: false });
+    for (const element of [view, footer, bar])
+      for (const href of ['/login', '/workspace', '/clippings']) expect(hrefs(element, 'a')).not.toContain(href);
   });
 
   it('offers clippings and the workspace to the owner', () => {

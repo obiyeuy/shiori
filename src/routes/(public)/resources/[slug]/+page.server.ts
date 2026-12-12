@@ -1,6 +1,5 @@
 import { publicGiscusConfig } from '$lib/server/giscus';
 import { getPublicDetail, publicDetailNavigation } from '$lib/server/public-queries';
-import { getDb } from '$lib/server/db/client';
 import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ params, url }) => {
@@ -9,7 +8,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
   if ('redirect' in item) throw redirect(308, item.redirect);
   const [navigation, giscus] = await Promise.all([
     publicDetailNavigation(item.content_id, 'resource', url.searchParams.get('series')),
-    item.payload.commentsEnabled === true ? publicGiscusConfig(getDb()) : null
+    item.payload.commentsEnabled === true ? publicGiscusConfig() : null
   ]);
   return { item, navigation, giscus };
 };

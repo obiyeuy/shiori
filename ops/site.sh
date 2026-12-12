@@ -13,7 +13,7 @@ case "${1:-status}" in
   deploy)
     compose config --quiet
     compose build web
-    # Retain old images and unrelated services; migrations are an explicit step.
+    # Retain old images and unrelated services.
     compose up -d --wait --wait-timeout 120 web
     compose ps
     ;;

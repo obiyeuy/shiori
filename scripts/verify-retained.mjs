@@ -30,9 +30,7 @@ try {
   const testArguments =
     testsIndex < 0
       ? []
-      : argumentsList
-          .slice(testsIndex + 1)
-          .filter((argument) => !['--build', '--acceptance', '--smoke'].includes(argument));
+      : argumentsList.slice(testsIndex + 1).filter((argument) => !['--build', '--smoke'].includes(argument));
   await run(['node_modules/@sveltejs/kit/svelte-kit.js', 'sync']);
   const config = JSON.parse(await readFile('tsconfig.json', 'utf8'));
   config.extends = resolve(root, 'kit/tsconfig.json');
@@ -48,12 +46,11 @@ try {
   await writeFile(configPath, JSON.stringify(config, null, 2));
   await run(['node_modules/svelte-check/bin/svelte-check', '--tsconfig', configPath]);
   if (testsIndex >= 0) await run(['node_modules/vitest/vitest.mjs', 'run', ...testArguments]);
-  if (argumentsList.some((argument) => ['--build', '--acceptance', '--smoke'].includes(argument))) {
+  if (argumentsList.some((argument) => ['--build', '--smoke'].includes(argument))) {
     await run(['node_modules/vite/bin/vite.js', 'build']);
     await run(['scripts/build-worker.mjs', resolve(root, 'workers')]);
   }
   if (argumentsList.includes('--smoke')) await run(['--import', 'tsx', 'scripts/production-smoke.ts']);
-  if (argumentsList.includes('--acceptance')) await run(['--import', 'tsx', 'scripts/acceptance.ts']);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

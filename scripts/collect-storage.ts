@@ -4,9 +4,7 @@ const root = process.env.BACKUP_STATUS_ROOT;
 if (!root) throw new Error('BACKUP_STATUS_ROOT required');
 const now = new Date().toISOString();
 try {
-  const paths = [process.env.MEDIA_ROOT, process.env.BACKUP_ROOT, process.env.DATABASE_STORAGE_PATH].filter(
-    (value): value is string => !!value
-  );
+  const paths = [process.env.CONTENT_ROOT, process.env.BACKUP_ROOT].filter((value): value is string => !!value);
   if (!paths.length) throw new Error('no paths');
   const filesystems = new Map<string, { free: number; total: number }>();
   for (const path of paths) {

@@ -1,10 +1,6 @@
 declare global {
   namespace App {
-    interface OwnerContext {
-      userId: string;
-      sessionId: string;
-      reauthenticatedAt: Date;
-    }
+    type OwnerContext = import('./lib/server/auth/service.js').OwnerContext;
     interface Locals {
       owner: OwnerContext | null;
     }

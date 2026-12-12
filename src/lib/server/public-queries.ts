@@ -1,4 +1,3 @@
-import type { Pool } from 'pg';
 import {
   publicPaths,
   publicHref,
@@ -10,8 +9,6 @@ import {
 } from '../content/public.js';
 import { getContentStore, type ContentStore, type ContentDocument, type ContentSnapshot } from './content/store.js';
 export type { PublicNavigationItem, PublicDetailNavigation } from '../content/public.js';
-// Retained for legacy server modules until their consumers migrate.
-export { currentPublic } from './public-card.js';
 export type PublicPage = { items: PublicCard[]; total: number; page: number };
 export type PublicSeriesItem = {
   id: string;
@@ -46,43 +43,33 @@ function paginate(documents: readonly ContentDocument[], page: number): PublicPa
     page
   };
 }
-export async function getHomeData(
-  pool: Pool,
-  store: ContentStore = getContentStore()
-): Promise<{
+export async function getHomeData(store: ContentStore = getContentStore()): Promise<{
   updates: PublicCard[];
   projects: PublicCard[];
   tools: PublicCard[];
   featured: PublicCard[];
 }> {
-  const [snapshot, settings] = await Promise.all([
-    store.getSnapshot(),
-    pool.query<{ key: string; value: unknown }>(
-      "SELECT key,value FROM site_settings WHERE key IN ('featured-content','home-projects')"
-    )
-  ]);
-  const selected = (key: string, types: PublicType[]) => {
-    const value = settings.rows.find((row) => row.key === key)?.value;
-    const ids = Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
-    return [...new Set(ids)]
-      .flatMap((id) => {
-        const doc = snapshot.documents.find(
-          (doc) => (doc.key === id || doc.row.content_id === id) && types.includes(doc.row.type)
-        );
-        return doc ? [publicCard(doc.row)] : [];
-      })
-      .slice(0, 3);
-  };
+  const snapshot = await store.getSnapshot();
+  const selected = (types: PublicType[]) =>
+    snapshot.documents
+      .filter((doc) => doc.featured && types.includes(doc.row.type))
+      .slice()
+      .sort(
+        (a, b) =>
+          +new Date(b.row.first_published_at) - +new Date(a.row.first_published_at) || a.key.localeCompare(b.key)
+      )
+      .slice(0, 3)
+      .map((doc) => publicCard(doc.row));
   return {
     updates: updates(snapshot)
       .slice(0, 6)
       .map((doc) => publicCard(doc.row)),
-    projects: selected('home-projects', ['project']),
+    projects: selected(['project']),
     tools: snapshot.documents
       .filter((doc) => doc.row.type === 'tool')
       .slice(0, 3)
       .map((doc) => publicCard(doc.row)),
-    featured: selected('featured-content', ['article', 'note'])
+    featured: selected(['article', 'note'])
   };
 }
 export async function getPublicListing(

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { resolve } from 'node:path';
 import { playwright } from '@vitest/browser-playwright';
 
 // Node tests cover pure logic, server modules and loaders.
@@ -13,11 +14,13 @@ const unit = {
 // Browser tests mount real components in Chrome and check what renders, how it looks and how it reacts.
 const chrome = process.env.CHROME_EXECUTABLE ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
+const nodeAliases = { $lib: resolve('src/lib'), '$app/environment': resolve('tests/helpers/app-environment.ts') };
 export default defineConfig({
+  resolve: { alias: nodeAliases },
   test: {
     ...unit,
     projects: [
-      { test: { name: 'unit', ...unit } },
+      { resolve: { alias: nodeAliases }, test: { name: 'unit', ...unit } },
       {
         extends: './vite.config.ts',
         test: {

@@ -14,6 +14,7 @@ export type PublicNavLink = {
 export type PublicNavContext = {
   /** Only the signed-in owner may see private clippings and the workspace entry. */
   isOwner?: boolean;
+  privateOrigin?: boolean;
   /** Built-in or published tools exist. */
   hasTools?: boolean;
   /** At least one public service entry is configured. */
@@ -54,13 +55,24 @@ export function getHeaderPrimaryLinks(): PublicNavLink[] {
 }
 
 /** Secondary site sections; private clippings appear only for the owner. */
-export function getHeaderExtraLinks({ isOwner = false }: PublicNavContext = {}): PublicNavLink[] {
-  return [...(isOwner ? [CLIPPINGS] : []), RESOURCES, TAGS, COLLECTIONS, SERIES, ABOUT];
+export function getHeaderExtraLinks({
+  isOwner = false,
+  privateOrigin = false
+}: PublicNavContext = {}): PublicNavLink[] {
+  return [...(isOwner && privateOrigin ? [CLIPPINGS] : []), RESOURCES, TAGS, COLLECTIONS, SERIES, ABOUT];
 }
 
 /** Entry that signs the visitor in, or opens the workspace for the owner. */
-export function getAccountLink({ isOwner = false }: PublicNavContext = {}): PublicNavLink {
-  return isOwner ? WORKSPACE : LOGIN;
+export function getAccountLink({
+  isOwner = false,
+  privateOrigin = false
+}: PublicNavContext = {}): PublicNavLink | null {
+  return privateOrigin ? (isOwner ? WORKSPACE : LOGIN) : null;
+}
+
+function accountLinks(context: PublicNavContext): PublicNavLink[] {
+  const account = getAccountLink(context);
+  return account ? [account] : [];
 }
 
 /** Desktop "更多" dropdown: optional tools/services, the extra sections, then the account entry. */
@@ -69,7 +81,7 @@ export function getHeaderMoreLinks(context: PublicNavContext = {}): PublicNavLin
     ...(context.hasTools ? [TOOLS] : []),
     ...(context.hasPublicServices ? [SERVICES] : []),
     ...getHeaderExtraLinks(context),
-    getAccountLink(context)
+    ...accountLinks(context)
   ];
 }
 
@@ -80,20 +92,24 @@ export function getMobileMenuGroups(context: PublicNavContext = {}): PublicMobil
     { label: '展示', links: [...(context.hasPublicServices ? [SERVICES] : []), SEARCH, ABOUT] },
     {
       label: '站点',
-      links: [...getHeaderExtraLinks(context).filter((item) => item !== ABOUT), getAccountLink(context)]
+      links: [...getHeaderExtraLinks(context).filter((item) => item !== ABOUT), ...accountLinks(context)]
     }
   ];
 }
 
 /** Horizontal category strip above listing/detail content; "关于我" is rendered as a trailing pill. */
-export function getCategoryBarLinks({ isOwner = false, hasPublicServices = false }: PublicNavContext = {}) {
+export function getCategoryBarLinks({
+  isOwner = false,
+  privateOrigin = false,
+  hasPublicServices = false
+}: PublicNavContext = {}) {
   return [
     HOME,
     ARTICLES,
     NOTES,
     MOMENTS,
     PROJECTS,
-    ...(isOwner ? [CLIPPINGS] : []),
+    ...(isOwner && privateOrigin ? [CLIPPINGS] : []),
     GAMES,
     ...(hasPublicServices ? [SERVICES] : [])
   ];
@@ -102,13 +118,17 @@ export function getCategoryBarLinks({ isOwner = false, hasPublicServices = false
 export const CATEGORY_BAR_ABOUT: PublicNavLink = link('/about', '关于我', 'about');
 
 /** Compact footer navigation. */
-export function getFooterLinks({ isOwner = false, hasPublicServices = false }: PublicNavContext = {}) {
+export function getFooterLinks({
+  isOwner = false,
+  privateOrigin = false,
+  hasPublicServices = false
+}: PublicNavContext = {}) {
   return [
     ARTICLES,
     NOTES,
     PROJECTS,
     GAMES,
-    ...(isOwner ? [CLIPPINGS] : []),
+    ...(isOwner && privateOrigin ? [CLIPPINGS] : []),
     ...(hasPublicServices ? [SERVICES] : []),
     ABOUT,
     RSS

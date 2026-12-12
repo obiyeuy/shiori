@@ -1,9 +1,8 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import { serviceStatus } from '$lib/workspace/service-status';
   import PageHeading from '$lib/components/workspace/PageHeading.svelte';
   import Notice from '$lib/components/ui/Notice.svelte';
-  import { formatDateTime, formatDate } from '$lib/presentation/format';
+  import { formatDateTime } from '$lib/presentation/format';
   import { publicLabels, publicPaths, type PublicType } from '$lib/content/public';
 
   let { data, form } = $props();
@@ -158,7 +157,7 @@
             <p class="eyebrow">SHORTCUTS</p>
             <h2>服务入口</h2>
           </div>
-          <a class="more-link" href="/workspace/services">管理服务 <span aria-hidden="true">→</span></a>
+          <a class="more-link" href="/services">全部服务 <span aria-hidden="true">→</span></a>
         </div>
         {#if data.services.length}
           <div class="service-list">
@@ -166,7 +165,7 @@
               <a class="service-tile" href={service.url} target="_blank" rel="noopener noreferrer">
                 <span>
                   <strong>{service.name}</strong>
-                  <small>{serviceStatus(service.status).label} · 更新于 {formatDate(service.status_updated_at)}</small>
+                  <small>{service.description}</small>
                 </span>
                 <span class="draft-arrow" aria-hidden="true">↗</span>
               </a>
@@ -175,7 +174,7 @@
         {:else}
           <div class="empty-service">
             <p>还没有常用服务入口。</p>
-            <a class="text-action" href="/workspace/services">添加第一个服务 →</a>
+            <a class="text-action" href="/services">查看服务 →</a>
           </div>
         {/if}
       </div>

@@ -24,6 +24,7 @@
     tools = false,
     hasPublicServices = false,
     isOwner = false,
+    privateOrigin = false,
     publicTheme = DEFAULT_PUBLIC_THEME,
     siteName = '个人综合站',
     intro = '记录想法、分享作品，收藏日常。',
@@ -36,6 +37,7 @@
     tools?: boolean;
     hasPublicServices?: boolean;
     isOwner?: boolean;
+    privateOrigin?: boolean;
     publicTheme?: PublicTheme;
     siteName?: string;
     intro?: string;
@@ -51,7 +53,7 @@
   let contentRegion: HTMLDivElement;
   let entryAnimation: Animation | undefined;
 
-  const nav = $derived<PublicNavContext>({ isOwner, hasTools: tools, hasPublicServices });
+  const nav = $derived<PublicNavContext>({ isOwner, privateOrigin, hasTools: tools, hasPublicServices });
   const studioData = $derived(
     page.data.themeStudio as
       { packs?: ThemePack[]; activePublicThemeId?: string; allowVisitorSwitch?: boolean } | undefined
@@ -187,7 +189,7 @@
     <div id="music-sidebar-slot"></div>
   </div>
   <div class="content-column">
-    {#if !home}<CategoryBar path={page.url.pathname} {hasPublicServices} {isOwner} />{/if}
+    {#if !home}<CategoryBar path={page.url.pathname} {hasPublicServices} {isOwner} {privateOrigin} />{/if}
     <div class="route-content" bind:this={contentRegion}>{@render children()}</div>
   </div>
   <aside class="context-column">

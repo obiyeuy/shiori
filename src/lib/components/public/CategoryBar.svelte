@@ -4,9 +4,10 @@
   let {
     path,
     hasPublicServices = false,
-    isOwner = false
-  }: { path: string; hasPublicServices?: boolean; isOwner?: boolean } = $props();
-  const categories = $derived(getCategoryBarLinks({ isOwner, hasPublicServices }));
+    isOwner = false,
+    privateOrigin = false
+  }: { path: string; hasPublicServices?: boolean; isOwner?: boolean; privateOrigin?: boolean } = $props();
+  const categories = $derived(getCategoryBarLinks({ isOwner, privateOrigin, hasPublicServices }));
   const active = (href: string) => isPublicPathActive(path, href);
 </script>
 

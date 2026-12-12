@@ -1,9 +1,9 @@
-import type { Pool } from 'pg';
-import { audit } from '../audit/events.js';
-import type { OwnerContext } from '../auth/service.js';
-import { transaction } from '../db/transaction.js';
-import { readPublicTheme } from './identity.js';
-import { requireWorkspaceSession } from './service.js';
+import { writeFile, rename, unlink } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { dev } from '$app/environment';
+import storedThemeStudio from '../../config/theme-studio.json';
+import { publicThemeSchema, readPublicTheme } from './identity.js';
 import { z } from 'zod';
 import {
   BUILTIN_THEME_PACKS,
@@ -15,6 +15,10 @@ import {
   type ThemePack,
   type ThemeStudioConfig
 } from '../../theme/packs.js';
+
+const themeStudioSource: unknown = storedThemeStudio;
+const themeStudioData =
+  themeStudioSource && typeof themeStudioSource === 'object' ? (themeStudioSource as Record<string, unknown>) : {};
 
 const imageUrlSchema = z
   .string()
@@ -93,6 +97,7 @@ function repairPackImages(pack: unknown): unknown {
 export function parseThemeStudioConfig(value: unknown): ThemeStudioConfig {
   const parsed = themeStudioConfigSchema.safeParse(value);
   if (parsed.success) return parsed.data;
+  console.warn('[config] Invalid theme studio configuration; using defaults for invalid fields');
   if (!value || typeof value !== 'object') return DEFAULT_THEME_STUDIO_CONFIG;
   const raw = value as Record<string, unknown>;
   const field = <K extends keyof ThemeStudioConfig>(key: K): ThemeStudioConfig[K] => {
@@ -117,19 +122,13 @@ export function parseThemeStudioConfig(value: unknown): ThemeStudioConfig {
   };
 }
 
-export async function readThemeStudio(pool: Pool): Promise<{
+export function readThemeStudio(value: unknown = themeStudioData.config): {
   config: ThemeStudioConfig;
   packs: ThemePack[];
   activePublicPack: ThemePack;
   activeWorkspacePack: ThemePack;
-}> {
-  let raw: unknown;
-  try {
-    raw = (await pool.query("SELECT value FROM site_settings WHERE key='theme_studio'")).rows[0]?.value;
-  } catch {
-    raw = undefined;
-  }
-  const config = parseThemeStudioConfig(raw);
+} {
+  const config = parseThemeStudioConfig(value);
   const packs = mergeThemePacks(config.customPacks);
   return {
     config,
@@ -139,43 +138,45 @@ export async function readThemeStudio(pool: Pool): Promise<{
   };
 }
 
-/**
- * Save the theme studio. Like other site-wide settings this requires a recently re-authenticated
- * session and is audited. When the public default pack changes, its accent/hue/mode become the
- * public colour defaults so pack and palette never disagree; the scene-background toggle is kept.
- */
-export async function saveThemeStudio(
-  pool: Pool,
-  owner: OwnerContext,
-  input: ThemeStudioConfig
-): Promise<ThemeStudioConfig> {
+export const themeStudioFileSchema = z
+  .object({
+    config: themeStudioConfigSchema,
+    publicTheme: publicThemeSchema
+  })
+  .strict();
+export function readThemeStudioFile(value: unknown = storedThemeStudio) {
+  const raw = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  return { config: parseThemeStudioConfig(raw.config), publicTheme: readPublicTheme(raw.publicTheme) };
+}
+async function writeThemeStudioFile(value: z.infer<typeof themeStudioFileSchema>) {
+  if (!dev) throw new Error('Theme configuration can only be saved in development');
+  const validated = themeStudioFileSchema.parse(value);
+  const destination = resolve('src/lib/config/theme-studio.json');
+  const temporary = `${destination}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify(validated, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    await rename(temporary, destination);
+  } finally {
+    await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+  }
+}
+export async function saveThemeStudio(input: ThemeStudioConfig): Promise<ThemeStudioConfig> {
   const value = themeStudioConfigSchema.parse(input);
-  return transaction(pool, async (db) => {
-    await requireWorkspaceSession(db, owner, true);
-    const previous = await db.query<{ key: string; value: unknown }>(
-      "SELECT key, value FROM site_settings WHERE key IN ('theme_studio','public_theme') FOR UPDATE"
-    );
-    const stored = new Map(previous.rows.map((row) => [row.key, row.value]));
-    const before = parseThemeStudioConfig(stored.get('theme_studio'));
-    await db.query(
-      "INSERT INTO site_settings(key,value) VALUES('theme_studio',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-      [JSON.stringify(value)]
-    );
-    const publicPackChanged = !stored.has('theme_studio') || before.activePublicThemeId !== value.activePublicThemeId;
-    if (publicPackChanged) {
-      const pack = resolveThemePack(mergeThemePacks(value.customPacks), value.activePublicThemeId);
-      const current = readPublicTheme(stored.get('public_theme'));
-      await db.query(
-        "INSERT INTO site_settings(key,value) VALUES('public_theme',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        [JSON.stringify({ ...current, accent: pack.accent, hue: pack.hue, mode: pack.mode })]
-      );
-    }
-    await audit(
-      db,
-      'site.theme_studio.saved',
-      { activePublicThemeId: value.activePublicThemeId, customPacks: value.customPacks.length },
-      owner.userId
-    );
-    return value;
-  });
+  const before = readThemeStudioFile();
+  const pack = resolveThemePack(mergeThemePacks(value.customPacks), value.activePublicThemeId);
+  const oldPack = resolveThemePack(mergeThemePacks(before.config.customPacks), before.config.activePublicThemeId);
+  const paletteChanged =
+    oldPack.id !== pack.id || oldPack.accent !== pack.accent || oldPack.hue !== pack.hue || oldPack.mode !== pack.mode;
+  const publicTheme = paletteChanged
+    ? { ...before.publicTheme, accent: pack.accent, hue: pack.hue, mode: pack.mode }
+    : before.publicTheme;
+  await writeThemeStudioFile({ config: value, publicTheme });
+  return value;
+}
+export async function savePublicTheme(input: unknown) {
+  const publicTheme = publicThemeSchema.parse(input);
+  await writeThemeStudioFile({ config: readThemeStudioFile().config, publicTheme });
+  return publicTheme;
 }

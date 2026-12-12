@@ -1,5 +1,4 @@
-import { it, expect, afterAll, beforeEach, vi } from 'vitest';
-import { testDatabase } from '../helpers/database.js';
+import { it, expect, beforeEach, vi } from 'vitest';
 import { fileContentFixture } from '../helpers/file-content.js';
 import {
   getHomeData,
@@ -11,8 +10,6 @@ import {
 import { searchPublic } from '../../src/lib/server/search/query.js';
 import { readingMinutes } from '../../src/lib/content/public.js';
 
-const db = await testDatabase();
-afterAll(() => db.end());
 let fixture: Awaited<ReturnType<typeof fileContentFixture>>;
 beforeEach(async () => {
   fixture = await fileContentFixture();
@@ -32,7 +29,7 @@ it('uses authored publication dates consistently despite an application clock of
       published_at: '2024-01-02T03:04:05.000Z',
       update_at: null
     });
-    expect((await getHomeData(db, fixture.store)).updates[0].first_published_at).toBe('2024-01-02T03:04:05.000Z');
+    expect((await getHomeData(fixture.store)).updates[0].first_published_at).toBe('2024-01-02T03:04:05.000Z');
   } finally {
     vi.useRealTimers();
   }
@@ -42,7 +39,7 @@ it('sends compact cards with real tags and original-case snippets, preserving fu
   const body = 'OriginalCase Needle ' + '😀'.repeat(3500);
   const attributes = { title: '长文标题', summary: '短摘要', tags: ['长文标签'] };
   await fixture.document('articles/long-card.md', attributes, body);
-  const home = await getHomeData(db, fixture.store),
+  const home = await getHomeData(fixture.store),
     listing = await getPublicListing('article', 1, [], fixture.store),
     collection = await publicCollection('tag', '长文标签', 1, fixture.store),
     search = await searchPublic({ q: 'needle' }, fixture.store),

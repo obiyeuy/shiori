@@ -1,12 +1,9 @@
-import { afterAll, beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { testDatabase } from '../helpers/database.js';
 import { fileContentFixture } from '../helpers/file-content.js';
 import { getHomeData, getPublicListing, publicCollection } from '../../src/lib/server/public-queries.js';
 import { searchPublic } from '../../src/lib/server/search/query.js';
 
-const db = await testDatabase();
-afterAll(() => db.end());
 let fixture: Awaited<ReturnType<typeof fileContentFixture>>;
 beforeEach(async () => {
   fixture = await fileContentFixture();
@@ -47,16 +44,11 @@ it('keeps usable directory URLs in all compact public card projections', async (
     const id = `${type}/${slug}`;
     await fixture.document(
       `${directory}/${slug}.md`,
-      { ...attributes, summary: '目录共同词', tags: ['公开目录'] },
+      { ...attributes, featured: type === 'project', summary: '目录共同词', tags: ['公开目录'] },
       '作品正文'.repeat(1000)
     );
     await fixture.store.forceReload();
-    if (type === 'project')
-      await db.query(
-        "INSERT INTO site_settings(key,value) VALUES('home-projects',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        [JSON.stringify([id])]
-      );
-    const home = await getHomeData(db, fixture.store),
+    const home = await getHomeData(fixture.store),
       listing = await getPublicListing(type, 1, [], fixture.store),
       collection = await publicCollection('tag', '公开目录', 1, fixture.store),
       search = await searchPublic({ q: '目录共同词' }, fixture.store);

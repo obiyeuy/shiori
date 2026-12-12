@@ -5,17 +5,14 @@ import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { testDatabase } from '../helpers/database.js';
 import { fileContentFixture } from '../helpers/file-content.js';
-import { initializeOwner, authenticatePassword } from '../../src/lib/server/auth/service.js';
-import { testDatabaseEnvironment } from '../../scripts/integration-database.mjs';
+import { hashPassword } from '../../src/lib/server/auth/password.js';
+import { newSession } from '../../src/lib/server/auth/session.js';
 
-const db = await testDatabase();
 let server: ChildProcess | undefined, origin: string, cookie: string;
 let fixture: Awaited<ReturnType<typeof fileContentFixture>>;
 beforeAll(async () => {
-  if (!process.env.CLIPPING_BUILD_ROOT)
-    throw new Error('CLIPPING_BUILD_ROOT must point at the verified adapter-node build');
+  process.env.CLIPPING_BUILD_ROOT ??= resolve('build');
   fixture = await fileContentFixture();
   await fixture.document(
     'clippings/http-saved/index.md',
@@ -36,8 +33,8 @@ beforeAll(async () => {
   );
   expect((await fixture.clippings.get('http-saved'))?.sections.map((section) => section.number)).toEqual([1, 8]);
   const password = randomUUID() + '-http-test';
-  await initializeOwner(db, { password });
-  const auth = await authenticatePassword(db, password);
+  const digest = await hashPassword(password);
+  const auth = newSession('clipping-http-smoke-secret-32-characters');
   cookie = `personal_site_session=${auth.token}`;
   const probe = createServer();
   await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
@@ -46,12 +43,12 @@ beforeAll(async () => {
   const port = address.port;
   await new Promise<void>((resolve) => probe.close(() => resolve()));
   origin = `http://127.0.0.1:${port}`;
-  const schema = (await db.query('SELECT current_schema() schema')).rows[0].schema;
   server = spawn(process.execPath, [resolve(process.env.CLIPPING_BUILD_ROOT, 'index.js')], {
     stdio: 'ignore',
     env: {
-      ...testDatabaseEnvironment(),
-      PGOPTIONS: `-c search_path=${schema}`,
+      ...process.env,
+      OWNER_PASSWORD_DIGEST: digest,
+      PRIVATE_SITE_ORIGINS: origin,
       SESSION_SECRET: 'clipping-http-smoke-secret-32-characters',
       PUBLIC_SITE_URL: origin,
       ORIGIN: origin,
@@ -78,7 +75,6 @@ afterAll(async () => {
     server.kill('SIGTERM');
     await stopped;
   }
-  await db.end();
 });
 
 describe('built filesystem clipping HTTP boundary', () => {
@@ -126,7 +122,7 @@ describe('built filesystem clipping HTTP boundary', () => {
       headers: { 'content-type': 'application/json', cookie },
       body: '{"action":"ping"}'
     });
-    expect(retired.status).toBe(404);
+    expect(retired.status).toBe(405);
     const forged = await fetch(origin + '/workspace?/reload', {
       method: 'POST',
       headers: { cookie, origin: 'https://linux.do', 'content-type': 'application/x-www-form-urlencoded' },

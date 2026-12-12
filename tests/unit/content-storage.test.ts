@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mkdir, mkdtemp, writeFile, symlink, rename, utimes } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
-import type { Pool } from 'pg';
 import sharp from 'sharp';
 import { parseFrontmatter, splitFrontmatter } from '../../src/lib/server/content/frontmatter.js';
 import { ContentStore, getContentStore } from '../../src/lib/server/content/store.js';
@@ -191,7 +190,7 @@ describe('file content snapshots and queries', () => {
     await put(
       root,
       'articles/first.md',
-      '---\nid: legacy-id\nrssId: urn:old:first\ndate: 2024-01-01\nupdated: 2025-01-01\ntags: [中文标签]\nseries: 入门系列\norder: 2\ncollection: [合集/测试]\naliases: [old-first]\nrelated: [note/other]\n---\n# 第一篇\n\n正文'
+      '---\nid: legacy-id\nfeatured: true\nrssId: urn:old:first\ndate: 2024-01-01\nupdated: 2025-01-01\ntags: [中文标签]\nseries: 入门系列\norder: 2\ncollection: [合集/测试]\naliases: [old-first]\nrelated: [note/other]\n---\n# 第一篇\n\n正文'
     );
     await put(
       root,
@@ -199,7 +198,7 @@ describe('file content snapshots and queries', () => {
       '---\ndate: 2024-02-01\ntags: [中文标签]\nseries: 入门系列\norder: 1\n---\n# 第二篇'
     );
     await put(root, 'notes/other.md', '---\ndate: 2023-01-01\n---\n# 推荐');
-    await put(root, 'projects/work.md', '# 作品');
+    await put(root, 'projects/work.md', '---\nfeatured: true\n---\n# 作品');
     const store = new ContentStore(root);
     const snapshot = await store.getSnapshot();
     expect(snapshot.series[0].keys).toEqual(['article/second', 'article/first']);
@@ -215,18 +214,9 @@ describe('file content snapshots and queries', () => {
     expect(navigation.series?.previous?.slug).toBe('second');
     expect(navigation.related[0].slug).toBe('other');
     expect((await getPublicUpdates(1, store)).items[0].slug).toBe('first');
-    const pool = {
-      query: vi.fn(async () => ({
-        rows: [
-          { key: 'featured-content', value: ['legacy-id', 'missing'] },
-          { key: 'home-projects', value: ['project/work'] }
-        ]
-      }))
-    } as unknown as Pool;
-    const home = await getHomeData(pool, store);
+    const home = await getHomeData(store);
     expect(home.featured[0].slug).toBe('first');
     expect(home.projects[0].slug).toBe('work');
-    expect(pool.query).toHaveBeenCalledTimes(1);
     expect((await listPublicContentChoices(store)).some((item) => item.id === 'article/first')).toBe(true);
     expect(await rssDocument('https://site.test', store)).toContain('urn:old:first');
     const sitemap = await sitemapDocument('https://site.test', store);

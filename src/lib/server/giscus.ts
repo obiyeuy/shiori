@@ -1,7 +1,7 @@
-import type { Pool } from 'pg';
+import site from '../config/site.json';
 export type GiscusConfig = { repo: string; repoId: string; categoryId: string };
-export async function publicGiscusConfig(pool: Pool): Promise<GiscusConfig | null> {
-  const raw = (await pool.query("SELECT value FROM site_settings WHERE key='giscus'")).rows[0]?.value;
+export function publicGiscusConfig(): GiscusConfig | null {
+  const raw = site.giscus;
   if (
     !raw ||
     raw.enabled !== true ||

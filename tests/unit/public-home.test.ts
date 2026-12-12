@@ -31,8 +31,8 @@ describe('homepage visual and interaction baseline', () => {
     expect(scene).toContain('second-line-active');
     expect(scene).toContain('setTimeout(typeNext');
   });
-  it('provides a clear public login entry and grouped mobile navigation', () => {
-    const groups = getMobileMenuGroups({ isOwner: false });
+  it('provides a private-origin login entry and grouped mobile navigation', () => {
+    const groups = getMobileMenuGroups({ isOwner: false, privateOrigin: true });
     expect(groups.map((group) => group.label)).toEqual(['内容', '展示', '站点']);
     expect(groups.flatMap((group) => group.links).map((link) => link.href)).toContain('/login');
   });

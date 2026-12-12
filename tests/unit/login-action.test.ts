@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const dependencies = vi.hoisted(() => ({
   allowLogin: vi.fn(),
   authenticatePassword: vi.fn(),
-  getDb: vi.fn(),
   runtimeConfigFromEnv: vi.fn()
 }));
 vi.mock('$lib/server/auth/rate-limit.js', () => ({ allowLogin: dependencies.allowLogin }));
@@ -11,17 +10,13 @@ vi.mock('$lib/server/auth/service.js', async () => ({
   ...(await import('../../src/lib/server/auth/service')),
   authenticatePassword: dependencies.authenticatePassword
 }));
-vi.mock('$lib/server/db/client.js', () => ({ getDb: dependencies.getDb }));
 vi.mock('$lib/server/config.js', () => ({ runtimeConfigFromEnv: dependencies.runtimeConfigFromEnv }));
 vi.mock('$lib/server/auth/csrf.js', () => import('../../src/lib/server/auth/csrf'));
 
 import { AuthenticationError } from '../../src/lib/server/auth/service';
 import { actions } from '../../src/routes/login/+page.server';
 
-const database = {};
 const config = {
-  databaseUrl: 'postgres://test.invalid/test',
-  databaseSsl: false,
   sessionSecret: 'test-secret-for-login-action-fixture',
   sessionCookieName: 'test_session',
   mediaRoot: '.local/test-media',
@@ -47,10 +42,13 @@ function submitLogin(next?: string, request?: Request) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  dependencies.getDb.mockReturnValue(database);
   dependencies.runtimeConfigFromEnv.mockReturnValue(config);
   dependencies.allowLogin.mockResolvedValue(true);
-  dependencies.authenticatePassword.mockResolvedValue({ sessionId: 'fixture-session', token: 'fixture-token' });
+  dependencies.authenticatePassword.mockResolvedValue({
+    sessionId: 'fixture-session',
+    token: 'fixture-token',
+    payload: { iat: Date.now() }
+  });
 });
 
 function streamedLogin(chunks: string[], headers: Record<string, string> = {}) {
@@ -100,7 +98,7 @@ describe('login form body boundary', () => {
       streamedLogin([prefix, 'x'.repeat(8192 - prefix.length)]).request
     );
     await expect(result).rejects.toMatchObject({ status: 303, location: '/workspace/content' });
-    expect(dependencies.authenticatePassword).toHaveBeenCalledWith(database, 'fixture-password');
+    expect(dependencies.authenticatePassword).toHaveBeenCalledWith(config, 'fixture-password');
   });
 
   it('reports malformed multipart input as a recoverable form error', async () => {
@@ -129,7 +127,7 @@ describe('password login action failures and redirects', () => {
     dependencies.allowLogin.mockResolvedValue(false);
     const { result, cookieSet } = submitLogin();
     await expect(result).resolves.toMatchObject({ status: 429, data: { message: '尝试过于频繁，请稍后重试。' } });
-    expect(dependencies.allowLogin).toHaveBeenCalledWith(database, '192.0.2.1', 'owner', 10, config.sessionSecret);
+    expect(dependencies.allowLogin).toHaveBeenCalledWith('192.0.2.1', 'owner', 10, config.sessionSecret);
     expect(dependencies.authenticatePassword).not.toHaveBeenCalled();
     expect(cookieSet).not.toHaveBeenCalled();
   });
@@ -156,7 +154,7 @@ describe('password login action failures and redirects', () => {
   ])('preserves the safe 303 redirect for next=$next', async ({ next, destination }) => {
     const { result, cookieSet } = submitLogin(next);
     await expect(result).rejects.toMatchObject({ status: 303, location: destination });
-    expect(dependencies.authenticatePassword).toHaveBeenCalledWith(database, 'fixture-password');
+    expect(dependencies.authenticatePassword).toHaveBeenCalledWith(config, 'fixture-password');
     expect(cookieSet).toHaveBeenCalledExactlyOnceWith('test_session', 'fixture-token', {
       path: '/',
       httpOnly: true,

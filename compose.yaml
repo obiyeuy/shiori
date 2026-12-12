@@ -1,20 +1,5 @@
 name: personal-site
 services:
-  db:
-    container_name: personal-site-db
-    restart: unless-stopped
-    image: postgres:16-bookworm@sha256:efedf3595f1d6f415c08568ba171029bf54052e754cc9f030e3f2412b21f3d67
-    environment:
-      POSTGRES_DB: ${APP_DATABASE_NAME:-personal_site}
-      POSTGRES_USER: ${POSTGRES_USER:-personal_site}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local database password}
-    ports: ["127.0.0.1:${DB_PORT:-55432}:5432"]
-    volumes: ["db-data:/var/lib/postgresql/data"]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
   web:
     container_name: personal-site-web
     restart: unless-stopped
@@ -28,15 +13,14 @@ services:
     profiles: [web]
     build: .
     environment:
-      PGHOST: db
-      PGPORT: 5432
-      PGDATABASE: ${APP_DATABASE_NAME:-personal_site}
-      PGUSER: ${POSTGRES_USER:-personal_site}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set a local database password}
       SESSION_SECRET: ${SESSION_SECRET:?Set session secret}
+      OWNER_PASSWORD_DIGEST: ${OWNER_PASSWORD_DIGEST:-}
+      PRIVATE_SITE_ORIGINS: ${PRIVATE_SITE_ORIGINS:-}
+      TAILSCALE_HTTP: ${TAILSCALE_HTTP:-false}
       SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-personal_site_session}
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-http://127.0.0.1:5173}
-      ORIGIN: ${PUBLIC_SITE_URL:-http://127.0.0.1:5173}
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: x-forwarded-host
       NODE_ENV: production
       CONTENT_ROOT: /data/content
       BODY_SIZE_LIMIT: 110M
@@ -49,9 +33,3 @@ services:
       GITHUB_OWNER_ID: ${GITHUB_OWNER_ID:-}
     volumes: ["${CONTENT_HOST_ROOT:-./site-content}:/data/content:ro"]
     ports: ["127.0.0.1:${SITE_PORT:-5173}:3000"]
-    depends_on:
-      db: {condition: service_healthy}
-volumes:
-  db-data:
-    name: ${DB_VOLUME_NAME:-personal-site-db}
-    external: ${DB_VOLUME_EXTERNAL:-false}

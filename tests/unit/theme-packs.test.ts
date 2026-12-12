@@ -1,5 +1,6 @@
+vi.mock('$app/environment', () => ({ dev: false }));
 import { existsSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BUILTIN_THEME_PACKS,
   isSafeExternalLink,

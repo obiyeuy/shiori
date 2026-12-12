@@ -1,21 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('$lib/server/config.js', () => import('../../src/lib/server/config'));
 vi.mock('$lib/server/auth/csrf.js', () => import('../../src/lib/server/auth/csrf'));
-vi.mock('$lib/server/db/client.js', () => ({ getDb: () => ({}) }));
 vi.mock('$lib/server/auth/rate-limit.js', () => ({ allowLogin: async () => true }));
 vi.mock('$lib/server/auth/oauth.js', () => ({
-  beginOAuth: vi.fn(async () => ({ state: 's', challenge: 'c' })),
+  beginOAuth: vi.fn(async () => ({ state: 's', cookie: 'signed-state', challenge: 'c' })),
   githubAuthorization: () => 'https://github.example/authorize'
 }));
 import { GET } from '../../src/routes/auth/github/+server';
 
 afterEach(() => vi.unstubAllEnvs());
 
-it('starts GitHub login on the canonical origin so the state cookie survives the callback', async () => {
-  vi.stubEnv('DATABASE_URL', 'postgres://db/site');
+it('starts GitHub login on the current private origin', async () => {
   vi.stubEnv('SESSION_SECRET', 'github-login-origin-test-secret-at-least-32');
   vi.stubEnv('PUBLIC_SITE_URL', 'https://site.example:80');
-  vi.stubEnv('EXTRA_SITE_ORIGINS', 'http://100.127.175.51:5180');
+  vi.stubEnv('PRIVATE_SITE_ORIGINS', 'http://100.127.175.51:5180');
   vi.stubEnv('TAILSCALE_HTTP', 'true');
   vi.stubEnv('GITHUB_CLIENT_ID', 'id');
   vi.stubEnv('GITHUB_CLIENT_SECRET', 'secret');
@@ -28,7 +26,11 @@ it('starts GitHub login on the canonical origin so the state cookie survives the
   } as unknown as Parameters<typeof GET>[0];
   await expect(GET(event)).rejects.toMatchObject({
     status: 303,
-    location: 'https://site.example:80/auth/github?next=%2Fworkspace'
+    location: 'https://github.example/authorize'
   });
-  expect(cookies.set).not.toHaveBeenCalled();
+  expect(cookies.set).toHaveBeenCalledWith(
+    'oauth_state',
+    'signed-state',
+    expect.objectContaining({ httpOnly: true, secure: false, maxAge: 600 })
+  );
 });

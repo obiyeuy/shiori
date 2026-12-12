@@ -1,19 +1,6 @@
 import { it, expect } from 'vitest';
-import { newDb } from 'pg-mem';
 import { siteIdentity } from '../../../src/lib/server/workspace/identity';
-async function identity(raw: unknown, theme?: unknown) {
-  const db = newDb();
-  db.public.none('create table site_settings(key text,value jsonb)');
-  const { Pool } = db.adapters.createPg();
-  const pool = new Pool();
-  await pool.query('insert into site_settings values ($1,$2)', ['identity', raw]);
-  if (theme !== undefined) await pool.query('insert into site_settings values ($1,$2)', ['public_theme', theme]);
-  try {
-    return await siteIdentity(pool);
-  } finally {
-    await pool.end();
-  }
-}
+const identity = (raw: unknown, theme?: unknown) => siteIdentity(raw, theme);
 it('omits unset personal status and social links', async () => {
   const result = await identity({ siteName: 'Y', intro: 'hello' });
   expect(result).toMatchObject({ siteName: 'Y', status: null, socialLinks: [] });

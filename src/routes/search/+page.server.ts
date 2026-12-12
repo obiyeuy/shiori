@@ -1,8 +1,7 @@
 import { builtinTools } from '../../lib/content/builtin-tools.js';
 import { siteIdentity } from '$lib/server/workspace/identity';
-import { runtimeConfigFromEnv } from '$lib/server/config';
+import { isPrivateOrigin, runtimeConfigFromEnv } from '$lib/server/config';
 import { searchPublic, type SearchPage } from '$lib/server/search/query';
-import { getDb } from '$lib/server/db/client';
 import { publicTags } from '$lib/server/public-queries';
 import { getContentStore } from '$lib/server/content/store';
 import type { PageServerLoad } from './$types';
@@ -48,7 +47,7 @@ export const load: PageServerLoad = async ({ url, setHeaders, locals }) => {
   }
   const identity = await (async () => {
     try {
-      return await siteIdentity(getDb());
+      return await siteIdentity();
     } catch {
       return { siteName: '个人综合站' };
     }
@@ -58,6 +57,7 @@ export const load: PageServerLoad = async ({ url, setHeaders, locals }) => {
     result,
     tags,
     hasTools,
+    privateOrigin: isPrivateOrigin(runtimeConfigFromEnv(), url.origin),
     isOwner: Boolean(locals?.owner),
     identity,
     siteUrl: runtimeConfigFromEnv().publicSiteUrl

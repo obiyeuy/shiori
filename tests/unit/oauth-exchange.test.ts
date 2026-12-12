@@ -2,9 +2,9 @@ import { it, expect } from 'vitest';
 import { githubIdentity } from '../../src/lib/server/auth/oauth.js';
 import { parseRuntimeConfig } from '../../src/lib/server/config.js';
 const config = parseRuntimeConfig({
-  DATABASE_URL: 'postgres://test',
   SESSION_SECRET: 'test-secret-longer-than-thirty-two-chars',
-  PUBLIC_SITE_URL: 'https://site.test',
+  PUBLIC_SITE_URL: 'https://public.test',
+  PRIVATE_SITE_ORIGINS: 'https://site.test',
   GITHUB_CLIENT_ID: 'client',
   GITHUB_CLIENT_SECRET: 'secret',
   GITHUB_OWNER_ID: '123'
@@ -16,6 +16,7 @@ it('validates state before network and exchanges code without leaking client cre
     calls.push({ url, headers: new Headers(init?.headers) });
     if (url.endsWith('/access_token')) {
       const body = new URLSearchParams(String(init?.body));
+      expect(body.get('redirect_uri')).toBe('https://site.test/auth/github/callback');
       expect(body.get('code')).toBe('code');
       expect(body.get('code_verifier')).toBe('verifier');
       return Response.json({ access_token: 'temporary-token', token_type: 'bearer', scope: 'read:user' });

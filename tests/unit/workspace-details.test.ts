@@ -13,10 +13,10 @@ describe('workspace detail polish', () => {
   });
   it('protects long content rows and form controls on narrow screens', () => {
     const layout = readSources(WORKSPACE_SHELL_SOURCES);
-    const settings = source('src/routes/workspace/settings/+page.svelte');
+    const settings = source('src/routes/workspace/appearance/+page.svelte');
     expect(layout).toContain('overflow-wrap:anywhere');
     expect(layout).toContain("input[type='search']");
-    expect(settings).toContain(compactSource('<Notice error={form?.error} success={form?.success} />'));
+    expect(settings).toContain(compactSource('<Notice error={form?.error} success={form?.success || studioNotice} />'));
     expect(source('src/lib/components/ui/Notice.svelte')).toContain('aria-live="polite"');
   });
 });

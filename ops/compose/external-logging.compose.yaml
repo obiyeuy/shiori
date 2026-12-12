@@ -6,15 +6,6 @@ x-logging: &external-logging
     syslog-format: rfc5424micro
     tag: personal-site/{{.Name}}
 services:
-  db:
-    logging: !override
-      <<: *external-logging
   web:
-    logging: !override
-      <<: *external-logging
-  migrate:
-    logging: !override
-      <<: *external-logging
-  scheduler:
     logging: !override
       <<: *external-logging

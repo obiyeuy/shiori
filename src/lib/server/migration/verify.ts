@@ -8,7 +8,7 @@ import { splitFrontmatter, parseFrontmatter, validSlug } from '../content/frontm
 import { publicPaths, type PublicType } from '../../content/public.js';
 import { readMarkdownFile } from '../content/files.js';
 import { renderMarkdown } from '../markdown/render.js';
-import { sha256, type MigrationReport } from './export.js';
+import { sha256, type MigrationReport } from './report.js';
 export type VerificationResult = {
   ok: boolean;
   errors: string[];

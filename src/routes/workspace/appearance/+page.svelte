@@ -171,7 +171,7 @@
           <h2>主题包一览</h2>
           <p class="card-desc">点选任意主题可立即编辑图片或设为工作台 / 公开站默认主题。</p>
         </div>
-        <button class="primary" type="submit">保存主题配置</button>
+        <button class="primary" type="submit" disabled={!data.canSave}>保存主题配置</button>
       </div>
 
       <div class="theme-grid">
@@ -368,8 +368,8 @@
     </Section>
 
     <footer class="form-footer">
-      <p>主题包与自定义图片保存在站点配置中，刷新后自动生效。</p>
-      <button class="primary" type="submit">保存主题与图片配置</button>
+      <p>{data.canSave ? '主题包与自定义图片保存在项目内配置中。' : '当前环境仅供预览，保存请在开发环境完成。'}</p>
+      <button class="primary" type="submit" disabled={!data.canSave}>保存主题与图片配置</button>
     </footer>
   </form>
 
@@ -378,7 +378,7 @@
     <Section
       id="palette-title"
       title="公开站基础默认参数"
-      description="兼容旧版公开站默认色相、明暗与场景背景开关（保存需 10 分钟内重新认证）。"
+      description="设置公开站默认色相、明暗与场景背景开关。"
       kicker="04 / PUBLIC DEFAULTS"
       bodyClass="section-fields palette-fields"
     >
@@ -426,8 +426,8 @@
     </Section>
 
     <footer class="form-footer">
-      <p>保存公开站基础参数需要最近 10 分钟内重新认证。<a href="/workspace/security">前往账号安全</a></p>
-      <button type="submit">保存基础参数</button>
+      <p>{data.canSave ? '保存后写入项目内主题配置。' : '当前环境仅供预览，保存请在开发环境完成。'}</p>
+      <button type="submit" disabled={!data.canSave}>保存基础参数</button>
     </footer>
   </form>
 
