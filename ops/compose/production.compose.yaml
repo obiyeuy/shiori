@@ -13,6 +13,7 @@ x-application-environment: &application
   EXTRA_SITE_ORIGINS: ${EXTRA_SITE_ORIGINS:-}
   BACKUP_STATUS_ROOT: /data/status
   BODY_SIZE_LIMIT: 110M
+  NODE_OPTIONS: ${SITE_NODE_OPTIONS:---max-old-space-size=256}
 services:
   web:
     container_name: personal-site-web
@@ -24,6 +25,8 @@ services:
       start_period: 10s
     image: ${SITE_IMAGE:?Set a reviewed immutable image digest}
     restart: unless-stopped
+    # Small hosts: cap the Node heap and container memory so the site cannot starve other services.
+    mem_limit: ${SITE_MEM_LIMIT:-384m}
     user: "1000:1000"
     read_only: true
     cap_drop: [ALL]
