@@ -1,159 +1,89 @@
-import { afterAll, expect, it } from 'vitest';
-import { randomUUID } from 'node:crypto';
-import type { Pool } from 'pg';
-import { testDatabase } from '../helpers/database.js';
-import { ContentRepository } from '../../src/lib/server/content/repository.js';
-import { EditorService } from '../../src/lib/server/content/editor.js';
-import { getPublicListing, getPublicUpdates } from '../../src/lib/server/public-queries.js';
-import { workspaceList } from '../../src/lib/server/workspace/lists.js';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { getPublicDetail, getPublicListing, getPublicUpdates } from '../../src/lib/server/public-queries.js';
+import { fileContentFixture } from '../helpers/file-content.js';
 
-const db = await testDatabase();
-afterAll(() => db.end());
-const repo = new ContentRepository(db),
-  editor = new EditorService(db);
+let fixture: Awaited<ReturnType<typeof fileContentFixture>>;
+beforeEach(async () => {
+  fixture = await fileContentFixture();
+});
 
-it('keeps the 101st snapshot reachable through stable summary pages without loading any bodies', async () => {
-  const id = await repo.createContent('article');
-  await repo.saveDraft(id, { title: '当前稿', body: '当前正文' }, 0);
-  const versions = (
-    await db.query(
-      `INSERT INTO versions(id,content_id,revision,payload,published_at,created_at,source)
-  SELECT gen_random_uuid(),$1,n,jsonb_build_object('type','article','title','版本 '||n,'body',repeat('历史正文',1000)),now(),'2026-10-20 10:00:00.123456+00','manual'
-  FROM generate_series(1,101) n RETURNING id`,
-      [id]
-    )
-  ).rows
-    .map((row) => row.id)
-    .sort()
-    .reverse();
+it('keeps the 101st Markdown document reachable through stable compact pages and full details', async () => {
+  const body = '历史正文'.repeat(1000);
+  for (let index = 0; index < 101; index++)
+    await fixture.document(
+      `articles/page-${String(index).padStart(3, '0')}.md`,
+      { title: `文章 ${index}`, tags: ['分页元信息'] },
+      body
+    );
   const found: string[] = [];
-  let cursor: string | null = null;
-  do {
-    const page = await editor.history(id, cursor);
-    expect(page).toHaveProperty('items');
-    expect(page.items.length).toBeGreaterThan(0);
-    expect(page.items.length).toBeLessThanOrEqual(20);
-    for (const item of page.items) {
-      expect(item).not.toHaveProperty('payload');
-      expect(item).not.toHaveProperty('body');
-      found.push(item.id);
+  for (let page = 1; page <= 6; page++) {
+    const result = await getPublicListing('article', page, [], fixture.store);
+    expect(result.total).toBe(101);
+    expect(result.items).toHaveLength(page === 6 ? 1 : 20);
+    for (const card of result.items) {
+      expect(card.tag_names).toEqual(['分页元信息']);
+      expect(card).not.toHaveProperty('body_text');
+      expect(card).not.toHaveProperty('rendered_html');
+      expect(card.payload).not.toHaveProperty('body');
+      found.push(card.slug);
     }
-    cursor = page.nextCursor;
-    expect(page.hasMore).toBe(cursor !== null);
-  } while (cursor);
-  expect(found).toEqual(versions);
+  }
+  expect(found).toEqual(Array.from({ length: 101 }, (_, index) => `page-${String(index).padStart(3, '0')}`));
   expect(new Set(found).size).toBe(101);
-  const detail = await editor.version(id, versions[100]);
-  expect(detail.payload.body).toBe('历史正文'.repeat(1000));
-  expect(await editor.exportMarkdown(id, versions[100])).toBe('历史正文'.repeat(1000));
-  expect(await editor.restoreVersion(id, versions[100], 0)).toMatchObject({ kind: 'conflict', serverRevision: 1 });
-  expect(await editor.restoreVersion(id, versions[100], 1)).toEqual({ revision: 2 });
-  const other = await repo.createContent('article');
-  await expect(editor.version(other, versions[100])).rejects.toThrow('版本不存在');
-  await expect(editor.history(other, versions[100])).rejects.toThrow('历史游标无效');
+  expect(await getPublicListing('article', 7, [], fixture.store)).toMatchObject({ total: 101, items: [] });
+  const detail = await getPublicDetail('article', found[100], fixture.store);
+  expect(detail).toHaveProperty('payload.body', '\n' + body + '\n');
+  expect(detail).toHaveProperty('rendered_html');
 });
 
-it('constructs card metadata for only the twenty selected public rows', async () => {
-  const ids: string[] = [];
-  const tag = randomUUID();
-  await db.query('INSERT INTO tags(id,name) VALUES($1,$2)', [tag, '分页元信息']);
-  for (let index = 0; index < 27; index++) {
-    const id = randomUUID(),
-      version = randomUUID();
-    ids.push(id);
-    await db.query("INSERT INTO content_items(id,type,first_published_at) VALUES($1,'note',$2)", [
-      id,
-      new Date(Date.UTC(2026, 9, 1, 0, index))
-    ]);
-    await db.query("INSERT INTO versions(id,content_id,revision,payload,published_at) VALUES($1,$2,1,'{}',now())", [
-      version,
-      id
-    ]);
-    await db.query('UPDATE content_items SET public_version_id=$2 WHERE id=$1', [id, version]);
-    await db.query(
-      "INSERT INTO public_content(content_id,version_id,type,slug,title,summary,body_text,rendered_html,payload,published_at,rss_id) VALUES($1,$2,'note',$3,$3,'摘要',$4,'','{}',now(),$5)",
-      [id, version, 'paged-' + index, '长正文'.repeat(1000), 'urn:uuid:' + id]
-    );
-    await db.query('INSERT INTO version_tags(version_id,tag_id,name_snapshot) VALUES($1,$2,$3)', [
-      version,
-      tag,
-      '分页元信息'
-    ]);
-    await db.query(
-      "INSERT INTO publication_events(id,content_id,version_id,kind,created_at) VALUES($1,$2,$3,'first',$4)",
-      [randomUUID(), id, version, new Date(Date.UTC(2026, 9, 1, 0, index))]
-    );
-  }
-  for (const kind of ['listing', 'updates']) {
-    let query = '',
-      parameters: unknown[] = [];
-    const proxy = {
-      query: async (sql: string, args: unknown[]) => {
-        query = sql;
-        parameters = args;
-        return db.query(sql, args);
-      }
-    } as unknown as Pool;
-    const result = await (kind === 'listing' ? getPublicListing(proxy, 'note') : getPublicUpdates(proxy));
+it('reads one immutable snapshot per public page and replaces it atomically after an edit', async () => {
+  for (let index = 0; index < 27; index++)
+    await fixture.document(`notes/paged-${String(index).padStart(2, '0')}.md`, {
+      title: `笔记 ${index}`,
+      tags: ['分页元信息']
+    });
+  const original = await fixture.store.getSnapshot();
+  const read = vi.spyOn(fixture.store, 'getSnapshot');
+  for (const query of [
+    () => getPublicListing('note', 1, [], fixture.store),
+    () => getPublicUpdates(1, fixture.store)
+  ]) {
+    read.mockClear();
+    const result = await query();
+    expect(read).toHaveBeenCalledOnce();
     expect(result.total).toBe(27);
-    expect(result.items.map((item) => item.content_id)).toEqual(ids.slice().reverse().slice(0, 20));
-    const plan = (await db.query('EXPLAIN (ANALYZE, FORMAT JSON) ' + query, parameters)).rows[0]['QUERY PLAN'][0].Plan;
-    const tagLoops: number[] = [];
-    type PlanNode = { 'Relation Name'?: string; 'Actual Loops': number; Plans?: PlanNode[] };
-    const visit = (node: PlanNode) => {
-      if (node['Relation Name'] === 'tags') tagLoops.push(node['Actual Loops']);
-      for (const child of node.Plans ?? []) visit(child);
-    };
-    visit(plan);
-    expect(tagLoops.length).toBeGreaterThan(0);
-    expect(Math.max(...tagLoops)).toBeLessThanOrEqual(20);
+    expect(result.items).toHaveLength(20);
+    expect(result.items.map((item) => item.slug)).toEqual(original.documents.slice(0, 20).map((doc) => doc.row.slug));
   }
+  await fixture.document('notes/paged-00.md', { title: '已修订', tags: ['新标签'], updated: '2026-02-01' }, '修订正文');
+  const current = await fixture.store.forceReload();
+  expect(current.revisionKey).not.toBe(original.revisionKey);
+  expect(original.documents[0].row.title).toBe('笔记 0');
+  expect(original.documents[0].row.tag_names).toEqual(['分页元信息']);
+  expect(Object.isFrozen(original.documents[0].row)).toBe(true);
+  expect((await getPublicUpdates(1, fixture.store)).items[0]).toMatchObject({ title: '已修订', tag_names: ['新标签'] });
 });
 
-it('keeps historical text UUIDs and tags while tolerating null and missing media fields', async () => {
-  const tag = randomUUID(),
-    cover = randomUUID(),
-    body = randomUUID(),
-    gallery = randomUUID(),
-    unused = randomUUID();
-  await db.query('INSERT INTO tags(id,name) VALUES($1,$2)', [tag, '历史用途']);
-  for (const key of [cover, body, gallery, unused])
-    await db.query("INSERT INTO media(key,name,mime,bytes,state) VALUES($1,'用途','image/webp',1,'ready')", [key]);
-  const id = await repo.createContent('project');
-  await repo.saveDraft(id, { title: '当前', body: '无媒体' }, 0);
-  await db.query(
-    "INSERT INTO versions(id,content_id,revision,payload,published_at,source) VALUES($1,$2,1,$3,now(),'manual')",
-    [randomUUID(), id, { type: 'project', cover, body: '纯文本前缀' + body + '后缀', gallery: [gallery], tags: [tag] }]
+it('reports invalid files and unresolved local assets without leaking drafts or breaking public queries', async () => {
+  await fixture.document(
+    'projects/missing-assets.md',
+    { title: '缺图作品', cover: 'missing.png', tags: ['作品'] },
+    '![缺图](assets/missing.png)'
   );
-  await db.query(
-    "INSERT INTO versions(id,content_id,revision,payload,published_at,source) VALUES($1,$2,1,$3,now(),'manual')",
-    [randomUUID(), id, { type: 'project', cover: null, body: null, gallery: null, tags: null }]
+  await fixture.document('projects/private.md', { title: '私有作品', draft: true, tags: ['私有'] });
+  await fixture.put('projects/invalid.md', '---\ntitle: [invalid]\n---\n正文');
+  const snapshot = await fixture.store.getSnapshot();
+  expect(snapshot.drafts).toBe(1);
+  expect(snapshot.warnings).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ message: expect.stringContaining('未解析图片') }),
+      expect.objectContaining({ message: expect.stringContaining('未解析封面') }),
+      expect.objectContaining({ path: expect.stringContaining('invalid.md') })
+    ])
   );
-  let query = '',
-    parameters: unknown[] = [];
-  const proxy = {
-    query: async (sql: string, args: unknown[]) => {
-      query = sql;
-      parameters = args;
-      return db.query(sql, args);
-    }
-  } as unknown as Pool;
-  const result = await workspaceList(proxy, 'media', 1, { tag });
-  expect(result.total).toBe(3);
-  expect(new Set(result.items.map((item) => item.key))).toEqual(new Set([cover, body, gallery]));
-  const plan = (await db.query('EXPLAIN (ANALYZE, FORMAT JSON) ' + query, parameters)).rows[0]['QUERY PLAN'][0].Plan;
-  const scans: number[] = [];
-  type PlanNode = { 'Relation Name'?: string; 'Actual Loops': number; Plans?: PlanNode[] };
-  const visit = (node: PlanNode) => {
-    if (['drafts', 'versions'].includes(node['Relation Name'] ?? '')) scans.push(node['Actual Loops']);
-    for (const child of node.Plans ?? []) visit(child);
-  };
-  visit(plan);
-  expect(scans.length).toBeGreaterThan(0);
-  expect(Math.max(...scans)).toBeLessThanOrEqual(1);
-  expect((await workspaceList(db, 'media', 1, { tag, usage: 'cover' })).items.map((item) => item.key)).toEqual([cover]);
-  expect(
-    new Set((await workspaceList(db, 'media', 1, { tag, usage: 'content' })).items.map((item) => item.key))
-  ).toEqual(new Set([body, gallery]));
-  expect((await workspaceList(db, 'media', 1, { usage: 'unused' })).items.map((item) => item.key)).toEqual([unused]);
+  const listing = await getPublicListing('project', 1, [], fixture.store);
+  expect(listing.total).toBe(1);
+  expect(listing.items[0]).toMatchObject({ title: '缺图作品', tag_names: ['作品'] });
+  expect(listing.items[0].payload).not.toHaveProperty('coverUrl');
+  expect(await getPublicDetail('project', 'private', fixture.store)).toBeNull();
 });

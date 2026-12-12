@@ -1,209 +1,196 @@
-import { afterAll, expect, it } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { afterAll, beforeEach, expect, it } from 'vitest';
+import sharp from 'sharp';
 import { testDatabase } from '../helpers/database.js';
-import { ContentRepository } from '../../src/lib/server/content/repository.js';
-import { EditorService } from '../../src/lib/server/content/editor.js';
-import { PublicationService } from '../../src/lib/server/publish/service.js';
+import { fileContentFixture } from '../helpers/file-content.js';
 import { getHomeData, getPublicListing, publicCollection } from '../../src/lib/server/public-queries.js';
 import { searchPublic } from '../../src/lib/server/search/query.js';
-import { workspaceList } from '../../src/lib/server/workspace/lists.js';
-import type { DraftInput } from '../../src/lib/server/content/types.js';
 
 const db = await testDatabase();
 afterAll(() => db.end());
-const repo = new ContentRepository(db),
-  publish = new PublicationService(db),
-  editor = new EditorService(db);
-const publishDraft = async (payload: DraftInput) => {
-  const id = await repo.createContent(payload.type);
-  await repo.saveDraft(id, payload, 0);
-  await publish.publishNow(id, { key: randomUUID(), revision: 1, expectedScheduleRevision: null });
-  return id;
-};
+let fixture: Awaited<ReturnType<typeof fileContentFixture>>;
+beforeEach(async () => {
+  fixture = await fileContentFixture();
+});
 
 it('keeps usable directory URLs in all compact public card projections', async () => {
-  const tag = randomUUID();
-  await db.query('INSERT INTO tags(id,name) VALUES($1,$2)', [tag, '公开目录']);
-  const fixtures: DraftInput[] = [
+  const fixtures = [
     {
       type: 'tool',
-      title: '目录工具',
+      directory: 'tools',
       slug: 'directory-tool',
-      summary: '目录共同词',
+      title: '目录工具',
       description: '工具说明',
       toolStatus: 'available',
-      toolUrl: '/tools/formatter',
-      tags: [tag]
+      toolUrl: '/tools/formatter'
     },
     {
       type: 'resource',
-      title: '目录资源',
+      directory: 'resources',
       slug: 'directory-resource',
-      summary: '目录共同词',
+      title: '目录资源',
       description: '资源说明',
       sourceName: '来源',
-      sourceUrl: 'https://example.com/reference',
-      tags: [tag]
+      sourceUrl: 'https://example.com/reference'
     },
     {
       type: 'project',
-      title: '目录作品',
+      directory: 'projects',
       slug: 'directory-project',
-      summary: '目录共同词',
+      title: '目录作品',
       description: '作品说明',
-      body: '作品正文'.repeat(1000),
       projectStatus: 'completed',
       demoUrl: 'https://example.com/demo',
-      codeUrl: 'https://example.com/source',
-      tags: [tag]
+      codeUrl: 'https://example.com/source'
     }
   ];
-  for (const payload of fixtures) {
-    const id = await publishDraft(payload);
-    if (payload.type === 'project')
-      await db.query("INSERT INTO site_settings(key,value) VALUES('home-projects',$1)", [JSON.stringify([id])]);
-    const home = await getHomeData(db),
-      listing = await getPublicListing(db, payload.type),
-      collection = await publicCollection(db, 'tag', tag),
-      search = await searchPublic(db, { q: '目录共同词' });
-    const homeCards = payload.type === 'tool' ? [home.tools] : payload.type === 'project' ? [home.projects] : [];
+  for (const { type, directory, slug, ...attributes } of fixtures) {
+    const id = `${type}/${slug}`;
+    await fixture.document(
+      `${directory}/${slug}.md`,
+      { ...attributes, summary: '目录共同词', tags: ['公开目录'] },
+      '作品正文'.repeat(1000)
+    );
+    await fixture.store.forceReload();
+    if (type === 'project')
+      await db.query(
+        "INSERT INTO site_settings(key,value) VALUES('home-projects',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        [JSON.stringify([id])]
+      );
+    const home = await getHomeData(db, fixture.store),
+      listing = await getPublicListing(type, 1, [], fixture.store),
+      collection = await publicCollection('tag', '公开目录', 1, fixture.store),
+      search = await searchPublic({ q: '目录共同词' }, fixture.store);
+    const homeCards = type === 'tool' ? [home.tools] : type === 'project' ? [home.projects] : [];
     for (const cards of [...homeCards, listing.items, collection!.items, search.items]) {
       const card = cards.find((item) => item.content_id === id)!;
-      const field = payload.type === 'tool' ? 'toolUrl' : payload.type === 'resource' ? 'sourceUrl' : 'demoUrl';
-      expect(card.payload[field]).toBe(payload[field]);
+      const expected =
+        type === 'tool' ? attributes.toolUrl : type === 'resource' ? attributes.sourceUrl : attributes.demoUrl;
+      const field = type === 'tool' ? 'toolUrl' : type === 'resource' ? 'sourceUrl' : 'demoUrl';
+      expect(card.payload[field]).toBe(expected);
       expect(card.payload).not.toHaveProperty('body');
-      expect(card.payload).not.toHaveProperty('codeUrl');
       expect(card).not.toHaveProperty('body_text');
+      if (type === 'project') expect(card.payload.codeUrl).toBe(attributes.codeUrl);
     }
   }
-  const unavailable = await publishDraft({
-    type: 'tool',
+  await fixture.document('tools/directory-unavailable-tool.md', {
     title: '停用目录工具',
-    slug: 'directory-unavailable-tool',
     description: '停用说明',
     toolStatus: 'retired',
     unavailableReason: '已归档',
-    toolUrl: 'javascript:alert(1)'
+    toolUrl: 'https://example.com/retired'
   });
+  await fixture.store.forceReload();
   expect(
-    (await getPublicListing(db, 'tool')).items.find((item) => item.content_id === unavailable)!.payload
+    (await getPublicListing('tool', 1, [], fixture.store)).items.find(
+      (item) => item.slug === 'directory-unavailable-tool'
+    )!.payload
   ).not.toHaveProperty('toolUrl');
 });
 
-it('searches authored detail text with explicit summaries and preserves literal snippets and ranking', async () => {
-  const description = await publishDraft({
-    type: 'project',
-    title: '作品条目',
-    slug: 'detail-description',
-    summary: '显式摘要',
-    description: 'DescriptionNeedle Ｎｏｄｅ.js 100% _ <script>literal</script>',
-    body: '普通正文',
-    projectStatus: 'completed'
-  });
-  const source = await publishDraft({
-    type: 'resource',
-    title: '资料条目',
-    slug: 'detail-source',
-    summary: '显式摘要',
-    description: '普通说明',
-    sourceName: 'SourceNeedle C++',
-    sourceUrl: 'https://example.com/source',
-    author: 'AuthorNeedle'
-  });
-  const unavailable = await publishDraft({
-    type: 'tool',
-    title: '工具条目',
-    slug: 'detail-unavailable',
-    summary: '显式摘要',
-    description: '普通说明',
-    toolStatus: 'maintenance',
-    unavailableReason: 'UnavailableNeedle C#'
-  });
-  const title = await publishDraft({
-    type: 'note',
-    title: 'DescriptionNeedle',
-    slug: 'detail-title',
-    body: '普通正文'
-  });
-  const queries: [string, string, string][] = [
-    ['DescriptionNeedle', description, 'DescriptionNeedle'],
-    ['SourceNeedle', source, 'SourceNeedle'],
-    ['UnavailableNeedle', unavailable, 'UnavailableNeedle'],
-    ['AuthorNeedle', source, 'AuthorNeedle'],
-    ['Node.js 100% _', description, 'Ｎｏｄｅ.js 100% _'],
-    ['C++', source, 'C++'],
-    ['C#', unavailable, 'C#']
+it('searches authored metadata with explicit summaries and escapes highlighted detail snippets', async () => {
+  await fixture.document(
+    'projects/detail-description.md',
+    {
+      title: '作品条目',
+      summary: '显式摘要',
+      description: 'DescriptionNeedle Ｎｏｄｅ.js 100% _ <script>literal</script>',
+      projectStatus: 'completed'
+    },
+    '普通正文'
+  );
+  await fixture.document(
+    'resources/detail-source.md',
+    {
+      title: '资料条目',
+      summary: '显式摘要',
+      description: '普通说明',
+      sourceName: 'SourceNeedle C++',
+      sourceUrl: 'https://example.com/source',
+      author: 'AuthorNeedle'
+    },
+    '普通正文'
+  );
+  await fixture.document(
+    'tools/detail-unavailable.md',
+    {
+      title: '工具条目',
+      summary: '显式摘要',
+      description: '普通说明',
+      toolStatus: 'maintenance',
+      unavailableReason: 'UnavailableNeedle C#'
+    },
+    '普通正文'
+  );
+  await fixture.document('notes/detail-title.md', { title: 'DescriptionNeedle' }, '普通正文');
+  const queries: [string, string][] = [
+    ['DescriptionNeedle', 'project/detail-description'],
+    ['SourceNeedle', 'resource/detail-source'],
+    ['UnavailableNeedle', 'tool/detail-unavailable'],
+    ['AuthorNeedle', 'resource/detail-source'],
+    ['Node.js 100% _', 'project/detail-description'],
+    ['C++', 'resource/detail-source'],
+    ['C#', 'tool/detail-unavailable']
   ];
-  for (const [q, id, original] of queries) {
-    const result = await searchPublic(db, { q });
+  for (const [q, id] of queries) {
+    const result = await searchPublic({ q }, fixture.store);
     expect(result.error).toBeNull();
     const item = result.items.find((item) => item.content_id === id);
     expect(item, `detail text missing for ${q}`).toBeDefined();
-    expect(item!.snippet).toContain(original);
+    const snippet = item!.snippet
+      .replaceAll(/<\/?mark>/g, '')
+      .normalize('NFKC')
+      .toLowerCase();
+    for (const term of q.toLowerCase().split(' ')) expect(snippet).toContain(term);
+    expect(item!.snippet).not.toContain('<script>');
     expect(item).not.toHaveProperty('search_details');
     expect(item).not.toHaveProperty('__search_details');
   }
-  expect((await searchPublic(db, { q: 'DescriptionNeedle' })).items.map((item) => item.content_id)).toEqual([
-    title,
-    description
-  ]);
-  expect((await searchPublic(db, { q: 'DescriptionNeedle' })).items[1].snippet).toContain('&lt;script&gt;');
-  await repo.saveDraft(source, { sourceName: 'DraftSourceNeedle' }, 1);
-  expect((await searchPublic(db, { q: 'DraftSourceNeedle' })).items).toEqual([]);
-  const old = (await db.query('SELECT public_version_id FROM content_items WHERE id=$1', [unavailable])).rows[0]
-    .public_version_id;
-  await publish.withdrawPublication(unavailable, {
-    key: randomUUID(),
-    expectedPublicVersionId: old,
-    expectedScheduleRevision: null
+  const description = await searchPublic({ q: 'DescriptionNeedle' }, fixture.store);
+  expect(description.items.map((item) => item.content_id)).toEqual(['note/detail-title', 'project/detail-description']);
+  expect(description.items[1].snippet).toContain('&lt;script&gt;');
+  await fixture.document('resources/private.md', { title: '草稿来源', sourceName: 'DraftSourceNeedle', draft: true });
+  await fixture.document('tools/detail-unavailable.md', {
+    title: '工具条目',
+    unavailableReason: 'UnavailableNeedle C#',
+    draft: true
   });
-  expect((await searchPublic(db, { q: 'UnavailableNeedle' })).items).toEqual([]);
+  await fixture.store.forceReload();
+  expect((await searchPublic({ q: 'DraftSourceNeedle' }, fixture.store)).items).toEqual([]);
+  expect((await searchPublic({ q: 'UnavailableNeedle' }, fixture.store)).items).toEqual([]);
 });
 
-it('finds media by tags retained in unpublished manual and scheduled version payloads', async () => {
-  const tag = randomUUID(),
-    otherTag = randomUUID();
-  await db.query('INSERT INTO tags(id,name) VALUES($1,$2),($3,$4)', [tag, '快照保留标签', otherTag, '当前标签']);
-  const cover = randomUUID(),
-    scheduled = randomUUID(),
-    gallery = randomUUID();
-  for (const key of [cover, scheduled, gallery])
-    await db.query("INSERT INTO media(key,name,mime,bytes,state) VALUES($1,'历史媒体','image/webp',1,'ready')", [key]);
-  const manualId = await repo.createContent('article');
-  await repo.saveDraft(manualId, { title: '手动快照', body: '正文', cover, tags: [tag] }, 0);
-  const manual = await editor.snapshot(manualId, 1, 'manual');
-  await repo.saveDraft(manualId, { cover: '', tags: [otherTag] }, 1);
-  const scheduledId = await repo.createContent('article');
-  await repo.saveDraft(
-    scheduledId,
-    { title: '排期快照', slug: 'scheduled-media-tag', body: '媒体引用 ' + scheduled, tags: [tag] },
-    0
+it('resolves bundled public and private images without exposing clipping or draft metadata in public groups', async () => {
+  const image = await sharp({ create: { width: 24, height: 16, channels: 3, background: '#fff' } })
+    .png()
+    .toBuffer();
+  await fixture.put('articles/bundled/assets/cover.png', image);
+  await fixture.document(
+    'articles/bundled/index.md',
+    { title: '本地图片', cover: 'assets/cover.png', tags: ['公开图片'] },
+    '![说明](assets/cover.png)'
   );
-  const schedule = await publish.createSchedule(scheduledId, {
-    key: randomUUID(),
-    revision: 1,
-    expectedScheduleRevision: null,
-    runAt: new Date(Date.now() + 3_600_000)
+  await fixture.document('notes/private.md', { title: '私密草稿唯一词', draft: true, tags: ['草稿标签'] });
+  await fixture.put('clippings/saved/assets/cover.png', image);
+  await fixture.document(
+    'clippings/saved/index.md',
+    { title: '私密收藏唯一词', tags: ['收藏标签'] },
+    '![私人图片](assets/cover.png)'
+  );
+  const snapshot = await fixture.store.getSnapshot(),
+    clippings = await fixture.clippings.getSnapshot();
+  expect(snapshot.warnings).toEqual([]);
+  expect(clippings.warnings).toEqual([]);
+  expect(snapshot.tags.map((tag) => tag.name)).toEqual(['公开图片']);
+  expect(snapshot.drafts).toBe(1);
+  const listing = await getPublicListing('article', 1, [], fixture.store);
+  expect(listing.items[0].payload).toMatchObject({
+    coverUrl: '/content-assets/articles/bundled/assets/cover.png',
+    coverWidth: 24,
+    coverHeight: 16
   });
-  await repo.saveDraft(scheduledId, { body: '最新正文', tags: [otherTag] }, 1);
-  const galleryId = await repo.createContent('project');
-  await repo.saveDraft(galleryId, { title: '图库快照', body: '正文', gallery: [gallery], tags: [tag] }, 0);
-  await editor.snapshot(galleryId, 1, 'manual');
-  await repo.saveDraft(galleryId, { gallery: [], tags: [otherTag] }, 1);
-  const version = (await db.query('SELECT version_id FROM schedules WHERE id=$1', [schedule.id])).rows[0].version_id;
-  expect(
-    (await db.query('SELECT version_id FROM version_tags WHERE version_id=ANY($1::uuid[])', [[manual, version]]))
-      .rowCount
-  ).toBe(0);
-  const result = await workspaceList(db, 'media', 1, { tag });
-  expect(result.total).toBe(3);
-  expect(new Set(result.items.map((item) => item.key))).toEqual(new Set([cover, scheduled, gallery]));
-  expect((await workspaceList(db, 'media', 1, { tag, usage: 'cover' })).items.map((item) => item.key)).toEqual([cover]);
-  expect(
-    new Set((await workspaceList(db, 'media', 1, { tag, usage: 'content' })).items.map((item) => item.key))
-  ).toEqual(new Set([scheduled, gallery]));
-  expect(
-    (await db.query('SELECT version_id FROM version_tags WHERE version_id=ANY($1::uuid[])', [[manual, version]]))
-      .rowCount
-  ).toBe(0);
+  const clipping = await fixture.clippings.get('saved');
+  expect(clipping?.sections[0].html).toContain('/clippings-assets/saved/assets/cover.png');
+  for (const q of ['私密草稿唯一词', '私密收藏唯一词'])
+    expect((await searchPublic({ q }, fixture.store)).items).toEqual([]);
+  expect(await publicCollection('tag', '收藏标签', 1, fixture.store)).toBeNull();
 });

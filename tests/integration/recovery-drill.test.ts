@@ -1,7 +1,8 @@
 import { ContentRepository } from '../../src/lib/server/content/repository.js';
 import { PublicationService } from '../../src/lib/server/publish/service.js';
 import { getPublicDetail } from '../../src/lib/server/public-queries.js';
-import { writeFile, readFile } from 'node:fs/promises';
+import { ContentStore } from '../../src/lib/server/content/store.js';
+import { exportFromDatabase } from '../../src/lib/server/migration/export.js';
 import { it, expect } from 'vitest';
 import { randomUUID, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -14,8 +15,8 @@ import { initializeOwner, authenticatePassword } from '../../src/lib/server/auth
 import { getTestDatabaseUrl } from '../../scripts/integration-database.mjs';
 it('restores a snapshot into a new database, excludes later changes and revokes sessions', async () => {
   const db = await testDatabase();
-  const root = resolve('.local/recovery-tests', randomUUID());
-  await mkdir(resolve(root, 'media'), { recursive: true, mode: 0o700 });
+  const root = resolve('.local/verification/recovery-tests', randomUUID());
+  await mkdir(root, { recursive: true, mode: 0o700 });
   const keys = generateKeyPairSync('ed25519'),
     key = randomBytes(32);
   await initializeOwner(db, { password: 'restore-owner-password' });
@@ -26,23 +27,12 @@ it('restores a snapshot into a new database, excludes later changes and revokes 
   await repo.saveDraft(content, { title: 'restore-content', slug: 'restore-content', body: 'published body' }, 0);
   await pub.publishNow(content, { key: randomUUID(), revision: 1, expectedScheduleRevision: null });
   await repo.saveDraft(content, { body: 'private draft' }, 1);
-  const media = randomUUID();
-  await writeFile(resolve(root, 'media', 'sample.bin'), 'restored media');
-  await db.query(
-    "INSERT INTO media(key,name,mime,bytes,state) VALUES($1,'sample','application/octet-stream',14,'pending')",
-    [media]
-  );
-  await db.query(
-    "INSERT INTO media_variants(media_key,variant,file_key,mime,bytes) VALUES($1,'original','sample.bin','application/octet-stream',14)",
-    [media]
-  );
   const before = randomUUID(),
     after = randomUUID();
   await db.query("INSERT INTO tags(id,name) VALUES($1,'snapshot-before')", [before]);
   try {
     const set = await createBackupSet({
       pool: db,
-      mediaRoot: resolve(root, 'media'),
       backupRoot: root,
       encryptionKey: key,
       signingKey: keys.privateKey,
@@ -74,12 +64,24 @@ it('restores a snapshot into a new database, excludes later changes and revokes 
     url.pathname = '/' + report.database;
     const restored = new Pool({ connectionString: url.href });
     try {
-      const detail = await getPublicDetail(restored, 'article', 'restore-content');
+      const out = resolve(root, 'exported-content');
+      const exported = await exportFromDatabase(restored, {
+        out,
+        unreferencedOut: resolve(root, 'unreferenced-media')
+      });
+      expect(exported.counts.published).toBe(1);
+      const store = new ContentStore(out);
+      const detail = await getPublicDetail('article', 'restore-content', store);
       expect(detail && 'title' in detail ? detail.title : null).toBe('restore-content');
+      expect(detail).toHaveProperty('payload.body', '\npublished body\n');
+      expect(exported.counts.unpublishedDraftDiffs).toBe(1);
+      const drafts = await new ContentStore(resolve(out, 'unpublished-draft-diffs')).getSnapshot();
+      expect(drafts.drafts).toBe(1);
+      expect(drafts.documents).toEqual([]);
       expect(
         (await restored.query('SELECT payload FROM drafts WHERE content_id=$1', [content])).rows[0].payload.body
       ).toBe('private draft');
-      expect(await readFile(resolve(report.mediaRoot, 'sample.bin'), 'utf8')).toBe('restored media');
+      expect(set.manifest.files.map((file) => file.logicalName)).toEqual(['database.json']);
       expect((await restored.query('SELECT name FROM tags')).rows.map((r) => r.name)).toEqual(['snapshot-before']);
       expect((await restored.query('SELECT count(*) FROM sessions WHERE revoked_at IS NULL')).rows[0].count).toBe('0');
       expect((await restored.query("SELECT value FROM site_settings WHERE key='giscus'")).rows[0].value.enabled).toBe(

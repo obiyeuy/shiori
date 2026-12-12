@@ -5,7 +5,6 @@ import type { Pool, PoolClient } from 'pg';
 import { transaction } from '../db/transaction.js';
 import { contentTypes, type Conflict, type ContentType } from './types.js';
 import { validateDraft } from './validation.js';
-import { parseDraftPatch, parseEditRevision } from './editor-input.js';
 export class ContentRepository {
   constructor(private readonly pool: Pool) {}
   async createContent(type: ContentType): Promise<string> {
@@ -15,8 +14,17 @@ export class ContentRepository {
     return id;
   }
   async saveDraft(id: string, input: unknown, expectedRevision: number): Promise<{ revision: number } | Conflict> {
-    const patch = parseDraftPatch(input);
-    parseEditRevision(expectedRevision);
+    if (
+      input === null ||
+      typeof input !== 'object' ||
+      Array.isArray(input) ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(input)) ||
+      Reflect.ownKeys(input).some((key) => typeof key !== 'string') ||
+      !Number.isSafeInteger(expectedRevision) ||
+      expectedRevision < 0
+    )
+      throw new Error('编辑请求格式无效');
+    const patch = input as Record<string, unknown>;
     return transaction(this.pool, async (client) => {
       await client.query('SELECT pg_advisory_xact_lock_shared(71624614)');
       const content = await client.query('SELECT type FROM content_items WHERE id=$1 FOR UPDATE', [id]);
