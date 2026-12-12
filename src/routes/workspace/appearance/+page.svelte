@@ -11,6 +11,7 @@
     WORKSPACE_BACKDROP_STORAGE_KEY,
     WORKSPACE_THEME_STORAGE_KEY,
     mergeThemePacks,
+    optimizedImage,
     type ThemeImageSlots,
     type ThemePack,
     type ThemeStudioConfig
@@ -217,7 +218,7 @@
             class:is-ws-active={studioConfig.activeWorkspaceThemeId === pack.id}
           >
             <button type="button" class="theme-cover-btn" onclick={() => (editingPackId = pack.id)}>
-              <img src={pack.images.workspaceBg} alt={pack.name} loading="lazy" />
+              <img src={optimizedImage(pack.images.workspaceBg, 160)} alt={pack.name} loading="lazy" />
               <div class="theme-badges">
                 {#if studioConfig.activeWorkspaceThemeId === pack.id}
                   <span class="pill-badge is-ws">当前工作台</span>
@@ -235,7 +236,7 @@
 
             <div class="theme-card-body">
               <div class="theme-card-title">
-                <img class="mini-avatar" src={pack.images.avatar} alt="" width="28" height="28" />
+                <img class="mini-avatar" src={optimizedImage(pack.images.avatar, 28)} alt="" width="28" height="28" />
                 <div>
                   <strong>{pack.name}</strong>
                   <small>{pack.tagline || '自定义二次元主题'}</small>
@@ -273,7 +274,9 @@
         <div>
           <p class="eyebrow">02 / CUSTOMIZE IMAGES & PALETTE</p>
           <h2>编辑主题：{editingPack.name}</h2>
-          <p class="card-desc">每个图片槽位均支持直接上传（走兰空图床）、从图库/内置素材挑选，或粘贴外部 HTTPS 图片链接。</p>
+          <p class="card-desc">
+            每个图片槽位均支持直接上传（走兰空图床）、从图库/内置素材挑选，或粘贴外部 HTTPS 图片链接。
+          </p>
         </div>
         <div class="head-actions">
           {#if isCustomized(editingPack.id)}
@@ -442,7 +445,15 @@
       </Field>
       <label class="hue-field">
         <span>自定义色相（0–360）<output>{hue}°</output></span>
-        <input name="publicHue" type="range" min="0" max="360" step="1" bind:value={hue} aria-label="自定义色相（0–360）" />
+        <input
+          name="publicHue"
+          type="range"
+          min="0"
+          max="360"
+          step="1"
+          bind:value={hue}
+          aria-label="自定义色相（0–360）"
+        />
       </label>
       <Field label="访客默认明暗">
         {#snippet children(control)}

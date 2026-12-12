@@ -20,6 +20,7 @@
   import {
     BUILTIN_THEME_PACKS,
     PUBLIC_THEME_STORAGE_KEY,
+    optimizedImage,
     resolveThemePack,
     type ThemePack
   } from '$lib/theme/packs';
@@ -67,15 +68,16 @@
   let avatarFallback = $state(false);
   const studioData = $derived(
     page.data.themeStudio as
-      | { packs?: ThemePack[]; activePublicThemeId?: string; allowVisitorSwitch?: boolean }
-      | undefined
+      { packs?: ThemePack[]; activePublicThemeId?: string; allowVisitorSwitch?: boolean } | undefined
   );
   const themePacks = $derived<ThemePack[]>(studioData?.packs?.length ? studioData.packs : BUILTIN_THEME_PACKS);
   const allowVisitorSwitch = $derived(studioData?.allowVisitorSwitch ?? true);
   const activePack = $derived(
     resolveThemePack(themePacks, selectedPackId ?? studioData?.activePublicThemeId ?? 'makeine-summer')
   );
-  const avatarSrc = $derived(avatarFallback ? '/images/makeine-anna.png' : activePack.images.avatar);
+  const avatarSrc = $derived(
+    avatarFallback ? '/images/makeine-anna.png' : optimizedImage(activePack.images.avatar, 40)
+  );
   const themeBanner = $derived({
     src: activePack.images.heroBanner,
     mobileSrc: activePack.images.heroBannerMobile,
@@ -91,8 +93,10 @@
   function selectPublicPack(pack: ThemePack) {
     selectedPackId = pack.id;
     document.documentElement.dataset.color = pack.accent;
-    setHue(pack.hue, true);
+    // A pack carries its own hue; drop any manual hue override so the pack is not masked next visit.
+    setHue(pack.hue, false);
     try {
+      localStorage.removeItem('color-hue');
       localStorage.setItem(PUBLIC_THEME_STORAGE_KEY, pack.id);
     } catch {
       /* optional */
@@ -335,13 +339,9 @@
 >
   <div class="nav-inner">
     <a class="brand-profile" href="/" aria-label={`${siteName}首页`}
-      ><img
-        src={avatarSrc}
-        alt="站点头像"
-        width="34"
-        height="34"
-        onerror={() => (avatarFallback = true)}
-      /><span class="brand-profile-copy"><strong>{siteName}</strong><small>记录、创作与小小日常</small></span></a
+      ><img src={avatarSrc} alt="站点头像" width="34" height="34" onerror={() => (avatarFallback = true)} /><span
+        class="brand-profile-copy"><strong>{siteName}</strong><small>记录、创作与小小日常</small></span
+      ></a
     >
     <nav class="desktop-nav" aria-label="主要导航">
       {#each links as [href, label, icon]}<a
@@ -409,7 +409,9 @@
                     class:selected={pack.id === activePack.id}
                     onclick={() => selectPublicPack(pack)}
                   >
-                    <span class="public-pack-thumb"><img src={pack.images.heroBanner} alt="" loading="lazy" /></span>
+                    <span class="public-pack-thumb"
+                      ><img src={optimizedImage(pack.images.heroBanner, 120)} alt="" loading="lazy" /></span
+                    >
                     <span class="public-pack-name">{pack.name}</span>
                   </button>
                 {/each}
@@ -934,6 +936,20 @@
       padding-inline: 6px;
     }
   }
+  @media (max-width: 1180px) {
+    .public-shell {
+      grid-template-columns: 220px minmax(0, 1fr) 220px;
+      gap: 14px;
+      padding-inline: 16px;
+    }
+    .home-shell,
+    .aligned-shell {
+      grid-template-columns: 220px minmax(0, 1fr) 220px;
+    }
+    .nav-inner {
+      gap: 12px;
+    }
+  }
   @media (max-width: 960px) {
     .brand-profile-copy {
       display: none;
@@ -1005,20 +1021,6 @@
     .mobile-menu a.active {
       background: var(--soft);
       color: var(--focus);
-    }
-  }
-  @media (max-width: 1180px) {
-    .public-shell {
-      grid-template-columns: 220px minmax(0, 1fr) 220px;
-      gap: 14px;
-      padding-inline: 16px;
-    }
-    .home-shell,
-    .aligned-shell {
-      grid-template-columns: 220px minmax(0, 1fr) 220px;
-    }
-    .nav-inner {
-      gap: 12px;
     }
   }
   @media (max-width: 950px) {

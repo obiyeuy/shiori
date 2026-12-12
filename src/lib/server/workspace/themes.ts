@@ -1,4 +1,9 @@
 import type { Pool } from 'pg';
+import { audit } from '../audit/events.js';
+import type { OwnerContext } from '../auth/service.js';
+import { transaction } from '../db/transaction.js';
+import { readPublicTheme } from './identity.js';
+import { requireWorkspaceSession } from './service.js';
 import { z } from 'zod';
 import {
   DEFAULT_THEME_STUDIO_CONFIG,
@@ -32,12 +37,7 @@ export const themeImageSlotsSchema = z.object({
   workspaceBg: imageUrlSchema,
   loginHero: imageUrlSchema,
   credit: z.string().trim().max(120).optional(),
-  source: z
-    .string()
-    .trim()
-    .max(500)
-    .refine(isSafeExternalLink, '来源链接仅支持 HTTP(S) 或站内路径')
-    .optional(),
+  source: z.string().trim().max(500).refine(isSafeExternalLink, '来源链接仅支持 HTTP(S) 或站内路径').optional(),
   focusX: z.number().int().min(0).max(100).optional(),
   focusY: z.number().int().min(0).max(100).optional()
 });
@@ -66,10 +66,33 @@ export const themeStudioConfigSchema = z.object({
   customPacks: z.array(themePackSchema).max(20)
 });
 
+/**
+ * Parse stored config field by field. A single invalid pack (e.g. after a schema tightening) must not
+ * reset everything, because the next save would then permanently overwrite all custom packs.
+ */
 export function parseThemeStudioConfig(value: unknown): ThemeStudioConfig {
   const parsed = themeStudioConfigSchema.safeParse(value);
-  if (!parsed.success) return DEFAULT_THEME_STUDIO_CONFIG;
-  return parsed.data;
+  if (parsed.success) return parsed.data;
+  if (!value || typeof value !== 'object') return DEFAULT_THEME_STUDIO_CONFIG;
+  const raw = value as Record<string, unknown>;
+  const field = <K extends keyof ThemeStudioConfig>(key: K): ThemeStudioConfig[K] => {
+    const result = themeStudioConfigSchema.shape[key].safeParse(raw[key]);
+    return result.success ? (result.data as ThemeStudioConfig[K]) : DEFAULT_THEME_STUDIO_CONFIG[key];
+  };
+  const packs = Array.isArray(raw.customPacks) ? raw.customPacks.slice(0, 20) : [];
+  const customPacks = packs.flatMap((pack) => {
+    const result = themePackSchema.safeParse(pack);
+    return result.success ? [result.data] : [];
+  });
+  if (customPacks.length !== packs.length)
+    console.warn(`[theme] dropped ${packs.length - customPacks.length} invalid stored theme pack(s)`);
+  return {
+    activePublicThemeId: field('activePublicThemeId'),
+    activeWorkspaceThemeId: field('activeWorkspaceThemeId'),
+    workspaceBackdrop: field('workspaceBackdrop'),
+    allowVisitorSwitch: field('allowVisitorSwitch'),
+    customPacks
+  };
 }
 
 export async function readThemeStudio(pool: Pool): Promise<{
@@ -94,11 +117,43 @@ export async function readThemeStudio(pool: Pool): Promise<{
   };
 }
 
-export async function saveThemeStudio(pool: Pool, input: ThemeStudioConfig): Promise<ThemeStudioConfig> {
+/**
+ * Save the theme studio. Like other site-wide settings this requires a recently re-authenticated
+ * session and is audited. When the public default pack changes, its accent/hue/mode become the
+ * public colour defaults so pack and palette never disagree; the scene-background toggle is kept.
+ */
+export async function saveThemeStudio(
+  pool: Pool,
+  owner: OwnerContext,
+  input: ThemeStudioConfig
+): Promise<ThemeStudioConfig> {
   const value = themeStudioConfigSchema.parse(input);
-  await pool.query(
-    "INSERT INTO site_settings(key,value) VALUES('theme_studio',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-    [JSON.stringify(value)]
-  );
-  return value;
+  return transaction(pool, async (db) => {
+    await requireWorkspaceSession(db, owner, true);
+    const previous = await db.query<{ key: string; value: unknown }>(
+      "SELECT key, value FROM site_settings WHERE key IN ('theme_studio','public_theme') FOR UPDATE"
+    );
+    const stored = new Map(previous.rows.map((row) => [row.key, row.value]));
+    const before = parseThemeStudioConfig(stored.get('theme_studio'));
+    await db.query(
+      "INSERT INTO site_settings(key,value) VALUES('theme_studio',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      [JSON.stringify(value)]
+    );
+    const publicPackChanged = !stored.has('theme_studio') || before.activePublicThemeId !== value.activePublicThemeId;
+    if (publicPackChanged) {
+      const pack = resolveThemePack(mergeThemePacks(value.customPacks), value.activePublicThemeId);
+      const current = readPublicTheme(stored.get('public_theme'));
+      await db.query(
+        "INSERT INTO site_settings(key,value) VALUES('public_theme',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        [JSON.stringify({ ...current, accent: pack.accent, hue: pack.hue, mode: pack.mode })]
+      );
+    }
+    await audit(
+      db,
+      'site.theme_studio.saved',
+      { activePublicThemeId: value.activePublicThemeId, customPacks: value.customPacks.length },
+      owner.userId
+    );
+    return value;
+  });
 }

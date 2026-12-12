@@ -1,6 +1,7 @@
 <script lang="ts">
   import { dateLabel } from './listing-utils';
   import NavIcon from './NavIcon.svelte';
+  import { optimizedImage } from '$lib/theme/packs';
   let {
     siteName,
     intro,
@@ -19,7 +20,9 @@
     void portraitSrc;
     portraitFallback = false;
   });
-  const resolvedPortrait = $derived(portraitFallback ? '/images/makeine-img_visual03.jpg' : portraitSrc);
+  const resolvedPortrait = $derived(
+    portraitFallback ? '/images/makeine-img_visual03.jpg' : optimizedImage(portraitSrc, 260)
+  );
 </script>
 
 <aside class="personal-space" aria-label="个人空间">

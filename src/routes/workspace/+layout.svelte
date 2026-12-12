@@ -11,6 +11,7 @@
     WORKSPACE_BACKDROP_OPTIONS,
     WORKSPACE_BACKDROP_STORAGE_KEY,
     WORKSPACE_THEME_STORAGE_KEY,
+    optimizedImage,
     resolveThemePack,
     type ThemePack,
     type WorkspaceBackdropStrength
@@ -34,8 +35,12 @@
 
   const packs = $derived<ThemePack[]>(data?.themeStudio?.packs?.length ? data.themeStudio.packs : BUILTIN_THEME_PACKS);
   const activePack = $derived(resolveThemePack(packs, activePackId));
-  const bgSrc = $derived(bgFallback ? '/images/makeine-img_visual09.jpg' : activePack.images.workspaceBg);
-  const avatarSrc = $derived(avatarFallback ? '/images/makeine-anna.png' : activePack.images.avatar);
+  const bgSrc = $derived(
+    bgFallback ? '/images/makeine-img_visual09.jpg' : optimizedImage(activePack.images.workspaceBg, 800)
+  );
+  const avatarSrc = $derived(
+    avatarFallback ? '/images/makeine-anna.png' : optimizedImage(activePack.images.avatar, 40)
+  );
   const siteName = $derived(data?.siteName ?? '个人综合站');
 
   $effect(() => {
@@ -134,9 +139,10 @@
       /* optional */
     }
   }
-  function setHue(value: number) {
+  function setHue(value: number, persist = true) {
     hue = value;
     document.documentElement.style.setProperty('--palette-hue', String(value));
+    if (!persist) return;
     try {
       localStorage.setItem('color-hue', String(value));
     } catch {
@@ -155,8 +161,10 @@
   function selectThemePack(pack: ThemePack) {
     activePackId = pack.id;
     document.documentElement.dataset.color = pack.accent;
-    setHue(pack.hue);
+    // The pack's hue wins over an earlier manual hue; the slider can still override it afterwards.
+    setHue(pack.hue, false);
     try {
+      localStorage.removeItem('color-hue');
       localStorage.setItem(WORKSPACE_THEME_STORAGE_KEY, pack.id);
     } catch {
       /* optional */
@@ -173,13 +181,14 @@
         activePackId = savedPack;
       }
       const resolved = resolveThemePack(packs, activePackId);
-      hue = resolved.hue;
       document.documentElement.dataset.color = resolved.accent;
 
+      // Saved user choices win; otherwise the active pack supplies hue and light/dark mode.
       const savedTheme = localStorage.getItem('theme');
-      if (savedTheme && themeOptions.some((item) => item.value === savedTheme)) theme = savedTheme;
+      theme = savedTheme && themeOptions.some((item) => item.value === savedTheme) ? savedTheme : resolved.mode;
+      document.documentElement.dataset.theme = theme;
       const savedHue = localStorage.getItem('color-hue');
-      if (savedHue && Number.isFinite(Number(savedHue))) hue = Number(savedHue);
+      setHue(savedHue && Number.isFinite(Number(savedHue)) ? Number(savedHue) : resolved.hue, false);
       const savedFont = localStorage.getItem('font-size');
       if (savedFont && fontOptions.some((item) => item.value === savedFont)) fontSize = savedFont;
       const savedBackdrop = localStorage.getItem(WORKSPACE_BACKDROP_STORAGE_KEY) as WorkspaceBackdropStrength | null;
@@ -219,13 +228,7 @@
 <div class="workspace-shell" data-backdrop={backdropStrength}>
   <div class="workspace-atmosphere" aria-hidden="true">
     {#if backdropStrength !== 'minimal'}
-      <img
-        class="atmosphere-artwork"
-        src={bgSrc}
-        alt=""
-        decoding="async"
-        onerror={() => (bgFallback = true)}
-      />
+      <img class="atmosphere-artwork" src={bgSrc} alt="" decoding="async" onerror={() => (bgFallback = true)} />
     {/if}
     <div class="atmosphere-veil"></div>
   </div>
@@ -234,14 +237,7 @@
 
   <header class="mobile-header">
     <a class="mobile-brand" href="/workspace">
-      <img
-        class="brand-avatar"
-        src={avatarSrc}
-        alt=""
-        width="34"
-        height="34"
-        onerror={() => (avatarFallback = true)}
-      />
+      <img class="brand-avatar" src={avatarSrc} alt="" width="34" height="34" onerror={() => (avatarFallback = true)} />
       <div class="mobile-title"><span>WORKSPACE</span><strong>{siteName}</strong></div>
     </a>
     <button
@@ -381,12 +377,7 @@
           </button>
 
           {#if themeOpen}
-            <div
-              id="workspace-theme-popover"
-              class="theme-popover"
-              role="dialog"
-              aria-label="切换工作台主题与外观"
-            >
+            <div id="workspace-theme-popover" class="theme-popover" role="dialog" aria-label="切换工作台主题与外观">
               <div class="popover-head">
                 <div>
                   <strong>二次元主题切换</strong>
@@ -404,7 +395,7 @@
                     onclick={() => selectThemePack(pack)}
                   >
                     <span class="pack-thumb">
-                      <img src={pack.images.workspaceBg} alt="" loading="lazy" />
+                      <img src={optimizedImage(pack.images.workspaceBg, 120)} alt="" loading="lazy" />
                     </span>
                     <span class="pack-meta">
                       <strong>{pack.name}</strong>
@@ -433,11 +424,7 @@
                 <span class="popover-label">明暗模式</span>
                 <div class="segmented" role="group" aria-label="明暗模式">
                   {#each themeOptions as opt}
-                    <button
-                      type="button"
-                      class:active={theme === opt.value}
-                      onclick={() => setTheme(opt.value)}
-                    >
+                    <button type="button" class:active={theme === opt.value} onclick={() => setTheme(opt.value)}>
                       {opt.label}
                     </button>
                   {/each}
@@ -448,11 +435,7 @@
                 <span class="popover-label">文字大小</span>
                 <div class="segmented" role="group" aria-label="文字大小">
                   {#each fontOptions as opt}
-                    <button
-                      type="button"
-                      class:active={fontSize === opt.value}
-                      onclick={() => setFontSize(opt.value)}
-                    >
+                    <button type="button" class:active={fontSize === opt.value} onclick={() => setFontSize(opt.value)}>
                       {opt.label}
                     </button>
                   {/each}
@@ -523,7 +506,11 @@
     overflow: hidden;
     background:
       radial-gradient(ellipse 68% 58% at 14% 12%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 65%),
-      radial-gradient(ellipse 62% 54% at 88% 84%, color-mix(in srgb, var(--soft-strong) 42%, transparent), transparent 65%),
+      radial-gradient(
+        ellipse 62% 54% at 88% 84%,
+        color-mix(in srgb, var(--soft-strong) 42%, transparent),
+        transparent 65%
+      ),
       var(--canvas);
   }
 

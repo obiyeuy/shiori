@@ -1,9 +1,12 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_THEME_PACKS,
   isSafeExternalLink,
   isSafeThemeImageUrl,
   mergeThemePacks,
+  optimizedImage,
+  optimizedSrcset,
   resolveThemePack
 } from '../../src/lib/theme/packs';
 import { parseThemeStudioConfig } from '../../src/lib/server/workspace/themes';
@@ -57,5 +60,70 @@ describe('theme packs', () => {
     const parsed = parseThemeStudioConfig({ invalid: true });
     expect(parsed.activePublicThemeId).toBe('makeine-summer');
     expect(parsed.workspaceBackdrop).toBe('soft');
+  });
+});
+
+describe('theme pack hardening', () => {
+  const customPack = {
+    id: 'ok-pack',
+    name: '保留',
+    tagline: '',
+    accent: 'pink',
+    hue: 350,
+    mode: 'light',
+    images: {
+      heroBanner: '/images/makeine-img_visual04.jpg',
+      avatar: '/images/makeine-anna.png',
+      profileCard: '/images/makeine-img_visual05.jpg',
+      workspaceBg: '/images/makeine-img_visual07.jpg',
+      loginHero: '/images/makeine-img_visual07.jpg'
+    }
+  };
+
+  it('rejects URLs that could break out of a CSS url("…") or expose private media', () => {
+    expect(isSafeThemeImageUrl('https://a.example/x.png");position:fixed;background:url("https://b/y')).toBe(false);
+    expect(isSafeThemeImageUrl('https://a.example/x (1).png')).toBe(false);
+    expect(isSafeThemeImageUrl('https://a.example/x\\y.png')).toBe(false);
+    expect(isSafeThemeImageUrl('/media/private/abc?variant=display')).toBe(false);
+  });
+
+  it('keeps valid custom packs when one stored pack is invalid', () => {
+    const parsed = parseThemeStudioConfig({
+      activePublicThemeId: 'ok-pack',
+      activeWorkspaceThemeId: 'makeine-summer',
+      workspaceBackdrop: 'vivid',
+      allowVisitorSwitch: false,
+      customPacks: [customPack, { ...customPack, id: 'Broken ID!' }]
+    });
+    expect(parsed.customPacks.map((p) => p.id)).toEqual(['ok-pack']);
+    expect(parsed.activePublicThemeId).toBe('ok-pack');
+    expect(parsed.workspaceBackdrop).toBe('vivid');
+    expect(parsed.allowVisitorSwitch).toBe(false);
+  });
+});
+
+describe('optimized built-in images', () => {
+  it('maps built-in artwork to the smallest WebP variant covering 2x density', () => {
+    expect(optimizedImage('/images/makeine-img_visual03.jpg', 800)).toBe('/images/opt/makeine-img_visual03-1600.webp');
+    expect(optimizedImage('/images/makeine-img_visual03.jpg', 260)).toBe('/images/opt/makeine-img_visual03-800.webp');
+    expect(optimizedImage('/images/chihiro-night.webp', 120)).toBe('/images/opt/chihiro-night-360.webp');
+    expect(optimizedImage('/images/makeine-anna.png', 40)).toBe('/images/opt/makeine-anna-96.webp');
+    expect(optimizedSrcset('/images/makeine-img_visual03.jpg')).toContain('-1600.webp 1600w');
+  });
+
+  it('leaves custom and external images unchanged', () => {
+    expect(optimizedImage('https://img.example.com/a.jpg', 800)).toBe('https://img.example.com/a.jpg');
+    expect(optimizedImage('/media/public/abc', 800)).toBe('/media/public/abc');
+    expect(optimizedSrcset('/media/public/abc')).toBeNull();
+  });
+
+  it('has a generated file for every built-in variant', () => {
+    for (const pack of BUILTIN_THEME_PACKS)
+      for (const url of Object.values(pack.images))
+        if (typeof url === 'string' && url.startsWith('/images/'))
+          for (const width of [100, 300, 800]) {
+            const mapped = optimizedImage(url, width);
+            expect(existsSync(`static${mapped}`), mapped).toBe(true);
+          }
   });
 });

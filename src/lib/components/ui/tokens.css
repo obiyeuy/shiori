@@ -66,7 +66,10 @@
 
   --palette-hue: 262;
   --palette-chroma: 0.145;
-  --tone: oklch(54% var(--palette-chroma) var(--palette-hue));
+  /* 51% keeps --primary text ≥4.5:1 (WCAG AA) on --canvas and --soft for every accent;
+     blue hues are perceptually lighter and need 50%. */
+  --tone-lightness: 51%;
+  --tone: oklch(var(--tone-lightness) var(--palette-chroma) var(--palette-hue));
   --primary: var(--tone);
   --focus: oklch(44% var(--palette-chroma) var(--palette-hue));
   --on-primary: #ffffff;
@@ -99,15 +102,10 @@
   --glass-line: color-mix(in srgb, var(--text) 9%, transparent);
   --glass-blur: 18px;
   --glass-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.75) inset,
-    0 10px 30px -12px rgba(24, 22, 42, 0.1),
+    0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 10px 30px -12px rgba(24, 22, 42, 0.1),
     0 2px 8px -2px rgba(24, 22, 42, 0.05);
 
-  --panel-bg: linear-gradient(
-    145deg,
-    rgba(255, 255, 255, 0.88),
-    rgba(255, 255, 255, 0.76)
-  );
+  --panel-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.76));
   --content-card: rgba(255, 255, 255, 0.9);
   --card-line: color-mix(in srgb, var(--text) 9%, transparent);
 
@@ -127,6 +125,7 @@ html[data-color='yellow'] {
 html[data-color='blue'] {
   --palette-hue: 222;
   --palette-chroma: 0.135;
+  --tone-lightness: 50%;
 }
 html[data-color='pink'] {
   --palette-hue: 350;
@@ -170,8 +169,7 @@ html[data-color='graphite'] {
     --glass-border: rgba(255, 255, 255, 0.11);
     --glass-line: rgba(255, 255, 255, 0.09);
     --glass-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.07) inset,
-      0 14px 36px -14px rgba(0, 0, 0, 0.48),
+      0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 14px 36px -14px rgba(0, 0, 0, 0.48),
       0 2px 10px -2px rgba(0, 0, 0, 0.25);
 
     --panel-bg: linear-gradient(145deg, rgba(32, 31, 48, 0.88), rgba(24, 24, 36, 0.78));
@@ -210,9 +208,7 @@ html[data-theme='dark'] {
   --glass-border: rgba(255, 255, 255, 0.11);
   --glass-line: rgba(255, 255, 255, 0.09);
   --glass-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.07) inset,
-    0 14px 36px -14px rgba(0, 0, 0, 0.48),
-    0 2px 10px -2px rgba(0, 0, 0, 0.25);
+    0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 14px 36px -14px rgba(0, 0, 0, 0.48), 0 2px 10px -2px rgba(0, 0, 0, 0.25);
 
   --panel-bg: linear-gradient(145deg, rgba(32, 31, 48, 0.88), rgba(24, 24, 36, 0.78));
   --content-card: rgba(28, 28, 42, 0.84);

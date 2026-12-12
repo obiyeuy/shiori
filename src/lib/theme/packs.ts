@@ -135,12 +135,14 @@ export const WORKSPACE_BACKDROP_OPTIONS: {
   { value: 'minimal', label: '纯净专注', description: '隐藏背景插画，仅保留细腻渐变底色' }
 ];
 
+// Theme images are rendered for anonymous visitors and interpolated into CSS `url("…")`, so only
+// public locations are allowed and characters that could end the url()/attribute are rejected.
+const UNSAFE_URL_CHARS = /[\s"'<>()\\]/;
+
 export function isSafeThemeImageUrl(value: string): boolean {
   const trimmed = value.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('/images/') || trimmed.startsWith('/media/public/') || trimmed.startsWith('/media/private/')) {
-    return !trimmed.includes('..') && !/[\r\n"'<>]/.test(trimmed);
-  }
+  if (!trimmed || UNSAFE_URL_CHARS.test(trimmed)) return false;
+  if (trimmed.startsWith('/images/') || trimmed.startsWith('/media/public/')) return !trimmed.includes('..');
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:';
@@ -192,3 +194,45 @@ export function resolveThemePack(packs: ThemePack[], id: string | null | undefin
 export const WORKSPACE_THEME_STORAGE_KEY = 'workspace-theme-pack';
 export const WORKSPACE_BACKDROP_STORAGE_KEY = 'workspace-backdrop-strength';
 export const PUBLIC_THEME_STORAGE_KEY = 'public-theme-pack';
+
+// Built-in artwork has pre-generated WebP variants (scripts/optimize-theme-images.mjs). Map an
+// original `/images/<name>.<ext>` URL to the smallest variant that still covers `width` CSS px at
+// 2x density; anything else (custom uploads, external URLs) is returned unchanged.
+const OPTIMIZED_SCENES = new Set([
+  'makeine-img_visual03',
+  'makeine-img_visual04',
+  'makeine-img_visual05',
+  'makeine-img_visual07',
+  'makeine-img_visual08',
+  'makeine-img_visual09',
+  'makeine-kv_visual06',
+  'chihiro-night',
+  'chihiro-journey',
+  'chihiro-farewell'
+]);
+const SCENE_WIDTHS = [360, 800, 1600] as const;
+const AVATAR_SIZES = [96, 192] as const;
+
+function builtinName(url: string): string | null {
+  const match = /^\/images\/([a-z0-9_-]+)\.(?:jpe?g|png|webp)$/i.exec(url);
+  return match ? match[1] : null;
+}
+
+export function optimizedImage(url: string, width: number): string {
+  const name = builtinName(url);
+  if (!name) return url;
+  if (name === 'makeine-anna') {
+    const size = AVATAR_SIZES.find((s) => s >= width * 2) ?? AVATAR_SIZES[AVATAR_SIZES.length - 1];
+    return `/images/opt/${name}-${size}.webp`;
+  }
+  if (!OPTIMIZED_SCENES.has(name)) return url;
+  const size = SCENE_WIDTHS.find((s) => s >= width * 2) ?? SCENE_WIDTHS[SCENE_WIDTHS.length - 1];
+  return `/images/opt/${name}-${size}.webp`;
+}
+
+/** `srcset` for a built-in scene image, or null when the URL has no generated variants. */
+export function optimizedSrcset(url: string): string | null {
+  const name = builtinName(url);
+  if (!name || !OPTIMIZED_SCENES.has(name)) return null;
+  return SCENE_WIDTHS.map((w) => `/images/opt/${name}-${w}.webp ${w}w`).join(', ');
+}

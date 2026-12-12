@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { scenePullState, sceneGesture } from './scene-pull';
   import { shouldTypeHomeTitle, type SceneMode } from './scene-motion';
+  import { optimizedImage, optimizedSrcset } from '$lib/theme/packs';
   export type Banner = {
     desktop: string | null;
     mobile: string | null;
@@ -18,6 +19,7 @@
     y?: number;
     credit?: string;
     source?: string;
+    alt?: string;
   };
   let {
     banner = null,
@@ -44,6 +46,11 @@
     void src;
     failed = false;
   });
+  const mobileSrc = $derived(
+    custom ? (banner?.mobile ? `/media/public/${banner.mobile}` : null) : themeBanner?.mobileSrc || null
+  );
+  // Custom uploads carry their own focus; theme packs supply focusX/focusY from the appearance studio.
+  const focus = $derived(custom ? `${banner!.x}% ${banner!.y}%` : `${themeBanner?.x ?? 50}% ${themeBanner?.y ?? 23}%`);
   const compact = $derived(mode !== 'home');
   const titleLineOne = Array.from('保持好奇，');
   const titleLineTwoLead = Array.from('让热爱');
@@ -153,10 +160,13 @@
   });
 
   $effect(() => {
-    const controller = sceneGesture(document.body, {
-      enabled: mode === 'home' && !reducedMotion,
-      onChange: updatePull
-    });
+    // The pull gesture needs non-passive wheel/touchmove listeners on <body>, which make the browser
+    // wait on the main thread before scrolling. Only attach them where the gesture can actually run.
+    if (mode !== 'home' || reducedMotion) {
+      updatePull(0, false);
+      return;
+    }
+    const controller = sceneGesture(document.body, { enabled: true, onChange: updatePull });
     return () => controller.destroy();
   });
 </script>
@@ -171,16 +181,22 @@
   aria-label={compact ? sectionLabel || '站点栏目' : '欢迎'}
   style={`--pull-image-scale:${pullState.imageScale};--pull-wave-shift:${pullState.waveShift}px;--pull-copy-shift:${pullState.copyShift}px;--pull-copy-opacity:${pullState.copyOpacity};--pull-note-opacity:${pullState.noteOpacity};--pull-shade-opacity:${pullState.shadeOpacity};--pull-note-shift:${(1 - pullState.noteOpacity) * 14}px`}
 >
-  {#if !failed}<div class="atmosphere" style:background-image={`url("${src}")`} aria-hidden="true"></div>
+  {#if !failed}<div
+      class="atmosphere"
+      style:background-image={`url("${optimizedImage(src, 180)}")`}
+      aria-hidden="true"
+    ></div>
     <picture class:custom>
-      {#if custom && banner?.mobile}<source media="(max-width:767px)" srcset={`/media/public/${banner.mobile}`} />{/if}
+      {#if mobileSrc}<source media="(max-width:767px)" srcset={mobileSrc} />{/if}
       <img
-        {src}
-        alt={custom ? '站点场景' : '八奈见杏菜在甜点店'}
+        src={optimizedImage(src, 800)}
+        srcset={optimizedSrcset(src)}
+        sizes="100vw"
+        alt={custom ? '站点场景' : themeBanner?.alt || themeBanner?.credit || '站点场景'}
         fetchpriority={mode === 'home' ? 'high' : 'auto'}
         width="1590"
         height="2250"
-        style:object-position={custom ? `${banner!.x}% ${banner!.y}%` : 'center 23%'}
+        style:object-position={focus}
         onerror={() => (failed = true)}
       />
     </picture>{/if}
@@ -188,7 +204,7 @@
   <div class="scene-copy">
     {#if compact}<p class="section-mark"><NavIcon name={sectionIcon} /><span>{sectionLabel || '站点栏目'}</span></p>
       <p class="eyebrow">{mode === 'detail' ? 'READING SPACE' : 'PERSONAL SPACE'}</p>{:else}<p class="eyebrow">
-        日常与，喜欢的事。
+        日常，与喜欢的事。
       </p>
       <h1
         class="home-title"

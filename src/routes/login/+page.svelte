@@ -1,7 +1,7 @@
 <script lang="ts">
   import '$lib/components/ui/tokens.css';
   import { themeBootstrap } from '$lib/components/ui/theme-bootstrap';
-  import { BUILTIN_THEME_PACKS } from '$lib/theme/packs';
+  import { BUILTIN_THEME_PACKS, optimizedImage } from '$lib/theme/packs';
   import type { ActionData, PageData } from './$types';
 
   let { form, data }: { form: ActionData; data: PageData } = $props();
@@ -9,8 +9,10 @@
   let heroFallback = $state(false);
   let avatarFallback = $state(false);
 
-  const heroSrc = $derived(heroFallback ? '/images/makeine-img_visual09.jpg' : pack.images.loginHero);
-  const avatarSrc = $derived(avatarFallback ? '/images/makeine-anna.png' : pack.images.avatar);
+  const heroSrc = $derived(
+    heroFallback ? '/images/makeine-img_visual09.jpg' : optimizedImage(pack.images.loginHero, 800)
+  );
+  const avatarSrc = $derived(avatarFallback ? '/images/makeine-anna.png' : optimizedImage(pack.images.avatar, 40));
 </script>
 
 <svelte:head><title>站长登录</title>{@html themeBootstrap}</svelte:head>
@@ -19,13 +21,7 @@
   <a class="back" href="/"><span>返回公开站</span></a>
   <div class="login-layout">
     <section class="login-art" aria-label="主题插画">
-      <img
-        src={heroSrc}
-        alt=""
-        loading="eager"
-        decoding="async"
-        onerror={() => (heroFallback = true)}
-      />
+      <img src={heroSrc} alt="" loading="eager" decoding="async" onerror={() => (heroFallback = true)} />
       <div class="art-caption">
         <p class="art-kicker">PRIVATE AREA · {pack.name}</p>
         <p class="art-copy">把灵感留在这里。</p>
@@ -35,14 +31,7 @@
     <section class="login-card" aria-labelledby="login-title">
       <div class="panel-meta" aria-hidden="true"><span>PRIVATE AREA</span><span>01 / 01</span></div>
       <div class="login-brand">
-        <img
-          src={avatarSrc}
-          alt=""
-          width="36"
-          height="36"
-          aria-hidden="true"
-          onerror={() => (avatarFallback = true)}
-        />
+        <img src={avatarSrc} alt="" width="36" height="36" aria-hidden="true" onerror={() => (avatarFallback = true)} />
         <div>
           <span>站长工作台</span>
           <h1 id="login-title">欢迎回来。</h1>
