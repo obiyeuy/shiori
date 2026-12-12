@@ -1,5 +1,7 @@
 # 本机 Docker 与 Node 环境定位
 
+> 2026-12-12 更新：本机 Docker 网站已按用户要求整体删除（容器、镜像、`personal-site-preview_preview-db` 卷），不再作为验收入口。正式环境与验收以 [腾讯云与 Tailscale 部署](tencent-tailscale.md) 为准；下文为历史记录，本机仅在需要时临时重建测试环境。
+
 2026-11-24 更新：文章图片改为直接托管到兰空，Compose Web/worker 不再挂载本地媒体目录。图床设置入口为 `/workspace/settings/image-host`；旧媒体目录仅供一次性迁移和校验后清理，详见 [文章图片与图床设置](article-images.md)。下方 2026-10-02 快照中的媒体挂载记录是历史状态。
 
 状态：当前本机操作入口。2026-10-02 在 `/Users/yyb/Projects/personal-site` 实测；路径与端口属于本机快照，其他机器先重新核验。配置密钥不写入本文。
