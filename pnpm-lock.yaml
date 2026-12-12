@@ -39,9 +39,6 @@ importers:
       mdast-util-to-string:
         specifier: 4.0.0
         version: 4.0.0
-      mermaid:
-        specifier: 12.0.0
-        version: 12.0.0
       oauth4webapi:
         specifier: 3.8.8
         version: 3.8.8
@@ -142,6 +139,9 @@ importers:
       eslint-plugin-svelte:
         specifier: 3.23.0
         version: 3.23.0(eslint@10.11.0)(svelte@5.57.1(@typescript-eslint/types@8.70.1))
+      mermaid:
+        specifier: 12.0.0
+        version: 12.0.0
       pg-mem:
         specifier: 3.0.14
         version: 3.0.14(postgres@3.4.9)
