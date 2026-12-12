@@ -86,6 +86,8 @@
   --muted: oklch(48% 0.018 var(--palette-hue));
   --line: oklch(90% 0.014 var(--palette-hue));
   --border: oklch(82% 0.022 var(--palette-hue));
+  /* Form controls need ≥3:1 against their surface (WCAG 1.4.11); --line/--border are decorative. */
+  --control-border: oklch(64% 0.03 var(--palette-hue));
 
   --error: #cf3655;
   --warning: #a86b11;
@@ -158,6 +160,7 @@ html[data-color='graphite'] {
     --muted: oklch(72% 0.016 var(--palette-hue));
     --line: oklch(33% 0.018 var(--palette-hue));
     --border: oklch(42% 0.024 var(--palette-hue));
+    --control-border: oklch(56% 0.03 var(--palette-hue));
 
     --error: #ff7a95;
     --warning: #f0be67;
@@ -197,6 +200,7 @@ html[data-theme='dark'] {
   --muted: oklch(72% 0.016 var(--palette-hue));
   --line: oklch(33% 0.018 var(--palette-hue));
   --border: oklch(42% 0.024 var(--palette-hue));
+  --control-border: oklch(56% 0.03 var(--palette-hue));
 
   --error: #ff7a95;
   --warning: #f0be67;
@@ -287,10 +291,16 @@ textarea {
     transform 0.15s ease;
 }
 
+input:not([type='checkbox'], [type='radio'], [type='range']),
+select,
+textarea {
+  border-color: var(--control-border);
+}
+
 input:hover,
 select:hover,
 textarea:hover {
-  border-color: var(--border);
+  border-color: color-mix(in srgb, var(--control-border) 65%, var(--text));
 }
 
 input:focus,

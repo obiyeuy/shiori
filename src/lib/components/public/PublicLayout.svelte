@@ -54,7 +54,6 @@
     socialLinks?: { label: string; url: string }[];
     contextKind?: 'home' | 'listing' | 'detail' | 'collection' | 'search' | 'static';
   } = $props();
-  const themeBootstrap = $derived(publicThemeBootstrap(publicTheme));
   let theme = $state('system');
   let hue = $state(275);
   let fontSize = $state('normal');
@@ -72,6 +71,15 @@
   );
   const themePacks = $derived<ThemePack[]>(studioData?.packs?.length ? studioData.packs : BUILTIN_THEME_PACKS);
   const allowVisitorSwitch = $derived(studioData?.allowVisitorSwitch ?? true);
+  const themeBootstrap = $derived(
+    publicThemeBootstrap({
+      ...publicTheme,
+      // Lets the pre-paint script apply a visitor's saved pack colours without waiting for hydration.
+      packs: allowVisitorSwitch
+        ? Object.fromEntries(themePacks.map((pack) => [pack.id, { accent: pack.accent, hue: pack.hue }]))
+        : undefined
+    })
+  );
   const activePack = $derived(
     resolveThemePack(themePacks, selectedPackId ?? studioData?.activePublicThemeId ?? 'makeine-summer')
   );
@@ -348,13 +356,20 @@
           {href}
           class:active={isActive(href)}
           aria-current={isActive(href) ? 'page' : undefined}><NavIcon name={icon} />{label}</a
-        >{/each}<a href="/search" class:active={isActive('/search')}><NavIcon name="search" />搜索</a>
+        >{/each}<a
+        href="/search"
+        class:active={isActive('/search')}
+        aria-current={isActive('/search') ? 'page' : undefined}><NavIcon name="search" />搜索</a
+      >
       <div class="more-nav" role="group" use:dismissOnLeave={{ open: moreOpen, close: () => (moreOpen = false) }}>
         <button class="more-trigger" type="button" aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)}
           ><NavIcon name="more" />更多</button
         >{#if moreOpen}<div id="more-links" class="menu">
-            {#if tools}<a href="/tools" class:active={isActive('/tools')} onclick={() => (moreOpen = false)}
-                ><NavIcon name="tools" />工具</a
+            {#if tools}<a
+                href="/tools"
+                class:active={isActive('/tools')}
+                aria-current={isActive('/tools') ? 'page' : undefined}
+                onclick={() => (moreOpen = false)}><NavIcon name="tools" />工具</a
               >{/if}{#if hasPublicServices}<a
                 href="/services"
                 class:active={isActive('/services')}
@@ -407,6 +422,7 @@
                     type="button"
                     class="public-pack-card"
                     class:selected={pack.id === activePack.id}
+                    aria-pressed={pack.id === activePack.id}
                     onclick={() => selectPublicPack(pack)}
                   >
                     <span class="public-pack-thumb"
@@ -449,6 +465,7 @@
         >{#each [...links, ...(tools ? [['/tools', '工具', 'tools']] : [])] as [href, label, icon]}<a
             {href}
             class:active={isActive(href)}
+            aria-current={isActive(href) ? 'page' : undefined}
             onclick={closeMenu}><NavIcon name={icon} />{label}</a
           >{/each}
       </div>
@@ -456,15 +473,25 @@
         <strong>展示</strong>{#if hasPublicServices}<a
             href="/services"
             class:active={isActive('/services')}
+            aria-current={isActive('/services') ? 'page' : undefined}
             onclick={closeMenu}><NavIcon name="tools" />服务</a
-          >{/if}<a href="/search" class:active={isActive('/search')} onclick={closeMenu}
-          ><NavIcon name="search" />搜索</a
-        ><a href="/about" class:active={isActive('/about')} onclick={closeMenu}><NavIcon name="about" />关于</a>
+          >{/if}<a
+          href="/search"
+          class:active={isActive('/search')}
+          aria-current={isActive('/search') ? 'page' : undefined}
+          onclick={closeMenu}><NavIcon name="search" />搜索</a
+        ><a
+          href="/about"
+          class:active={isActive('/about')}
+          aria-current={isActive('/about') ? 'page' : undefined}
+          onclick={closeMenu}><NavIcon name="about" />关于</a
+        >
       </div>
       <div class="mobile-group">
         <strong>站点</strong>{#each extraLinks.filter(([href]) => href !== '/about') as [href, label, icon]}<a
             {href}
             class:active={isActive(href)}
+            aria-current={isActive(href) ? 'page' : undefined}
             onclick={closeMenu}><NavIcon name={icon} />{label}</a
           >{/each}<a href="/login" onclick={closeMenu}><NavIcon name="settings" />登录</a>
       </div>
@@ -1045,6 +1072,9 @@
     }
     .mobile-menu {
       border-radius: 0 0 13px 13px;
+      /* The floating music bar (z-index above the header) covers the bottom ~80px on phones;
+         reserve that space so the last menu items can scroll above it. */
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
     }
     .nav-inner {
       padding-inline: 10px;

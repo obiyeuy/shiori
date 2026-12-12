@@ -51,6 +51,17 @@
   );
   // Custom uploads carry their own focus; theme packs supply focusX/focusY from the appearance studio.
   const focus = $derived(custom ? `${banner!.x}% ${banner!.y}%` : `${themeBanner?.x ?? 50}% ${themeBanner?.y ?? 23}%`);
+  // Credit text links to its source only when one is known; theme packs without a source show plain text.
+  const creditText = $derived(
+    custom
+      ? banner?.credit || '站点场景'
+      : themeBanner
+        ? themeBanner.credit || '站点场景'
+        : '©雨森たきび／小学館／マケイン応援委員会'
+  );
+  const creditHref = $derived(
+    custom ? banner?.source || '/about' : themeBanner ? themeBanner.source || null : 'https://makeine-anime.com/'
+  );
   const compact = $derived(mode !== 'home');
   const titleLineOne = Array.from('保持好奇，');
   const titleLineTwoLead = Array.from('让热爱');
@@ -241,12 +252,9 @@
       <p class="pause-caption">给日常，留一点空白。</p>
     </div>
   {/if}
-  <a
-    class="credit"
-    href={custom ? banner?.source || '/about' : themeBanner?.source || 'https://makeine-anime.com/'}
-    rel="noopener noreferrer"
-    >{custom ? banner?.credit || '站点场景' : themeBanner?.credit || '©雨森たきび／小学館／マケイン応援委員会'} ↗</a
-  >
+  {#if creditHref}<a class="credit" href={creditHref} rel="noopener noreferrer">{creditText} ↗</a>{:else}<span
+      class="credit">{creditText}</span
+    >{/if}
   <svg class="shore" viewBox="0 20 150 32" preserveAspectRatio="none" shape-rendering="auto" aria-hidden="true"
     ><defs><path id="gentle-wave" d="M-160 44c30 0 58-18 88-18s58 18 88 18 58-18 88-18 58 18 88 18v48h-352z" /></defs><g
       class="parallax"

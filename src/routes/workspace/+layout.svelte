@@ -392,6 +392,7 @@
                     type="button"
                     class="pack-card"
                     class:selected={pack.id === activePack.id}
+                    aria-pressed={pack.id === activePack.id}
                     onclick={() => selectThemePack(pack)}
                   >
                     <span class="pack-thumb">
