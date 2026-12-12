@@ -96,13 +96,7 @@
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" />
             </svg>
-            <input
-              type="search"
-              name="q"
-              value={data.filter.q}
-              maxlength="100"
-              placeholder="搜索标题、摘要或正文"
-            />
+            <input type="search" name="q" value={data.filter.q} maxlength="100" placeholder="搜索标题、摘要或正文" />
           </label>
           <Field label="内容类型" labelHidden class="type-filter">
             {#snippet children(control)}

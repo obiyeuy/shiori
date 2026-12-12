@@ -14,7 +14,8 @@ export const load: LayoutServerLoad = async (event) => {
       .catch(() => null)
   ]);
   return {
-    siteName: typeof identityRow?.site_name === 'string' && identityRow.site_name.trim() ? identityRow.site_name : '个人综合站',
+    siteName:
+      typeof identityRow?.site_name === 'string' && identityRow.site_name.trim() ? identityRow.site_name : '个人综合站',
     themeStudio: {
       packs: studio.packs,
       activeWorkspaceThemeId: studio.activeWorkspacePack.id,

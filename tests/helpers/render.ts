@@ -3,7 +3,6 @@ import { createRawSnippet, flushSync, mount, unmount, type Component, type Snipp
 const mounted: { instance: Record<string, unknown>; target: HTMLElement }[] = [];
 
 /** Mount a component into the document and flush its first render. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function render<Props extends Record<string, any>>(component: Component<Props>, props: Props): HTMLElement {
   const target = document.createElement('div');
   document.body.append(target);

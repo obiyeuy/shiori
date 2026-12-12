@@ -276,8 +276,7 @@
     align-items: center;
     gap: 14px 22px;
     padding: 14px 18px;
-    background:
-      linear-gradient(135deg, color-mix(in srgb, var(--primary) 9%, var(--glass-bg-strong)), var(--glass-bg));
+    background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 9%, var(--glass-bg-strong)), var(--glass-bg));
   }
 
   .hero-copy h2 {
