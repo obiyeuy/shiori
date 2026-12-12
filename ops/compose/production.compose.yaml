@@ -56,8 +56,7 @@ services:
       # address so login rate limits are per visitor instead of one bucket for everyone.
       ADDRESS_HEADER: x-forwarded-for
       XFF_DEPTH: 1
-      # Scheduled publishing runs inside the web process; the separate scheduler service is optional.
-      SCHEDULE_IN_PROCESS: ${SCHEDULE_IN_PROCESS:-true}
+      CONTENT_ROOT: /data/content/current
       NAVIDROME_URL: ${NAVIDROME_URL:-}
       NAVIDROME_ALLOW_INSECURE_HTTP: ${NAVIDROME_ALLOW_INSECURE_HTTP:-false}
       NAVIDROME_USER: ${NAVIDROME_USER:-}
@@ -66,7 +65,9 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GITHUB_OWNER_ID: ${GITHUB_OWNER_ID:-}
     ports: ["${SITE_BIND_HOST:-127.0.0.1}:${SITE_PORT:-5180}:3000"]
-    volumes: ["${STATUS_PATH:?required}:/data/status:ro"]
+    volumes:
+      - "${STATUS_PATH:?required}:/data/status:ro"
+      - "${CONTENT_HOST_ROOT:?required}:/data/content:ro"
     networks: [site-internal]
     depends_on: {db: {condition: service_healthy}}
     logging: *retained-logging
@@ -77,20 +78,6 @@ services:
     user: "1000:1000"
     environment: *application
     command: [node, node_modules/tsx/dist/cli.mjs, scripts/migrate.ts]
-    networks: [site-internal]
-    depends_on: {db: {condition: service_healthy}}
-    logging: *retained-logging
-  # Optional standalone scanner; only start it with SCHEDULE_IN_PROCESS=false.
-  scheduler:
-    container_name: personal-site-scheduler
-    profiles: [jobs]
-    image: ${SITE_IMAGE:?Set a reviewed immutable image digest}
-    user: "1000:1000"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    environment: *application
-    command: [node, workers/scripts/schedule-worker.js]
     networks: [site-internal]
     depends_on: {db: {condition: service_healthy}}
     logging: *retained-logging

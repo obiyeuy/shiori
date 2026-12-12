@@ -9,8 +9,8 @@ import {
   type KeyObject
 } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, open, readFile, writeFile, readdir, realpath, stat, lstat, link } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
+import { mkdir, open, readFile, writeFile, readdir, stat, lstat, link } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
@@ -225,26 +225,6 @@ export async function createBackupSet(input: {
         input.encryptionKey
       )
     ];
-    let index = 0;
-    for await (const row of snapshotRows(
-      client,
-      'SELECT DISTINCT file_key FROM media_variants WHERE file_key IS NOT NULL ORDER BY file_key'
-    )) {
-      if (!input.mediaRoot) throw new Error('Legacy media needs explicit MEDIA_ROOT for backup');
-      const mediaRoot = await realpath(input.mediaRoot);
-      const name = filename.parse(row.file_key),
-        source = await realpath(resolve(mediaRoot, name));
-      if (!source.startsWith(mediaRoot + sep) || !(await stat(source)).isFile()) throw new Error('invalid media path');
-      files.push(
-        await saveEncrypted(
-          directory,
-          `media-${index++}.enc`,
-          'media/' + name,
-          createReadStream(source),
-          input.encryptionKey
-        )
-      );
-    }
     await client.query('COMMIT');
     const manifest: BackupManifest = {
       format: 1,

@@ -10,43 +10,11 @@ import type { PageServerLoad, Actions } from './$types';
 export const load: PageServerLoad = async (event) => {
   requireOwner(event);
   const db = getDb();
-  const [themeRow, studio, mediaRows] = await Promise.all([
+  const [themeRow, studio] = await Promise.all([
     db.query("SELECT value FROM site_settings WHERE key='public_theme'").then((r) => r.rows[0]),
-    readThemeStudio(db),
-    db
-      .query<{
-        key: string;
-        name: string;
-        remote_url: string | null;
-        width: number | null;
-        height: number | null;
-      }>(
-        `SELECT m.key, m.name, v.remote_url, m.width, m.height
-         FROM media m
-         LEFT JOIN media_variants v ON v.media_key = m.key AND v.variant = 'display'
-         WHERE m.state = 'ready'
-         ORDER BY m.created_at DESC
-         LIMIT 48`
-      )
-      .then((r) => r.rows)
-      .catch(() => [])
+    readThemeStudio(db)
   ]);
-
-  return {
-    theme: readPublicTheme(themeRow?.value),
-    studio,
-    // Theme images are shown to anonymous visitors, so only media with a public HTTPS URL is offered.
-    libraryMedia: mediaRows
-      .filter((m) => m.remote_url?.startsWith('https://'))
-      .map((m) => ({
-        key: m.key,
-        name: m.name,
-        url: m.remote_url!,
-        previewUrl: m.remote_url!,
-        width: m.width,
-        height: m.height
-      }))
-  };
+  return { theme: readPublicTheme(themeRow?.value), studio };
 };
 
 export const actions: Actions = {

@@ -142,7 +142,7 @@ const UNSAFE_URL_CHARS = /[\s"'<>()\\]/;
 export function isSafeThemeImageUrl(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed || UNSAFE_URL_CHARS.test(trimmed)) return false;
-  if (trimmed.startsWith('/images/') || trimmed.startsWith('/media/public/')) return !trimmed.includes('..');
+  if (trimmed.startsWith('/images/') || trimmed.startsWith('/content-assets/')) return !trimmed.includes('..');
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:';

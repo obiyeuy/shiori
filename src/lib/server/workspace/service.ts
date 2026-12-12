@@ -5,6 +5,7 @@ import { transaction } from '../db/transaction.js';
 import { audit } from '../audit/events.js';
 import type { OwnerContext } from '../auth/service.js';
 import { contentTypes } from '../content/types.js';
+import { getContentStore } from '../content/store.js';
 import { publicThemeSchema } from './identity.js';
 const uuid = z.string().uuid();
 const name = z.string().trim().min(1).max(100);
@@ -289,19 +290,8 @@ export class WorkspaceService {
         siteName: name,
         intro: z.string().max(1000),
         publicTheme: publicThemeSchema.optional(),
-        banner: z
-          .object({
-            desktop: uuid.nullable(),
-            mobile: uuid.nullable(),
-            x: z.number().min(0).max(100),
-            y: z.number().min(0).max(100),
-            credit: z.string().max(200),
-            source: z.union([safeUrl, z.literal('')])
-          })
-          .optional(),
-        grantBanner: z.boolean().default(false),
-        featured: z.array(uuid).max(3),
-        projects: z.array(uuid).max(3),
+        featured: z.array(z.string().regex(/^(article|note)\/[a-z0-9]+(?:-[a-z0-9]+)*$/)).max(3),
+        projects: z.array(z.string().regex(/^project\/[a-z0-9]+(?:-[a-z0-9]+)*$/)).max(3),
         giscus: z
           .object({
             enabled: z.boolean(),
@@ -331,35 +321,9 @@ export class WorkspaceService {
       throw new Error('首页内容不能重复');
     return transaction(this.pool, async (db) => {
       await requireWorkspaceSession(db, owner, true);
-      if (value.banner) {
-        for (const key of [...new Set([value.banner.desktop, value.banner.mobile].filter(Boolean))]) {
-          const media = (
-            await db.query(
-              "SELECT v.public_at FROM media_variants v JOIN media m ON m.key=v.media_key WHERE m.key=$1 AND m.state='ready' AND v.variant='display' FOR UPDATE OF v",
-              [key]
-            )
-          ).rows[0];
-          if (!media) throw new Error('Banner 图片尚未就绪');
-          if (!media.public_at && !value.grantBanner) throw new Error('Banner 需要明确公开授权');
-          await db.query(
-            "UPDATE media_variants SET public_at=COALESCE(public_at,now()) WHERE media_key=$1 AND variant='display'",
-            [key]
-          );
-        }
-        await db.query(
-          "INSERT INTO site_settings(key,value) VALUES('banner',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-          [JSON.stringify(value.banner)]
-        );
-      }
-      for (const [ids, types] of [
-        [value.featured, ['article', 'note']],
-        [value.projects, ['project']]
-      ] as const) {
-        const found = await db.query(
-          'SELECT id FROM content_items WHERE id=ANY($1::uuid[]) AND type=ANY($2::text[]) AND public_version_id IS NOT NULL',
-          [ids, types]
-        );
-        if (found.rowCount !== ids.length) throw new Error('首页只能选择对应类型的公开内容');
+      const snapshot = await getContentStore().getSnapshot();
+      for (const id of [...value.featured, ...value.projects]) {
+        if (!snapshot.documents.some((doc) => doc.key === id)) throw new Error('首页只能选择对应类型的公开内容');
       }
       await db.query(
         "INSERT INTO site_settings(key,value) VALUES('identity',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=(CASE WHEN jsonb_typeof(site_settings.value)='object' THEN site_settings.value ELSE '{}'::jsonb END)||excluded.value",

@@ -2,20 +2,31 @@ import { fail } from '@sveltejs/kit';
 import { getDb } from '$lib/server/db/client';
 import { requireOwner } from '$lib/server/auth/require-owner';
 import { WorkspaceService } from '$lib/server/workspace/service';
+import { listPublicContentChoices } from '$lib/server/public-queries';
 import type { PageServerLoad, Actions } from './$types';
+
+const stringList = (value: unknown) =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
 export const load: PageServerLoad = async (event) => {
   requireOwner(event);
-  const rows = (await getDb().query('SELECT key,value FROM site_settings')).rows;
+  const [rows, content] = await Promise.all([
+    getDb()
+      .query(
+        "SELECT key,value FROM site_settings WHERE key IN ('identity','featured-content','home-projects','giscus')"
+      )
+      .then((result) => result.rows),
+    listPublicContentChoices()
+  ]);
   const settings = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+  // Older settings may still reference database ids; keep only selections that exist in the content tree.
+  const available = new Set(content.map((item) => item.id));
   return {
     input: {
-      banner: settings.banner ?? { desktop: null, mobile: null, x: 50, y: 50, credit: '', source: '' },
-      grantBanner: false,
       siteName: settings.identity?.siteName ?? '个人综合站',
       intro: settings.identity?.intro ?? '这里整理文章与笔记，记录近况，分享作品、工具和有用的资源。',
-      featured: (settings['featured-content'] ?? []) as string[],
-      projects: (settings['home-projects'] ?? []) as string[],
+      featured: stringList(settings['featured-content']).filter((id) => available.has(id)),
+      projects: stringList(settings['home-projects']).filter((id) => available.has(id)),
       giscus: {
         enabled: settings.giscus?.enabled === true,
         repo: settings.giscus?.repo ?? '',
@@ -23,11 +34,9 @@ export const load: PageServerLoad = async (event) => {
         categoryId: settings.giscus?.categoryId ?? ''
       }
     },
-    content: (
-      await getDb().query<{ id: string; type: string; title: string }>(
-        "SELECT c.id,c.type,p.title FROM content_items c JOIN public_content p ON p.version_id=c.public_version_id WHERE c.type IN ('article','note','project') ORDER BY p.title,c.id"
-      )
-    ).rows
+    content: content
+      .filter((item) => ['article', 'note', 'project'].includes(item.type))
+      .sort((a, b) => a.title.localeCompare(b.title, 'zh-CN') || a.id.localeCompare(b.id))
   };
 };
 
@@ -36,15 +45,6 @@ export const actions: Actions = {
     const owner = requireOwner(event),
       f = await event.request.formData();
     const input = {
-      banner: {
-        desktop: String(f.get('desktop') ?? '') || null,
-        mobile: String(f.get('mobile') ?? '') || null,
-        x: Number(f.get('x') ?? 50),
-        y: Number(f.get('y') ?? 50),
-        credit: String(f.get('credit') ?? ''),
-        source: String(f.get('source') ?? '')
-      },
-      grantBanner: f.get('grantBanner') === 'yes',
       siteName: String(f.get('siteName') ?? ''),
       intro: String(f.get('intro') ?? ''),
       featured: f.getAll('featured').map(String).filter(Boolean),

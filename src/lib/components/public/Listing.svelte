@@ -5,6 +5,7 @@
   import PageHeading from './PageHeading.svelte';
   import Metadata from './Metadata.svelte';
   import { demoContentCovers } from './demo-content-covers';
+  import { isDirectCoverUrl } from './listing-utils';
   import ArticleList from './ArticleList.svelte';
   import NoteGrid from './NoteGrid.svelte';
   import MomentTimeline from './MomentTimeline.svelte';
@@ -124,9 +125,9 @@
     intro={mood.intro}
     eyebrow={mood.eyebrow}
     icon={mood.icon}
-  />{#if introContent}{@render introContent()}{/if}{#if cover}<img
+  />{#if introContent}{@render introContent()}{/if}{#if isDirectCoverUrl(cover)}<img
       class="collection-cover"
-      src={`/media/public/${cover}`}
+      src={cover}
       alt=""
       width="1200"
       height="500"

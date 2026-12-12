@@ -3,7 +3,6 @@ import { isTrustedOrigin, runtimeConfigFromEnv } from './lib/server/config.js';
 import { getDb } from './lib/server/db/client.js';
 import { resolveSession } from './lib/server/auth/service.js';
 import { verifyCsrf } from './lib/server/auth/session.js';
-import { scheduleLoopForPool } from './lib/server/publish/schedule-loop.js';
 // Page CSP (including frame-ancestors) comes from kit.csp in svelte.config.js.
 // X-Frame-Options still covers non-HTML responses and older browsers.
 const sharedHeaders = {
@@ -45,14 +44,9 @@ function localAliasRedirect(event: Parameters<Handle>[0]['event'], canonical: st
     headers: { ...privateHeaders, location: `${canonical}${event.url.pathname}${event.url.search}` }
   });
 }
-// Run scheduled publishing inside the web process instead of a separate worker container.
+// Close idle database clients when the HTTP adapter finishes shutting down.
 export const init: ServerInit = () => {
-  if (process.env.SCHEDULE_IN_PROCESS !== 'true') return;
-  const loop = scheduleLoopForPool(getDb());
-  // adapter-node emits this after it stops accepting requests. Close the pool too: idle clients would
-  // otherwise keep the process alive past Docker's stop grace period.
   process.once('sveltekit:shutdown', async () => {
-    await loop.stop();
     await getDb()
       .end()
       .catch(() => undefined);
@@ -66,7 +60,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     throw error(400, '无效路径');
   }
   const clippingReader = /^\/clippings(?:\/|$)/.test(event.url.pathname);
-  const privatePath = clippingReader || /^\/(workspace|preview|media\/private)(\/|$)/.test(path);
+  const clippingAsset = /^\/clippings-assets(?:\/|$)/.test(event.url.pathname);
+  const privatePath = clippingReader || clippingAsset || /^\/(workspace|preview|media\/private)(\/|$)/.test(path);
   const authPath = /^\/(login|logout|auth)(\/|$)/.test(path);
   event.locals.owner = null;
   if (!privatePath && !authPath) {

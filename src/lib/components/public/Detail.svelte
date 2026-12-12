@@ -1,6 +1,6 @@
 <script lang="ts">
   import { readingMinutes } from '$lib/content/public';
-  import { dateLabel as date, statusLabel } from './listing-utils';
+  import { coverUrlFor, dateLabel as date, statusLabel } from './listing-utils';
   import type { PublicDetailNavigation } from '$lib/content/public';
   import Comments from './Comments.svelte';
   import type { GiscusConfig } from '$lib/server/giscus';
@@ -19,6 +19,12 @@
   const text = (key: string) => (typeof item.payload[key] === 'string' ? String(item.payload[key]) : '');
   const readingTime = $derived(readingMinutes(item.body_text ?? ''));
   const tags = $derived((item.tag_names ?? []).filter((tag) => tag.trim()));
+  const coverUrl = $derived(coverUrlFor(item.payload));
+  const coverSize = $derived.by(() => {
+    const { coverWidth: width, coverHeight: height } = item.payload;
+    if (typeof width === 'number' && typeof height === 'number' && width > 0 && height > 0) return { width, height };
+    return text('cover') ? item.media_dimensions?.[text('cover')] : undefined;
+  });
   const updated = $derived(
     !!item.update_at && new Date(item.update_at).getTime() > new Date(item.first_published_at).getTime()
   );
@@ -29,7 +35,7 @@
   description={item.summary}
   path={publicHref(item.type, item.slug)}
   type={['article', 'note', 'moment'].includes(item.type) ? 'article' : 'website'}
-  image={text('cover') ? (item.media_urls?.[`${text('cover')}/display`] ?? `/media/public/${text('cover')}`) : null}
+  image={coverUrl}
 />
 <main class={`detail-main detail-${item.type}`}>
   <div class="article-topline">
@@ -48,13 +54,12 @@
       </div>
       {#if item.summary}<p class="article-lede">{item.summary}</p>{/if}
       {#if tags.length}<div class="article-tags" aria-label="标签">
-          {#each tags as tag}<span>#{tag}</span>{/each}
+          {#each tags as tag}<a href={`/tags/${encodeURIComponent(tag)}`}>#{tag}</a>{/each}
         </div>{/if}
     </header>
-    {#if text('cover')}
-      {@const coverSize = item.media_dimensions?.[text('cover')]}<img
+    {#if coverUrl}<img
         class="cover"
-        src={item.media_urls?.[`${text('cover')}/display`] ?? `/media/public/${text('cover')}`}
+        src={coverUrl}
         alt={item.title || '内容封面'}
         loading="eager"
         decoding="async"
@@ -179,12 +184,21 @@
     gap: 6px;
     margin-top: 12px;
   }
-  .article-tags span {
+  .article-tags a {
     padding: 2px 7px;
     border-radius: 6px;
     background: color-mix(in srgb, var(--primary) 7%, var(--content-card));
     color: var(--muted);
     font: 0.7rem/1.5 var(--font-display);
+    text-decoration: none;
+    transition:
+      color 0.15s ease,
+      background-color 0.15s ease;
+  }
+  .article-tags a:hover,
+  .article-tags a:focus-visible {
+    background: color-mix(in srgb, var(--primary) 14%, var(--content-card));
+    color: var(--primary);
   }
   .article-sheet :global(.reading-context) {
     margin: 0 0 20px;

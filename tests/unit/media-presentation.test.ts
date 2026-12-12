@@ -20,12 +20,18 @@ const item = (html: string): PublicRow => ({
   rss_id: key
 });
 
-it('adds native deferred loading to newly rendered public and preview images', async () => {
-  for (const mode of ['public', 'preview'] as const) {
-    const result = await renderMarkdown(`![图片](media:${key})`, mode);
-    expect(result.html).toContain('loading="lazy"');
-    expect(result.html).toContain('decoding="async"');
-  }
+it('adds native deferred loading and dimensions to resolved content images and rejects legacy media protocol', async () => {
+  const resolved = await renderMarkdown('![图片](assets/a.png)', {
+    resolveImage: () => ({ src: '/content-assets/articles/images/assets/a.png', width: 320, height: 180 })
+  });
+  expect(resolved.html).toContain('src="/content-assets/articles/images/assets/a.png"');
+  expect(resolved.html).toContain('loading="lazy"');
+  expect(resolved.html).toContain('decoding="async"');
+  expect(resolved.html).toContain('width="320"');
+  expect(resolved.html).toContain('height="180"');
+  const legacy = await renderMarkdown(`![图片](media:${key})`, 'public');
+  expect(legacy.unresolved).toContain(`media:${key}`);
+  expect(legacy.html).not.toContain('<img');
 });
 
 it('rewrites old controlled HTML using registered remote metadata without a media directory', async () => {

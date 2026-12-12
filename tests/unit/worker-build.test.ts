@@ -16,32 +16,29 @@ it('starts the compiled worker with filesystem writes forbidden and no TypeScrip
     built = { code: Number((error as { code: unknown }).code), stderr: String((error as { stderr: unknown }).stderr) };
   }
   expect(built).toEqual({ code: 0, stderr: '' });
+  const workerScript = resolve(root, 'workers/scripts/document-metadata-worker.js');
   const { stdout, stderr } = await execute(
     process.execPath,
     [
       '--permission',
       `--allow-fs-read=${resolve('.')}`,
+      '--allow-worker',
       '--allow-addons',
-      resolve(root, 'workers/scripts/schedule-worker.js'),
-      '--once'
+      '-e',
+      `const { Worker } = require('node:worker_threads');
+       const w = new Worker(${JSON.stringify(workerScript)}, { workerData: { mode: 'analyze', bytes: Buffer.from('not-a-pdf'), name: 'broken.pdf' } });
+       w.on('message', (msg) => { process.stdout.write(JSON.stringify(msg)); w.terminate(); });
+       w.on('error', (err) => { process.stderr.write(String(err)); process.exit(1); });`
     ],
     {
       env: {
         ...process.env,
         NODE_OPTIONS: '',
         NODE_ENV: 'test',
-        DATABASE_URL: 'postgres://test@127.0.0.1:1/worker_bootstrap_test',
-        PGHOST: undefined,
-        PGPORT: undefined,
-        PGDATABASE: undefined,
-        PGUSER: undefined,
-        PGPASSWORD: undefined,
-        SESSION_SECRET: 'worker-build-test-session-secret-1234567',
         TMPDIR: resolve(root, 'must-not-be-created')
       }
     }
   );
-  expect(stdout).toBe('');
-  expect(stderr).toContain('排期扫描失败');
+  expect(JSON.parse(stdout)).toMatchObject({ ok: false });
   expect(stderr).not.toMatch(/ERR_ACCESS_DENIED|ERR_MODULE_NOT_FOUND|ENOENT|tsx/);
 }, 30000);

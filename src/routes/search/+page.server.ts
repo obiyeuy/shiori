@@ -3,7 +3,8 @@ import { siteIdentity } from '$lib/server/workspace/identity';
 import { runtimeConfigFromEnv } from '$lib/server/config';
 import { searchPublic, type SearchPage } from '$lib/server/search/query';
 import { getDb } from '$lib/server/db/client';
-import { publicTags, currentPublic } from '$lib/server/public-queries';
+import { publicTags } from '$lib/server/public-queries';
+import { getContentStore } from '$lib/server/content/store';
 import type { PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
 const userFacingSearchErrors = new Set([
@@ -25,7 +26,7 @@ export const load: PageServerLoad = async ({ url, setHeaders }) => {
   if (!Number.isSafeInteger(input.page) || input.page < 1 || input.page > 10000) error(400, '无效页码');
   let result: SearchPage;
   try {
-    result = await searchPublic(getDb(), input);
+    result = await searchPublic(input);
   } catch (e) {
     result = {
       terms: [],
@@ -35,13 +36,13 @@ export const load: PageServerLoad = async ({ url, setHeaders }) => {
       error: e instanceof Error && userFacingSearchErrors.has(e.message) ? e.message : searchFailureMessage
     };
   }
-  let tags: { id: string; name: string; count: string }[] = [];
+  let tags: { id: string; name: string; count: number }[] = [];
   let hasTools = builtinTools.length > 0;
   try {
-    tags = await publicTags(getDb());
+    tags = await publicTags();
     hasTools =
-      !!(await getDb().query(`SELECT 1 FROM ${currentPublic} WHERE p.type='tool' LIMIT 1`)).rowCount ||
-      builtinTools.length > 0;
+      builtinTools.length > 0 ||
+      (await getContentStore().getSnapshot()).documents.some((document) => document.row.type === 'tool');
   } catch {
     /* query error is already rendered; no invented counts */
   }

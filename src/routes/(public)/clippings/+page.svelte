@@ -1,17 +1,12 @@
 <script lang="ts">
   import NavIcon from '$lib/components/public/NavIcon.svelte';
   import Select from '$lib/components/ui/Select.svelte';
-  import { modeLabels } from '$lib/clippings/types';
   import { formatDate } from '$lib/presentation/format';
   import '$lib/components/public/clippings.css';
   let { data } = $props();
-  const labels = {
-    pending: '待保存正文',
-    capturing: '正在保存',
-    saved: '已保存',
-    partial: '部分保存',
-    failed: '待补全正文'
-  };
+  const hasFilters = $derived(
+    Boolean(data.filter.q || data.filter.collection || data.filter.host || data.filter.tag || data.filter.archived)
+  );
   function href(page: number) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(data.filter))
@@ -28,8 +23,8 @@
     <h1>收藏</h1>
     <p>读过的好内容，留一份自己的副本。</p>
     <div class="saved-meta">
-      <span>仅自己可见</span><span>{data.facets.count} 篇收藏</span><a href="/workspace/clippings/connector"
-        >连接油猴脚本 →</a
+      <span>仅自己可见</span><span>{data.facets.count} 篇收藏</span><span>Markdown 副本</span><a href="/workspace"
+        >返回工作台 →</a
       >
     </div>
   </header>
@@ -58,32 +53,25 @@
       ></label
     >
     <label
-      >保存情况<Select name="status" value={data.filter.status}
-        ><option value="">全部状态</option>{#each Object.entries(labels) as [value, label]}<option {value}
-            >{label}</option
-          >{/each}</Select
-      ></label
-    >
-    <label
       >收纳<Select name="archived" value={data.filter.archived ? 'yes' : ''}
         ><option value="">收藏中</option><option value="yes">已归档</option></Select
       ></label
     >
     <button class="saved-button">筛选</button>
+    {#if hasFilters}<a class="saved-button" href="/clippings">重置筛选</a>{/if}
   </form>
   <section class="saved-items" aria-label="我的收藏">
     {#each data.items as item (item.id)}<article class="saved-sheet saved-item">
+        {#if item.source_host || item.collection}<div class="saved-meta">
+            {#if item.source_host}<span>{item.source_host}</span>{/if}{#if item.collection}<a
+                href={`?collection=${encodeURIComponent(item.collection)}`}>{item.collection}</a
+              >{/if}
+          </div>{/if}
+        <h2><a href={`/clippings/${encodeURIComponent(item.slug)}`}>{item.title}</a></h2>
+        {#if item.excerpt}<p class="saved-excerpt">{item.excerpt}</p>{/if}
         <div class="saved-meta">
-          <span>{item.source_host}</span>{#if item.collection}<a
-              href={`?collection=${encodeURIComponent(item.collection)}`}>{item.collection}</a
-            >{/if}<span class="saved-status" class:incomplete={item.status !== 'saved'}>{labels[item.status]}</span>
-        </div>
-        <h2><a href={`/clippings/${item.id}`}>{item.title}</a></h2>
-        <p class="saved-excerpt">{item.excerpt || item.last_error || '链接已收录，正文尚未保存。'}</p>
-        <div class="saved-meta">
-          {#if item.author}<span>@{item.author}</span>{/if}<span>{modeLabels[item.mode]}</span><span
-            >{item.image_count - item.failed_images}/{item.image_count} 张图片</span
-          ><time datetime={item.created_at}
+          {#if item.author}<span>@{item.author}</span>{/if}{#if item.image_count}<span>{item.image_count} 张图片</span
+            >{/if}<time datetime={item.created_at}
             >{formatDate(item.created_at, { year: 'numeric', month: 'short', day: 'numeric' })}</time
           >
         </div>
@@ -96,11 +84,9 @@
         <p>
           {data.facets.count
             ? '换一个关键词，或清除筛选条件。'
-            : '在帖子里使用个人站版油猴脚本保存，正文和回复会出现在这里。'}
+            : '把收藏的 Markdown 放进坚果云 site-content/clippings/ 目录，同步到服务器后会出现在这里。'}
         </p>
-        <a class="saved-button" href={data.facets.count ? '/clippings' : '/workspace/clippings/connector'}
-          >{data.facets.count ? '查看全部收藏' : '连接油猴脚本'}</a
-        >
+        {#if data.facets.count}<a class="saved-button" href="/clippings">查看全部收藏</a>{/if}
       </div>{/each}
   </section>
   {#if data.total > 20}<nav class="saved-pagination" aria-label="收藏分页">

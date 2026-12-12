@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { summarizeOperation } from '../operations/status.js';
 import type { OperationalStatus } from '../content/types.js';
-export const streams = ['server-backup', 'mac-receipt', 'giscus-export', 'storage'] as const;
+export const streams = ['server-backup', 'mac-receipt', 'giscus-export', 'storage', 'content-sync'] as const;
 export type StatusStream = (typeof streams)[number];
 export type StatusRecord = {
   state: 'running' | 'success' | 'failure';

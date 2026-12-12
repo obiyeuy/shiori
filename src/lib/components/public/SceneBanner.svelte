@@ -38,17 +38,20 @@
     sectionIcon?: string;
   } = $props();
   let failed = $state(false);
-  const custom = $derived(Boolean(banner?.desktop));
-  const src = $derived(
-    custom ? `/media/public/${banner!.desktop}` : themeBanner?.src || '/images/makeine-img_visual03.jpg'
-  );
+  // Older settings may still hold media keys (UUIDs); only real image addresses count as a custom banner.
+  const bannerUrl = (value: string | null | undefined) =>
+    typeof value === 'string' &&
+    !value.includes('..') &&
+    (value.startsWith('/images/') || value.startsWith('/content-assets/') || value.startsWith('https://'))
+      ? value
+      : null;
+  const custom = $derived(Boolean(bannerUrl(banner?.desktop)));
+  const src = $derived(custom ? bannerUrl(banner?.desktop)! : themeBanner?.src || '/images/makeine-img_visual03.jpg');
   $effect(() => {
     void src;
     failed = false;
   });
-  const mobileSrc = $derived(
-    custom ? (banner?.mobile ? `/media/public/${banner.mobile}` : null) : themeBanner?.mobileSrc || null
-  );
+  const mobileSrc = $derived(custom ? bannerUrl(banner?.mobile) : themeBanner?.mobileSrc || null);
   // Custom uploads carry their own focus; theme packs supply focusX/focusY from the appearance studio.
   const focus = $derived(custom ? `${banner!.x}% ${banner!.y}%` : `${themeBanner?.x ?? 50}% ${themeBanner?.y ?? 23}%`);
   // Credit text links to its source only when one is known; theme packs without a source show plain text.

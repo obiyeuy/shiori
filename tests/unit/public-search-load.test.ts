@@ -6,21 +6,22 @@ const dependencies = vi.hoisted(() => ({
   searchPublic: vi.fn(),
   publicTags: vi.fn(),
   siteIdentity: vi.fn(),
-  runtimeConfigFromEnv: vi.fn()
+  runtimeConfigFromEnv: vi.fn(),
+  getSnapshot: vi.fn()
 }));
 
 vi.mock('$lib/server/db/client', () => ({ getDb: dependencies.getDb }));
 vi.mock('$lib/server/search/query', () => ({ searchPublic: dependencies.searchPublic }));
-vi.mock('$lib/server/public-queries', () => ({
-  publicTags: dependencies.publicTags,
-  currentPublic: 'published_content'
+vi.mock('$lib/server/public-queries', () => ({ publicTags: dependencies.publicTags }));
+vi.mock('$lib/server/content/store', () => ({
+  getContentStore: () => ({ getSnapshot: dependencies.getSnapshot })
 }));
 vi.mock('$lib/server/workspace/identity', () => ({ siteIdentity: dependencies.siteIdentity }));
 vi.mock('$lib/server/config', () => ({ runtimeConfigFromEnv: dependencies.runtimeConfigFromEnv }));
 
 import { load } from '../../src/routes/search/+page.server';
 
-const database = { query: vi.fn() };
+const database = {};
 const searchResult = { terms: ['test'], total: 1, page: 1, items: [], error: null };
 type LoadResult = Exclude<Awaited<ReturnType<typeof load>>, void>;
 
@@ -38,7 +39,7 @@ beforeEach(() => {
   dependencies.publicTags.mockResolvedValue([]);
   dependencies.siteIdentity.mockResolvedValue({ siteName: '测试站' });
   dependencies.runtimeConfigFromEnv.mockReturnValue({ publicSiteUrl: 'https://canonical.example' });
-  database.query.mockResolvedValue({ rowCount: 0 });
+  dependencies.getSnapshot.mockResolvedValue({ documents: [] });
 });
 
 describe('public search route page boundary', () => {
@@ -57,7 +58,7 @@ describe('public search route page boundary', () => {
       expect(dependencies.searchPublic).not.toHaveBeenCalled();
       expect(dependencies.publicTags).not.toHaveBeenCalled();
       expect(dependencies.siteIdentity).not.toHaveBeenCalled();
-      expect(database.query).not.toHaveBeenCalled();
+      expect(dependencies.getSnapshot).not.toHaveBeenCalled();
     }
   );
 
@@ -65,7 +66,7 @@ describe('public search route page boundary', () => {
     const result = await loadPage();
     expect(result.input).toEqual({ q: '', type: [], tag: [], page: 1 });
     expect(result.result).toBe(searchResult);
-    expect(dependencies.searchPublic).toHaveBeenCalledWith(database, { q: '', type: [], tag: [], page: 1 });
+    expect(dependencies.searchPublic).toHaveBeenCalledWith({ q: '', type: [], tag: [], page: 1 });
     expect(dependencies.publicTags).toHaveBeenCalledOnce();
     expect(dependencies.siteIdentity).toHaveBeenCalledOnce();
   });
@@ -74,7 +75,7 @@ describe('public search route page boundary', () => {
     const result = await loadPage('?q=test&page=2');
     expect(result.input).toEqual({ q: 'test', type: [], tag: [], page: 2 });
     expect(result.result).toBe(searchResult);
-    expect(dependencies.searchPublic).toHaveBeenCalledWith(database, { q: 'test', type: [], tag: [], page: 2 });
+    expect(dependencies.searchPublic).toHaveBeenCalledWith({ q: 'test', type: [], tag: [], page: 2 });
   });
 
   it('hides sensitive details from unknown Error failures and preserves retry conditions', async () => {
@@ -120,13 +121,9 @@ describe('public search route page boundary', () => {
   );
 
   it('uses a safe identity fallback when getDb throws synchronously', async () => {
-    dependencies.getDb
-      .mockImplementationOnce(() => database)
-      .mockImplementationOnce(() => database)
-      .mockImplementationOnce(() => database)
-      .mockImplementation(() => {
-        throw new Error('database credentials leaked');
-      });
+    dependencies.getDb.mockImplementation(() => {
+      throw new Error('database credentials leaked');
+    });
     const result = await loadPage('?q=test&page=2');
     expect(result.result).toBe(searchResult);
     expect(result.identity).toEqual({ siteName: '个人综合站' });

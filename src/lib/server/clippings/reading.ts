@@ -2,69 +2,18 @@ import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import { toString } from 'mdast-util-to-string';
 import type { Root } from 'mdast';
-import type { ClippingVersion, SavedPost } from '../../clippings/types.js';
-import { renderMarkdown } from '../markdown/render.js';
-import { htmlDocument } from './extract.js';
+import { parseHTML } from 'linkedom';
+import type { SavedPost } from '../../clippings/types.js';
+import { renderMarkdown, type RenderMarkdownOptions } from '../markdown/render.js';
 import { canonicalUrl, discourseTarget } from './url.js';
-import { savedPostMarkdown } from './images.js';
+
+const htmlDocument = (html: string) => parseHTML(`<html><head></head><body>${html}</body></html>`).document;
 
 export type ReadingSection = Pick<SavedPost, 'number' | 'author' | 'name' | 'url' | 'createdAt' | 'updatedAt'> & {
   markdown: string;
 };
 export type SavedCopy = { id: string; canonical_url: string; posts: number[] };
 export type ImageDimensions = Record<string, { width: number; height: number }>;
-export function readingSections(version: ClippingVersion): ReadingSection[] {
-  const snapshot = version.raw_snapshot;
-  const fallback = () => [
-    {
-      number: 1,
-      author: version.author,
-      name: version.author,
-      url: snapshot.url,
-      createdAt: null,
-      updatedAt: snapshot.updatedAt,
-      markdown: version.body_markdown
-    }
-  ];
-  if (snapshot.kind !== 'discourse') return fallback();
-  const tree = unified().use(remarkParse).parse(version.body_markdown) as Root;
-  const boundaries: { post: SavedPost; start: number; body: number }[] = [];
-  for (let index = 0; index < tree.children.length - 1; index++) {
-    const heading = tree.children[index],
-      meta = tree.children[index + 1];
-    if (heading.type !== 'heading' || heading.depth !== 2 || meta.type !== 'paragraph') continue;
-    const post = snapshot.posts.find(
-      (post) =>
-        (post.number === 1
-          ? /^主楼(?: · 上下文)?$/u.test(toString(heading))
-          : toString(heading) === `第 ${post.number} 楼`) &&
-        meta.children.some((node) => node.type === 'link' && node.url === post.url) &&
-        toString(meta).startsWith('作者：')
-    );
-    if (!post || heading.position?.start.offset === undefined || meta.position?.end.offset === undefined) continue;
-    const previous = tree.children[index - 1];
-    boundaries.push({
-      post,
-      start: previous?.type === 'thematicBreak' ? previous.position!.start.offset! : heading.position.start.offset,
-      body: meta.position.end.offset
-    });
-  }
-  // Split only verified top-level post boundaries; a heading in quoted text or a code sample is content.
-  if (
-    boundaries.length !== snapshot.posts.length ||
-    boundaries.some((b, i) => b.post.number !== snapshot.posts[i].number)
-  )
-    return fallback();
-  return boundaries.map(({ post, body }, i) => ({
-    number: post.number,
-    author: post.author,
-    name: post.name,
-    url: post.url,
-    createdAt: post.createdAt,
-    updatedAt: post.updatedAt,
-    markdown: version.body_markdown.slice(body, boundaries[i + 1]?.start).trim()
-  }));
-}
 
 export function decorateClippingHtml(
   html: string,
@@ -85,13 +34,13 @@ export function decorateClippingHtml(
   for (const link of doc.querySelectorAll('a[href]')) {
     const href = link.getAttribute('href')!;
     if (href.startsWith('#')) {
-      link.setAttribute('href', `#${prefix}-${href.slice(1)}`);
+      link.setAttribute('href', /^#post-\d+$/.test(href) ? href : `#${prefix}-${href.slice(1)}`);
       continue;
     }
     try {
       const canonical = canonicalUrl(href),
         target = discourseTarget(href),
-        ownTarget = discourseTarget(current.url);
+        ownTarget = current.url ? discourseTarget(current.url) : null;
       let destination: string | null = null;
       if (target && ownTarget?.topic === target.topic && current.posts.includes(target.post ?? 1))
         destination = `#post-${target.post ?? 1}`;
@@ -136,30 +85,97 @@ export function decorateClippingHtml(
   return doc.body.innerHTML;
 }
 
-export async function renderClippingReading(
-  version: ClippingVersion,
-  clipping: { id: string; source_url: string },
-  copies: SavedCopy[],
-  dimensions: ImageDimensions = {}
-) {
-  const sections = readingSections(version);
-  const structured = sections.length === version.raw_snapshot.posts.length;
-  const current = { id: clipping.id, url: clipping.source_url, posts: sections.map((p) => p.number) };
+export type RenderedClippingSection = Omit<ReadingSection, 'markdown'> & {
+  html: string;
+  preview: string;
+  collapsible: boolean;
+  unresolved: string[];
+};
+export function markdownClippingSections(
+  markdown: string,
+  clipping: { author: string; source_url: string }
+): ReadingSection[] {
+  const parser = unified().use(remarkParse);
+  const tree = parser.parse(markdown) as Root;
+  const boundaries: { start: number; body: number; number: number; author: string; url: string }[] = [];
+  for (let index = 0; index < tree.children.length - 1; index++) {
+    const heading = tree.children[index],
+      meta = tree.children[index + 1];
+    if (heading.type !== 'heading' || heading.depth !== 2 || meta.type !== 'paragraph') continue;
+    const name = toString(heading);
+    const match = /^(?:主楼(?: · 上下文)?|第\s*(\d+)\s*楼)$/.exec(name);
+    const metaStart = meta.position?.start.offset;
+    if (metaStart === undefined) continue;
+    const newline = markdown.indexOf('\n', metaStart);
+    const metaEnd = newline < 0 ? markdown.length : newline;
+    const metadata = parser.parse(markdown.slice(metaStart, metaEnd)) as Root;
+    const paragraph = metadata.children[0];
+    const line = toString(metadata);
+    if (!match || !line.startsWith('作者：')) continue;
+    const number = match[1] ? Number(match[1]) : 1;
+    if (!Number.isSafeInteger(number) || number < 1 || boundaries.some((boundary) => boundary.number === number))
+      continue;
+    const link =
+      paragraph?.type === 'paragraph'
+        ? paragraph.children.find((node) => node.type === 'link' && /^https?:\/\//.test(node.url))
+        : undefined;
+    const author = line
+      .slice('作者：'.length)
+      .split(/[\n·|｜]/)[0]
+      .trim();
+    const previous = tree.children[index - 1];
+    if (heading.position?.start.offset === undefined || meta.position?.end.offset === undefined) continue;
+    boundaries.push({
+      number,
+      author: author || clipping.author,
+      url: link?.type === 'link' ? link.url : clipping.source_url,
+      start: previous?.type === 'thematicBreak' ? previous.position!.start.offset! : heading.position.start.offset,
+      body: metaEnd
+    });
+  }
+  if (!boundaries.length)
+    return [
+      {
+        number: 1,
+        author: clipping.author,
+        name: clipping.author,
+        url: clipping.source_url,
+        createdAt: null,
+        updatedAt: null,
+        markdown
+      }
+    ];
+  return boundaries.map((boundary, index) => ({
+    number: boundary.number,
+    author: boundary.author,
+    name: boundary.author,
+    url: boundary.url,
+    createdAt: null,
+    updatedAt: null,
+    // Preserve any introduction before the first post instead of silently discarding it.
+    markdown:
+      `${index === 0 ? markdown.slice(0, boundary.start).trim() : ''}\n\n${markdown.slice(boundary.body, boundaries[index + 1]?.start).trim()}`.trim()
+  }));
+}
+export async function renderMarkdownClippingSections(
+  markdown: string,
+  clipping: { id: string; author: string; source_url: string },
+  copies: SavedCopy[] = [],
+  options: RenderMarkdownOptions = {}
+): Promise<RenderedClippingSection[]> {
+  const sections = markdownClippingSections(markdown, clipping);
+  const current = { id: clipping.id, url: clipping.source_url, posts: sections.map((section) => section.number) };
   return Promise.all(
-    sections.map(async (section) => {
-      const html = decorateClippingHtml(
-        (await renderMarkdown(readingMarkdown(version, section, structured), 'preview')).html,
-        current,
-        copies,
-        `post-${section.number}`,
-        dimensions
-      );
+    sections.map(async (section, index) => {
+      const rendered = await renderMarkdown(section.markdown, { ...options, stripFirstH1: index === 0 });
+      const html = decorateClippingHtml(rendered.html, current, copies, `post-${section.number}`);
       const doc = htmlDocument(html);
-      const text = (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+      const text = (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const { markdown: _markdown, ...metadata } = section;
       return {
-        ...section,
-        markdown: undefined,
+        ...metadata,
         html,
+        unresolved: rendered.unresolved,
         preview: text.slice(0, 180) + (text.length > 180 ? '…' : ''),
         collapsible:
           section.number !== 1 &&
@@ -169,14 +185,4 @@ export async function renderClippingReading(
       };
     })
   );
-}
-
-function readingMarkdown(version: ClippingVersion, section: ReadingSection, structured: boolean) {
-  const source =
-    version.raw_snapshot.kind === 'discourse' && structured
-      ? version.raw_snapshot.posts.find((post) => post.number === section.number)
-      : null;
-  return source && (source.html.trim() || source.markdown?.trim())
-    ? savedPostMarkdown(source, version.manifest.images)
-    : section.markdown;
 }

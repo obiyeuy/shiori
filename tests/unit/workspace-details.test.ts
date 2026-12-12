@@ -9,14 +9,14 @@ describe('workspace detail polish', () => {
     const layout = source('src/routes/workspace/+layout.svelte');
     expect(layout).toContain('scroll-padding-top');
     expect(layout).toContain('min-height:34px');
-    expect(layout).toContain("['/workspace/comments','评论设置'");
+    expect(layout).toContain("['/workspace/operations','运行记录'");
   });
   it('protects long content rows and form controls on narrow screens', () => {
     const layout = source('src/routes/workspace/+layout.svelte');
-    const content = source('src/routes/workspace/content/+page.svelte');
+    const settings = source('src/routes/workspace/settings/+page.svelte');
     expect(layout).toContain('overflow-wrap:anywhere');
     expect(layout).toContain("input[type='search']");
-    expect(content).toContain(compactSource('<Notice error={form?.error} success={form?.success} />'));
+    expect(settings).toContain(compactSource('<Notice error={form?.error} success={form?.success} />'));
     expect(source('src/lib/components/ui/Notice.svelte')).toContain('aria-live="polite"');
   });
 });

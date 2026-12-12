@@ -58,7 +58,7 @@
     publicHref(item.type as PublicType, item.slug) +
     (navigation.series &&
     [navigation.series.previous?.content_id, navigation.series.next?.content_id].includes(item.content_id)
-      ? `?series=${navigation.series.id}`
+      ? `?series=${encodeURIComponent(navigation.series.id)}`
       : '');
 </script>
 
@@ -79,13 +79,13 @@
     {#if mode !== 'outline' && navigation.memberships?.length}<section>
         <p class="kicker">收录于</p>
         {#each navigation.memberships as group}<a
-            href={`/${group.kind === 'series' ? 'series' : 'collections'}/${group.id}`}
+            href={`/${group.kind === 'series' ? 'series' : 'collections'}/${encodeURIComponent(group.id)}`}
             >{group.name} · {group.kind === 'series' ? '系列' : '合集'}</a
           >{/each}
       </section>{/if}
     {#if mode !== 'outline' && navigation.series}<section>
         <p class="kicker">当前阅读系列</p>
-        <a href={`/series/${navigation.series.id}`}>{navigation.series.name}</a><small
+        <a href={`/series/${encodeURIComponent(navigation.series.id)}`}>{navigation.series.name}</a><small
           >{navigation.series.total} 篇公开内容</small
         >
       </section>{/if}

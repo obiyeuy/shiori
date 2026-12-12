@@ -62,10 +62,7 @@
   const allPacks = $derived(mergeThemePacks(studioConfig.customPacks));
   let editingPackId = $state<string>(untrack(() => data.studio.activeWorkspacePack.id));
   let pickerSlot = $state<ImageSlotKey | null>(null);
-  let pickerTab = $state<'builtin' | 'library'>('builtin');
-  let uploadingSlot = $state<ImageSlotKey | null>(null);
-  let uploadNotice = $state('');
-  let uploadError = $state('');
+  let studioNotice = $state('');
   let pickerDialog: HTMLDialogElement | undefined = $state();
 
   const editingPack = $derived(allPacks.find((p) => p.id === editingPackId) ?? allPacks[0]);
@@ -102,7 +99,7 @@
     };
     studioConfig.customPacks = [...studioConfig.customPacks, next];
     editingPackId = id;
-    uploadNotice = '已新建自定义主题，可以自由替换图片与配色后保存。';
+    studioNotice = '已新建自定义主题，可以自由替换图片与配色后保存。';
   }
 
   function deleteCustomPack(id: string) {
@@ -112,9 +109,9 @@
       if (studioConfig.activeWorkspaceThemeId === id) studioConfig.activeWorkspaceThemeId = BUILTIN_THEME_PACKS[0].id;
       if (studioConfig.activePublicThemeId === id) studioConfig.activePublicThemeId = BUILTIN_THEME_PACKS[0].id;
       if (editingPackId === id) editingPackId = BUILTIN_THEME_PACKS[0].id;
-      uploadNotice = '已移除该自定义主题（点击底部保存按钮生效）。';
+      studioNotice = '已移除该自定义主题（点击底部保存按钮生效）。';
     } else {
-      uploadNotice = '已恢复该内置主题的默认配置（点击底部保存按钮生效）。';
+      studioNotice = '已恢复该内置主题的默认配置（点击底部保存按钮生效）。';
     }
   }
 
@@ -142,38 +139,6 @@
     pickerSlot = null;
   }
 
-  async function handleFileUpload(slot: ImageSlotKey, event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    uploadingSlot = slot;
-    uploadError = '';
-    uploadNotice = '';
-    try {
-      const response = await fetch('/workspace/uploads', {
-        method: 'POST',
-        headers: {
-          'x-file-name': encodeURIComponent(file.name),
-          'content-type': file.type || 'application/octet-stream'
-        },
-        body: file
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? '上传失败');
-      const url =
-        typeof result.remote_url === 'string' && result.remote_url.startsWith('https://')
-          ? result.remote_url
-          : `/media/private/${result.key}?variant=display`;
-      updatePackImage(slot, url);
-      uploadNotice = `已上传「${file.name}」并填入槽位，记得点击保存主题配置。`;
-    } catch (err) {
-      uploadError = err instanceof Error ? err.message : '图片上传失败，请检查图床配置';
-    } finally {
-      uploadingSlot = null;
-    }
-  }
-
   function isCustomized(id: string) {
     return studioConfig.customPacks.some((p) => p.id === id);
   }
@@ -185,16 +150,15 @@
   <PageHeading
     title="外观与主题工作室"
     eyebrow="THEME STUDIO / APPEARANCE"
-    description="管理二次元主题包、自由替换前后台插画与配色，支持一键切换、图片直传、图库挑选与外部 HTTPS 链接。"
+    description="管理二次元主题包、自由替换前后台插画与配色，支持一键切换、内置素材挑选，以及站内图片与外部 HTTPS 链接。"
   >
     {#snippet actions()}
       <button class="secondary-action" type="button" onclick={createCustomPack}>＋ 新建自定义主题</button>
-      <a class="outline-action" href="/workspace/settings/image-host">图床设置 →</a>
       <a class="outline-action" href="/" target="_blank" rel="noopener noreferrer">预览公开站 ↗</a>
     {/snippet}
   </PageHeading>
 
-  <Notice error={form?.error || uploadError} success={form?.success || uploadNotice} />
+  <Notice error={form?.error} success={form?.success || studioNotice} />
 
   <form method="post" action="?/saveStudio" class="studio-form">
     <input type="hidden" name="studioConfig" value={JSON.stringify(studioConfig)} />
@@ -359,16 +323,7 @@
                 oninput={(e) => updatePackImage(slot.key, e.currentTarget.value)}
               />
               <div class="slot-tools">
-                <label class="upload-pill">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={uploadingSlot !== null}
-                    onchange={(e) => handleFileUpload(slot.key, e)}
-                  />
-                  <span>{uploadingSlot === slot.key ? '上传中…' : '上传图片'}</span>
-                </label>
-                <button type="button" class="mini-btn" onclick={() => openPicker(slot.key)}>从图库挑选</button>
+                <button type="button" class="mini-btn" onclick={() => openPicker(slot.key)}>从内置素材挑选</button>
               </div>
             </div>
           </div>
@@ -481,44 +436,19 @@
     <div class="picker-head">
       <div>
         <strong>选择主题图片</strong>
-        <p>可从内置二次元素材或站内图片库中直接点选</p>
+        <p>点选内置二次元素材；自有图片也可直接在槽位填写 /images/、/content-assets/ 或 https:// 地址</p>
       </div>
       <button type="button" onclick={() => pickerDialog?.close()}>关闭</button>
     </div>
 
-    <div class="picker-tabs">
-      <button type="button" class:active={pickerTab === 'builtin'} onclick={() => (pickerTab = 'builtin')}>
-        内置二次元素材（{builtinGallery.length}）
-      </button>
-      <button type="button" class:active={pickerTab === 'library'} onclick={() => (pickerTab = 'library')}>
-        站内图片库（{data.libraryMedia.length}）
-      </button>
+    <div class="picker-grid">
+      {#each builtinGallery as item}
+        <button type="button" class="picker-item" onclick={() => pickImage(item.url)}>
+          <img src={item.url} alt={item.name} loading="lazy" />
+          <span>{item.name}</span>
+        </button>
+      {/each}
     </div>
-
-    {#if pickerTab === 'builtin'}
-      <div class="picker-grid">
-        {#each builtinGallery as item}
-          <button type="button" class="picker-item" onclick={() => pickImage(item.url)}>
-            <img src={item.url} alt={item.name} loading="lazy" />
-            <span>{item.name}</span>
-          </button>
-        {/each}
-      </div>
-    {:else if data.libraryMedia.length}
-      <div class="picker-grid">
-        {#each data.libraryMedia as item}
-          <button type="button" class="picker-item" onclick={() => pickImage(item.url)}>
-            <img src={item.previewUrl} alt={item.name} loading="lazy" />
-            <span>{item.name}</span>
-          </button>
-        {/each}
-      </div>
-    {:else}
-      <div class="workspace-empty">
-        <strong>图片库还没有已就绪的图片</strong>
-        <p>你可以直接在槽位点击「上传图片」，或前往图片库上传素材。</p>
-      </div>
-    {/if}
   </dialog>
 </main>
 
@@ -792,31 +722,6 @@
     gap: 8px;
   }
 
-  .upload-pill {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 32px;
-    padding: 4px 12px;
-    border-radius: 9px;
-    background: var(--primary-soft);
-    border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent);
-    color: var(--focus);
-    font-size: 0.76rem !important;
-    font-weight: 700;
-    cursor: pointer;
-    margin: 0;
-  }
-
-  .upload-pill input {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    cursor: pointer;
-    min-height: 0 !important;
-  }
-
   .appearance-page :global(.palette-fields),
   .appearance-page :global(.reading-fields) {
     display: grid;
@@ -854,32 +759,6 @@
     margin: 2px 0 0;
     color: var(--muted);
     font-size: 0.82rem;
-  }
-
-  .picker-tabs {
-    display: inline-flex;
-    gap: 4px;
-    padding: 4px;
-    margin-bottom: 16px;
-    border-radius: 12px;
-    background: var(--soft);
-  }
-
-  .picker-tabs button {
-    min-height: 34px !important;
-    padding: 5px 14px;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 0.82rem !important;
-  }
-
-  .picker-tabs button.active {
-    background: var(--surface-raised);
-    color: var(--focus);
-    font-weight: 700;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
   }
 
   .picker-grid {

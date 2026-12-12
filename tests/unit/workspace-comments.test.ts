@@ -1,29 +1,12 @@
-import { readSource } from '../helpers/source';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
-const source = readSource(resolve(process.cwd(), 'src/routes/workspace/comments/+page.svelte'), 'utf8');
+const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
-describe('workspace comments accessibility', () => {
-  it('announces the current configuration and names external windows', () => {
-    expect(source).toContain('class="config-status" role="status" aria-live="polite" aria-atomic="true"');
-    expect(source).toContain('target="_blank" rel="noopener noreferrer"');
-    expect(source).toContain('class="sr-only">（在新窗口打开）</span>');
-    expect(source).toContain('<span aria-hidden="true">↗</span>');
-  });
-
-  it('gives the recent content list a descriptive relationship and touch-safe controls', () => {
-    expect(source).toContain('aria-describedby="recent-content-help"');
-    expect(source).toContain('aria-label="最近编辑的内容评论状态"');
-    expect(source).toContain('class="comment-state"');
-    expect(source).toContain('id="recent-content-help"');
-    expect(source).toContain('min-height:30px');
-    expect(source).toContain('.sr-only{');
-  });
-
-  it('presents the configuration area inside a frosted glass card', () => {
-    expect(source).toContain('.configuration{');
-    expect(source).toContain('background:var(--glass-bg)');
-    expect(source).toContain('border-radius:15px');
-  });
+// Comment settings now live only in site settings; the standalone route has been removed.
+it('keeps comment configuration in site settings and drops the retired comments page from navigation', () => {
+  expect(source('src/routes/workspace/settings/+page.svelte')).toContain('评论连接');
+  expect(source('src/routes/workspace/+layout.svelte')).not.toContain('/workspace/comments');
+  expect(existsSync(resolve(process.cwd(), 'src/routes/workspace/comments/+page.server.ts'))).toBe(false);
 });

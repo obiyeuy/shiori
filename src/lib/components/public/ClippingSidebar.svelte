@@ -6,7 +6,7 @@
       total?: number;
       attention?: number;
       posts?: { number: number; name: string }[];
-      related?: { id: string; title: string }[];
+      related?: { id: string; slug?: string; title: string }[];
     };
   } = $props();
 </script>
@@ -16,10 +16,9 @@
     <p class="kicker">MY READING SHELF</p>
     <h2>自己的收藏</h2>
     <p>登录后仅自己可见</p>
-    {#if context?.total !== undefined}<p>{context.total} 篇收藏 · {context.attention || 0} 篇待补全</p>{/if}
-    <a href="/clippings">全部收藏</a><a href="/workspace/clippings/connector">连接油猴脚本</a><a
-      href="/workspace/clippings">整理与导入</a
-    >
+    {#if context?.total !== undefined}<p>{context.total} 篇收藏</p>{/if}
+    <a href="/clippings">全部收藏</a>
+    <a href="/workspace">返回工作台</a>
   </section>
   {#if context?.posts?.length}<section>
       <h2>已保存楼层</h2>
@@ -31,7 +30,8 @@
     </section>{/if}
   {#if context?.related?.length}<section>
       <h2>同一合集</h2>
-      {#each context.related as item}<a href={`/clippings/${item.id}`}>{item.title}</a>{/each}
+      {#each context.related as item}<a href={`/clippings/${encodeURIComponent(item.slug ?? item.id)}`}>{item.title}</a
+        >{/each}
     </section>{/if}
 </aside>
 

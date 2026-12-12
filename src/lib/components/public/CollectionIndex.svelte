@@ -28,7 +28,7 @@
   {:else}<ul class:series-grid={series}>
       {#each items as item (item.id)}
         <li>
-          <a href={`/${kind}/${item.id}`}>
+          <a href={`/${kind}/${encodeURIComponent(item.id)}`}>
             <span class="item-icon"><NavIcon name={kind === 'collections' ? 'series' : kind} size={18} /></span>
             <div class="item-copy">
               <strong>{item.name}</strong>{#if series && item.description}<p>{item.description}</p>{/if}<span

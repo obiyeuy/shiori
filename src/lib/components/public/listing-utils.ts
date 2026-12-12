@@ -29,15 +29,21 @@ const statusLabels: Record<'project' | 'tool', Record<string, string>> = {
 export function statusLabel(value: unknown, kind: 'project' | 'tool' = 'project') {
   return statusLabels[kind][String(value)] ?? '';
 }
+/** A cover address the browser can load directly: site-relative paths or HTTPS. */
+export function isDirectCoverUrl(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    ((value.startsWith('/') && !value.startsWith('//') && !value.includes('..')) || value.startsWith('https://'))
+  );
+}
+export function coverUrlFor(payload: Record<string, unknown>) {
+  if (isDirectCoverUrl(payload.coverUrl)) return payload.coverUrl;
+  if (isDirectCoverUrl(payload.cover)) return payload.cover;
+  return null;
+}
 export function coverFor(item: ListingItem, demoCovers: Record<string, CardCover>) {
-  return typeof item.payload.cover === 'string' && item.payload.cover
-    ? {
-        src:
-          typeof item.payload.coverUrl === 'string' && item.payload.coverUrl.startsWith('https://')
-            ? item.payload.coverUrl
-            : `/media/public/${item.payload.cover}`
-      }
-    : (demoCovers[item.slug] ?? null);
+  const src = coverUrlFor(item.payload);
+  return src ? { src } : (demoCovers[item.slug] ?? null);
 }
 export function externalHref(item: ListingItem) {
   const value =

@@ -14,10 +14,9 @@
   <PageHeading
     title="站点设置"
     eyebrow="SITE / SETTINGS"
-    description="管理网站真正共享的内容、首页编排和外部连接。工作台界面保持固定，不读取公开站外观。"
+    description="管理网站共享的身份、首页编排和评论连接。横幅与插画请在「外观与主题」中管理。"
   >
     {#snippet actions()}
-      <a class="secondary-action" href="/workspace/settings/image-host">图床设置 <span aria-hidden="true">→</span></a>
       <a class="secondary-action" href="/workspace/appearance">公开外观 <span aria-hidden="true">→</span></a>
       <a class="outline-action" href="/" target="_blank" rel="noopener noreferrer"
         >预览公开站 <span aria-hidden="true">↗</span></a
@@ -68,8 +67,8 @@
         {#each [0, 1, 2] as index}<Field label="第 {index + 1} 项"
             >{#snippet children(control)}<Select {...control} name="featured" value={input.featured[index] ?? ''}
                 ><option value="">不展示</option
-                >{#each data.content.filter((item) => item.type !== 'project') as item}<option value={item.id}
-                    >{item.title}</option
+                >{#each data.content.filter((item) => item.type === 'article' || item.type === 'note') as item}<option
+                    value={item.id}>{item.title}</option
                   >{/each}</Select
               >{/snippet}</Field
           >{/each}
@@ -88,69 +87,10 @@
     </Section>
 
     <Section
-      id="banner-title"
-      title="首页 Banner"
-      description="填写已上传的媒体键；公开展示前请确认图片授权。"
-      kicker="03 / MEDIA"
-      bodyClass="section-fields media-fields"
-    >
-      <Field label="桌面图媒体键"
-        >{#snippet children(control)}<input
-            {...control}
-            name="desktop"
-            value={input.banner.desktop ?? ''}
-          />{/snippet}</Field
-      >
-      <label
-        >手机图媒体键<span class="optional">可选</span><input name="mobile" value={input.banner.mobile ?? ''} /></label
-      >
-      <Field label="水平焦点（0–100）"
-        >{#snippet children(control)}<input
-            {...control}
-            name="x"
-            type="number"
-            min="0"
-            max="100"
-            value={input.banner.x}
-          />{/snippet}</Field
-      >
-      <Field label="垂直焦点（0–100）"
-        >{#snippet children(control)}<input
-            {...control}
-            name="y"
-            type="number"
-            min="0"
-            max="100"
-            value={input.banner.y}
-          />{/snippet}</Field
-      >
-      <label
-        >作者署名<span class="optional">可选</span><input
-          name="credit"
-          value={input.banner.credit}
-          maxlength="200"
-        /></label
-      >
-      <label
-        >来源链接<span class="optional">可选</span><input name="source" type="url" value={input.banner.source} /></label
-      >
-      {#if input.banner.desktop}<img
-          class="preview"
-          src={`/media/private/${input.banner.desktop}?variant=display`}
-          alt="当前首页 Banner 预览"
-        />{/if}
-      <label class="check"
-        ><input type="checkbox" name="grantBanner" value="yes" checked={input.grantBanner} /><span
-          >确认所选 Banner 展示图可以被公开访问</span
-        ></label
-      >
-    </Section>
-
-    <Section
       id="comments-title"
       title="评论连接"
       description="评论内容存储在 GitHub Discussions；本站只保存连接配置。"
-      kicker="04 / COMMENTS"
+      kicker="03 / COMMENTS"
       bodyClass="section-fields comments-fields"
     >
       <label class="check"
@@ -227,25 +167,6 @@
   textarea {
     min-height: 76px;
   }
-  .settings-page :global(.media-fields) {
-    grid-template-columns: 1fr 1fr;
-  }
-  .settings-page :global(.media-fields .preview) {
-    grid-column: 1/-1;
-    display: block;
-    max-width: min(100%, 720px);
-    max-height: 220px;
-    margin: 4px 0 2px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    object-fit: cover;
-  }
-  .optional {
-    margin-left: 5px;
-    color: var(--muted);
-    font-size: 0.68rem;
-    font-weight: 400;
-  }
   .check {
     display: flex !important;
     align-items: center;
@@ -270,7 +191,6 @@
   @media (max-width: 800px) {
     .settings-page :global(.identity-fields),
     .settings-page :global(.ordered-fields),
-    .settings-page :global(.media-fields),
     .settings-page :global(.comments-fields) {
       grid-template-columns: 1fr;
     }

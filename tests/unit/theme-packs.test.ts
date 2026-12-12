@@ -25,7 +25,8 @@ describe('theme packs', () => {
 
   it('rejects unsafe image URLs and external links', () => {
     expect(isSafeThemeImageUrl('https://img.example.com/a.webp')).toBe(true);
-    expect(isSafeThemeImageUrl('/media/public/abc')).toBe(true);
+    expect(isSafeThemeImageUrl('/content-assets/article/hello/cover.jpg')).toBe(true);
+    expect(isSafeThemeImageUrl('/media/public/abc')).toBe(false);
     expect(isSafeThemeImageUrl('javascript:alert(1)')).toBe(false);
     expect(isSafeThemeImageUrl('http://insecure.example.com/a.jpg')).toBe(false);
     expect(isSafeThemeImageUrl('/images/../secret')).toBe(false);

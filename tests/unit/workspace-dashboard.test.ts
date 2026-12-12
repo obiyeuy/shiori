@@ -5,33 +5,25 @@ import { describe, expect, it } from 'vitest';
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 describe('workspace dashboard information architecture', () => {
-  it('organizes the private navigation around writing, library, and operations', () => {
+  it('organizes the private navigation around the overview, site settings, and operations', () => {
     const layout = source('src/routes/workspace/+layout.svelte');
-    expect(layout).toContain('写作');
-    expect(layout).toContain('资料');
-    expect(layout).toContain('运行');
+    expect(layout).toContain("label: '工作台'");
+    expect(layout).toContain("label: '站点与主题'");
+    expect(layout).toContain("label: '系统与安全'");
+    expect(layout).toContain("['/clippings', '私密收藏'");
     expect(layout).toContain('command-bar');
     expect(layout).toContain('workspace-shell');
+    for (const retired of ['/workspace/content', '/workspace/media', '/workspace/schedules', '新建内容'])
+      expect(layout).not.toContain(retired);
   });
 
-  it('keeps a visible quick-create writing entry on the overview', () => {
+  it('summarizes the Markdown content library and offers an index refresh on the overview', () => {
     const overview = source('src/routes/workspace/+page.svelte');
-    expect(overview).toContain('QUICK START');
-    expect(overview).toContain('开始写作');
-    expect(overview).toContain('editorial-list');
-    expect(overview).toContain('publish-queue');
-  });
-});
-
-describe('workspace content management information architecture', () => {
-  it('keeps writing actions and publishing status visible in the content list', () => {
-    const content = source('src/routes/workspace/content/+page.svelte');
-    expect(content).toContain('内容库');
-    expect(content).toContain('发布管理');
-    expect(content).toContain('content-list');
-    expect(content).toContain('filters');
-    expect(content).toContain('继续编辑');
-    expect(content).toContain('status-tabs');
-    expect(content).toContain('advanced-filters');
+    expect(overview).toContain('action="?/reload"');
+    expect(overview).toContain('内容库分布');
+    expect(overview).toContain('data.counts.byType');
+    expect(overview).toContain('data.contentWarnings');
+    expect(overview).toContain('data.contentSync');
+    expect(overview).not.toContain('/workspace/content');
   });
 });

@@ -4,22 +4,22 @@ import { readThemeStudio } from '$lib/server/workspace/themes';
 import { runtimeConfigFromEnv } from '$lib/server/config';
 import { getDb } from '$lib/server/db/client';
 import { getPublicServices } from '$lib/server/public-services';
-import { currentPublic } from '$lib/server/public-queries';
+import { getContentStore } from '$lib/server/content/store';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ setHeaders }) => {
   setHeaders({ 'cache-control': 'no-store' });
   const db = getDb();
-  const [identity, tools, services, studio] = await Promise.all([
+  const [identity, snapshot, services, studio] = await Promise.all([
     siteIdentity(db),
-    db.query(`SELECT 1 FROM ${currentPublic} WHERE p.type='tool' LIMIT 1`),
+    getContentStore().getSnapshot(),
     getPublicServices(db),
     readThemeStudio(db)
   ]);
   return {
     siteUrl: runtimeConfigFromEnv().publicSiteUrl,
     identity,
-    hasTools: builtinTools.length > 0 || !!tools.rowCount,
+    hasTools: builtinTools.length > 0 || snapshot.documents.some((document) => document.row.type === 'tool'),
     hasPublicServices: services.length > 0,
     themeStudio: {
       packs: studio.packs,

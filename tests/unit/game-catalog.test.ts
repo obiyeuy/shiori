@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import type { Pool } from 'pg';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { gameBySlug, gameCategories, gameNumber, games } from '../../src/lib/games/catalog';
 import { sitemapDocument } from '../../src/lib/server/public-feed';
+import type { ContentStore } from '../../src/lib/server/content/store';
 
 const routes = 'src/routes/(public)/games';
 
@@ -28,8 +28,9 @@ describe('game catalog', () => {
   });
 
   it('lists the playroom and every game in the sitemap', async () => {
-    const pool = { query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }) } as unknown as Pool;
-    const sitemap = await sitemapDocument(pool, 'https://site.example');
+    const snapshot = { documents: [], tags: [], series: [], collections: [] };
+    const store = { getSnapshot: async () => snapshot } as unknown as ContentStore;
+    const sitemap = await sitemapDocument('https://site.example', store);
     expect(sitemap).toContain('<loc>https://site.example/games</loc>');
     for (const game of games) expect(sitemap).toContain(`<loc>https://site.example/games/${game.slug}</loc>`);
   });

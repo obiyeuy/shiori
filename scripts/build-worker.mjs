@@ -8,20 +8,17 @@ export async function buildWorker(output) {
   const destination = resolve(output);
   // Every caller selects a fresh retained directory. Never clean or overwrite a previous build.
   await mkdir(destination, { recursive: false, mode: 0o700 });
-  const program = ts.createProgram(
-    [resolve(root, 'scripts/schedule-worker.ts'), resolve(root, 'scripts/document-metadata-worker.ts')],
-    {
-      target: ts.ScriptTarget.ES2023,
-      module: ts.ModuleKind.NodeNext,
-      moduleResolution: ts.ModuleResolutionKind.NodeNext,
-      rootDir: root,
-      outDir: destination,
-      strict: true,
-      skipLibCheck: true,
-      esModuleInterop: true,
-      noEmitOnError: true
-    }
-  );
+  const program = ts.createProgram([resolve(root, 'scripts/document-metadata-worker.ts')], {
+    target: ts.ScriptTarget.ES2023,
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    rootDir: root,
+    outDir: destination,
+    strict: true,
+    skipLibCheck: true,
+    esModuleInterop: true,
+    noEmitOnError: true
+  });
   const diagnostics = ts.getPreEmitDiagnostics(program);
   if (diagnostics.length)
     throw new Error(
@@ -33,7 +30,7 @@ export async function buildWorker(output) {
     );
   const emitted = program.emit();
   if (emitted.emitSkipped) throw new Error('Worker compilation failed');
-  return resolve(destination, 'scripts/schedule-worker.js');
+  return resolve(destination, 'scripts/document-metadata-worker.js');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

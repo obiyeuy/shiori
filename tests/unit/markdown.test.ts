@@ -23,13 +23,14 @@ describe('shared Markdown pipeline', () => {
     expect(r.html).not.toMatch(/<script|<iframe|<Widget|href="javascript:/i);
     expect(r.html).toContain('src="https://evil.test/x.png"');
   });
-  it('tracks only controlled media references and blocks private routes in public HTML', async () => {
+  it('rejects retired media references and blocks private routes in public HTML', async () => {
     const r = await renderMarkdown(
       '![说明](media:01234567-89ab-4def-8123-456789abcdef)\n\n[secret](/workspace) ![x](/media/private/key)',
       'public'
     );
-    expect(r.media).toEqual([{ key: '01234567-89ab-4def-8123-456789abcdef', variant: 'display', description: '说明' }]);
-    expect(r.html).toContain('/media/public/01234567-89ab-4def-8123-456789abcdef');
+    expect(r.media).toEqual([]);
+    expect(r.unresolved).toContain('media:01234567-89ab-4def-8123-456789abcdef');
+    expect(r.html).not.toContain('/media/public/');
     expect(r.html).not.toContain('/media/private/');
     expect(r.html).not.toContain('href="/workspace"');
   });
@@ -53,8 +54,8 @@ it('reference-style HTTPS images render, while unresolved local media still bloc
   expect(r.unresolved).toContain('./missing.png');
 });
 it('supports explicitly decorative images without exposing formula/source as summary', async () => {
-  const r = await renderMarkdown('![](media:01234567-89ab-4def-8123-456789abcdef "decorative")', 'public');
-  expect(r.media[0].description).toBe('装饰图');
+  const r = await renderMarkdown('![说明](https://images.test/a.png "decorative")', 'public');
+  expect(r.media).toEqual([]);
   expect(r.html).toContain('alt=""');
   expect(r.text).toBe('');
 });

@@ -14,8 +14,11 @@ import {
   uniqueIndex,
   uuid
 } from 'drizzle-orm/pg-core';
+// Core retained tables: users, oauth_accounts, sessions, oauth_attempts, rate_limits,
+// audit_events, site_settings, service_links. Content and clippings now live on disk.
 // SQL migrations are authoritative for deferred constraints and immutable-row triggers.
 const time = (name: string) => timestamp(name, { withTimezone: true });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const contentItems = pgTable(
   'content_items',
   {
@@ -30,6 +33,7 @@ export const contentItems = pgTable(
     check('content_type', sql`${t.type} in ('article','note','moment','project','tool','resource')`)
   ]
 );
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const drafts = pgTable('drafts', {
   id: uuid('id').primaryKey(),
   contentId: uuid('content_id')
@@ -41,6 +45,7 @@ export const drafts = pgTable('drafts', {
   updatedAt: time('updated_at').notNull().defaultNow(),
   checkpointAt: time('checkpoint_at').notNull().defaultNow()
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const versions = pgTable(
   'versions',
   {
@@ -56,6 +61,7 @@ export const versions = pgTable(
   },
   (t) => [unique().on(t.contentId, t.id)]
 );
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const urlAliases = pgTable(
   'url_aliases',
   { contentId: uuid('content_id').notNull(), type: text('type').notNull(), slug: text('slug').notNull() },
@@ -64,11 +70,13 @@ export const urlAliases = pgTable(
     foreignKey({ columns: [t.contentId, t.type], foreignColumns: [contentItems.id, contentItems.type] })
   ]
 );
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const tags = pgTable('tags', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
   deletedAt: timestamp('deleted_at', { withTimezone: true })
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const series = pgTable('series', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
@@ -77,6 +85,7 @@ export const series = pgTable('series', {
   archived: boolean('archived').notNull().default(false),
   status: text('status').notNull().default('draft')
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const seriesMembers = pgTable(
   'series_members',
   {
@@ -90,6 +99,7 @@ export const seriesMembers = pgTable(
   },
   (t) => [primaryKey({ columns: [t.seriesId, t.contentId] }), unique().on(t.seriesId, t.position)]
 );
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const versionTags = pgTable(
   'version_tags',
   {
@@ -103,6 +113,7 @@ export const versionTags = pgTable(
   },
   (t) => [primaryKey({ columns: [t.versionId, t.tagId] })]
 );
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const schedules = pgTable(
   'schedules',
   {
@@ -209,6 +220,7 @@ export const serviceLinks = pgTable(
 );
 
 // P1 mappings mirror additive SQL. Do not use schema push: triggers/deferred constraints remain SQL-owned.
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const media = pgTable('media', {
   key: uuid('key').primaryKey(),
   name: text('name').notNull(),
@@ -223,6 +235,7 @@ export const media = pgTable('media', {
   createdAt: time('created_at').notNull().defaultNow(),
   processedAt: time('processed_at')
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const mediaVariants = pgTable(
   'media_variants',
   {
@@ -241,6 +254,7 @@ export const mediaVariants = pgTable(
   },
   (t) => [primaryKey({ columns: [t.mediaKey, t.variant] })]
 );
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const mediaReferences = pgTable('media_references', {
   id: uuid('id').primaryKey(),
   contentId: uuid('content_id')
@@ -254,6 +268,7 @@ export const mediaReferences = pgTable('media_references', {
   scope: text('scope').notNull(),
   revision: integer('revision').notNull()
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const publicationOperations = pgTable('publication_operations', {
   key: uuid('key').primaryKey(),
   contentId: uuid('content_id')
@@ -263,6 +278,7 @@ export const publicationOperations = pgTable('publication_operations', {
   result: jsonb('result').notNull(),
   createdAt: time('created_at').notNull().defaultNow()
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const publicationEvents = pgTable('publication_events', {
   id: uuid('id').primaryKey(),
   contentId: uuid('content_id')
@@ -274,6 +290,7 @@ export const publicationEvents = pgTable('publication_events', {
   kind: text('kind').notNull(),
   createdAt: time('created_at').notNull().defaultNow()
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const publicContent = pgTable('public_content', {
   contentId: uuid('content_id')
     .primaryKey()
@@ -291,6 +308,7 @@ export const publicContent = pgTable('public_content', {
   publishedAt: time('published_at').notNull(),
   rssId: text('rss_id').notNull().unique()
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const operationStatus = pgTable('operation_status', {
   key: text('key').primaryKey(),
   eventAt: time('event_at').notNull(),
@@ -300,6 +318,7 @@ export const operationStatus = pgTable('operation_status', {
   state: text('state').notNull(),
   detail: jsonb('detail').notNull().default({})
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const clippings = pgTable('clippings', {
   id: uuid('id').primaryKey(),
   canonicalUrl: text('canonical_url').notNull().unique(),
@@ -321,6 +340,7 @@ export const clippings = pgTable('clippings', {
   createdAt: time('created_at').notNull().defaultNow(),
   updatedAt: time('updated_at').notNull().defaultNow()
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const clippingVersions = pgTable(
   'clipping_versions',
   {
@@ -339,6 +359,7 @@ export const clippingVersions = pgTable(
   },
   (t) => [unique().on(t.clippingId, t.id)]
 );
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const clippingImportTokens = pgTable('clipping_import_tokens', {
   id: uuid('id').primaryKey(),
   userId: uuid('user_id')
@@ -355,6 +376,7 @@ export const clippingImportTokens = pgTable('clipping_import_tokens', {
   rateWindow: time('rate_window').notNull().defaultNow(),
   rateCount: integer('rate_count').notNull().default(0)
 });
+/** @deprecated Legacy mapping retained for migration and pending consumer removal. */
 export const clippingImportUploads = pgTable('clipping_import_uploads', {
   id: uuid('id').primaryKey(),
   tokenId: uuid('token_id')

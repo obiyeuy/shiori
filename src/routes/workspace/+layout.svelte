@@ -77,21 +77,10 @@
 
   const groups = [
     {
-      label: '写作与发布',
+      label: '工作台',
       items: [
         ['/workspace', '概览', 'home'],
-        ['/workspace/content', '内容库', 'articles'],
-        ['/workspace/collections', '合集', 'resources'],
-        ['/workspace/series', '系列', 'series'],
-        ['/workspace/schedules', '定时排期', 'calendar']
-      ]
-    },
-    {
-      label: '资料与素材',
-      items: [
-        ['/workspace/clippings', '收藏库', 'bookmark'],
-        ['/workspace/media', '图片库', 'image'],
-        ['/workspace/tags', '标签', 'tags']
+        ['/clippings', '私密收藏', 'bookmark']
       ]
     },
     {
@@ -99,7 +88,6 @@
       items: [
         ['/workspace/appearance', '外观与主题', 'palette'],
         ['/workspace/settings', '站点设置', 'settings'],
-        ['/workspace/comments', '评论设置', 'moments'],
         ['/workspace/services', '服务入口', 'more']
       ]
     },
@@ -107,14 +95,13 @@
       label: '系统与安全',
       items: [
         ['/workspace/security', '账号安全', 'shield'],
-        ['/workspace/operations', '运行记录', 'activity'],
-        ['/workspace/import-export', '导入与导出', 'transfer']
+        ['/workspace/operations', '运行记录', 'activity']
       ]
     }
   ] satisfies { label: string; items: [string, string, string][] }[];
 
   const currentTitle = $derived(
-    groups.flatMap((group) => group.items).find(([href]) => isActive(href))?.[1] ?? '内容编辑'
+    groups.flatMap((group) => group.items).find(([href]) => isActive(href))?.[1] ?? '工作台'
   );
 
   function setTheme(value: string) {
@@ -291,10 +278,6 @@
           <small>WORKSPACE</small>
           <strong>{siteName}</strong>
         </span>
-      </a>
-      <a class="create-link" href="/workspace/content">
-        <span class="create-plus" aria-hidden="true">＋</span>
-        <span>新建内容</span>
       </a>
     </div>
 
@@ -632,38 +615,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .create-link {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: 35px;
-    padding: 6px 12px;
-    border-radius: 10px;
-    background: var(--primary);
-    color: var(--on-primary);
-    font-weight: 700;
-    font-size: 13px;
-    text-decoration: none;
-    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--primary) 72%, transparent);
-    transition:
-      transform 0.16s ease,
-      box-shadow 0.16s ease,
-      background-color 0.16s ease;
-  }
-
-  .create-link:hover {
-    background: var(--focus);
-    color: var(--on-primary);
-    transform: translateY(-1px);
-    box-shadow: 0 10px 20px -6px color-mix(in srgb, var(--primary) 78%, transparent);
-  }
-
-  .create-plus {
-    font-size: 15px;
-    line-height: 1;
   }
 
   .sidebar-scroll {

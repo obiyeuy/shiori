@@ -4,7 +4,8 @@
   import Metadata from '$lib/components/public/Metadata.svelte';
   import { publicHref } from '$lib/content/public';
   let { data } = $props();
-  const id = $derived(data.path.split('/').pop());
+  // `data.name` is the canonical series id; encode once in the query string without risking malformed URI decode.
+  const id = $derived(data.name);
 </script>
 
 <Metadata title={data.name} description={data.description} path={data.path} />
@@ -18,7 +19,7 @@
   <p class="muted">共 {data.total} 篇公开章节</p>
   <ol aria-label="按系列阅读顺序" start={(data.page - 1) * 20 + 1}>
     {#each data.items as item}<li>
-        <a href={`${publicHref(item.type, item.slug)}?series=${id}`}
+        <a href={`${publicHref(item.type, item.slug)}?series=${encodeURIComponent(id)}`}
           ><strong>{item.title}</strong>{#if item.summary}<p>{item.summary}</p>{/if}</a
         >
       </li>{/each}

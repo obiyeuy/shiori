@@ -16,6 +16,7 @@ const envSchema = z.object({
   DATABASE_SSL: z.enum(['true', 'false']).default('false'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   BACKUP_STATUS_ROOT: z.string().default('./.local/backup-status'),
+  CONTENT_ROOT: z.string().min(1).default('./site-content'),
   PUBLIC_SITE_URL: z.string().url().default('http://127.0.0.1:5173'),
   // Further origins served by the same process (comma-separated), e.g. a Tailscale address next to
   // the public HTTPS origin. Owner pages work on every trusted origin and nowhere else.
@@ -33,6 +34,7 @@ export type RuntimeConfig = {
   sessionSecret: string;
   sessionCookieName: string;
   backupStatusRoot: string;
+  contentRoot: string;
   publicSiteUrl: string;
   trustedOrigins: string[];
   nodeEnv: 'development' | 'test' | 'production';
@@ -106,6 +108,7 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
     sessionSecret: parsed.SESSION_SECRET,
     sessionCookieName: parsed.SESSION_COOKIE_NAME,
     backupStatusRoot: parsed.BACKUP_STATUS_ROOT,
+    contentRoot: parsed.CONTENT_ROOT,
     publicSiteUrl,
     trustedOrigins,
     nodeEnv: parsed.NODE_ENV,

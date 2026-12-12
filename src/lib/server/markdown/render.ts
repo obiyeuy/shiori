@@ -13,6 +13,13 @@ import { safePublicUrl } from '../content/validation.js';
 import type { Root, RootContent } from 'mdast';
 import type { Root as HtmlRoot } from 'hast';
 export type MediaReference = { key: string; variant: 'display' | 'original'; description: string };
+export type ResolvedImage = { src: string; width?: number; height?: number };
+export type RenderMarkdownOptions = {
+  resolveImage?: (rawUrl: string) => ResolvedImage | null;
+  stripFirstH1?: boolean;
+  stripMatchingH1?: string;
+  allowExternalHttpsImages?: boolean;
+};
 export type RenderedDocument = {
   html: string;
   text: string;
@@ -21,9 +28,13 @@ export type RenderedDocument = {
   diagrams: string[];
   hasContent: boolean;
   unresolved: string[];
+  extractedTitle?: string;
 };
-const mediaPattern = /^media:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(original))?$/;
-export async function renderMarkdown(source: string, mode: 'public' | 'preview'): Promise<RenderedDocument> {
+export async function renderMarkdown(
+  source: string,
+  options: RenderMarkdownOptions | 'public' | 'preview' = {}
+): Promise<RenderedDocument> {
+  const settings = typeof options === 'string' ? {} : options;
   if (Buffer.byteLength(source) > 1024 * 1024) throw new Error('正文超过 1 MiB');
   const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
   const tree = parser.parse(source) as Root;
@@ -37,6 +48,19 @@ export async function renderMarkdown(source: string, mode: 'public' | 'preview')
     unresolved: []
   };
   const definitions = new Map<string, { url: string; title?: string | null }>();
+  const sizes = new Map<string, ResolvedImage>();
+  const firstContent = tree.children.findIndex((node) => node.type !== 'definition');
+  if (firstContent !== -1) {
+    const leading = tree.children[firstContent];
+    if (leading.type === 'heading' && leading.depth === 1) {
+      const headingText = toString(leading);
+      result.extractedTitle = headingText;
+      const shouldStrip =
+        settings.stripFirstH1 === true ||
+        (typeof settings.stripMatchingH1 === 'string' && headingText.trim() === settings.stripMatchingH1.trim());
+      if (shouldStrip) tree.children.splice(firstContent, 1);
+    }
+  }
   visit(tree, 'definition', (node) => {
     definitions.set(node.identifier.toLowerCase(), node);
   });
@@ -65,21 +89,26 @@ export async function renderMarkdown(source: string, mode: 'public' | 'preview')
     if (node.type === 'code' && node.lang === 'mermaid') result.diagrams.push(node.value);
     if (node.type === 'text') readable.push(node.value);
     if (node.type === 'image' || node.type === 'link') {
-      const match = mediaPattern.exec(node.url);
-      if (match) {
-        const decorative = node.type === 'image' && node.title === 'decorative';
-        const description = decorative ? '装饰图' : node.type === 'image' ? (node.alt ?? '') : toString(node);
-        if (decorative && node.type === 'image') node.alt = '';
-        result.media.push({ key: match[1], variant: match[2] ? 'original' : 'display', description });
-        node.url = `/media/${mode === 'preview' ? 'private' : 'public'}/${match[1]}${match[2] ? '?variant=original' : ''}`;
-        if (node.type === 'image' && !decorative) readable.push(description);
-        result.hasContent = true;
-      } else if (node.type === 'image' && safePublicUrl(node.url) && node.url.startsWith('https://')) {
+      const resolved = node.type === 'image' ? settings.resolveImage?.(node.url) : null;
+      const safeResolved =
+        resolved &&
+        ((/^\/(?:content-assets|clippings-assets)\//.test(resolved.src) && safePublicUrl(resolved.src, true)) ||
+          (resolved.src.startsWith('https://') && safePublicUrl(resolved.src)));
+      if (
+        node.type === 'image' &&
+        (safeResolved ||
+          (settings.allowExternalHttpsImages !== false && node.url.startsWith('https://') && safePublicUrl(node.url)))
+      ) {
+        if (safeResolved && resolved) {
+          node.url = resolved.src;
+          sizes.set(resolved.src, resolved);
+        }
+        if (node.title === 'decorative') node.alt = '';
         result.hasContent = true;
         if (node.alt) readable.push(node.alt);
       } else if (node.type === 'image' && parent && index !== undefined) {
         const label = node.alt || '外部图片来源';
-        if (!safePublicUrl(node.url)) result.unresolved.push(node.url);
+        result.unresolved.push(node.url);
         parent.children[index] = safePublicUrl(node.url)
           ? { type: 'link', url: node.url, children: [{ type: 'text', value: label }] }
           : { type: 'text', value: label };
@@ -117,6 +146,9 @@ export async function renderMarkdown(source: string, mode: 'public' | 'preview')
   const jobs: Promise<void>[] = [];
   visit(math, 'element', (node, index, parent) => {
     if (node.tagName === 'img') {
+      const size = sizes.get(String(node.properties.src));
+      if (Number.isSafeInteger(size?.width) && size!.width! > 0) node.properties.width = size!.width;
+      if (Number.isSafeInteger(size?.height) && size!.height! > 0) node.properties.height = size!.height;
       node.properties.loading = 'lazy';
       node.properties.decoding = 'async';
       node.properties.referrerPolicy = 'no-referrer';

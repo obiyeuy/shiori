@@ -62,7 +62,7 @@
   {#each context.groups as group}
     {#if group === 'series' && context.series}<section>
         <p class="kicker">SERIES</p>
-        <a href={`/series/${context.series.id}`}>{context.series.name}</a><small
+        <a href={`/series/${encodeURIComponent(context.series.id)}`}>{context.series.name}</a><small
           >{context.series.total} 篇公开内容</small
         >
       </section>
