@@ -20,6 +20,8 @@ const envSchema = z.object({
   PUBLIC_SITE_URL: z.string().url().default('http://127.0.0.1:5173'),
   // Additional public origins served by the same process.
   EXTRA_SITE_ORIGINS: z.string().optional(),
+  // Origins allowed to embed public pages in a frame (comma-separated), e.g. a dashboard.
+  FRAME_ANCESTORS: z.string().optional(),
   TAILSCALE_HTTP: z.enum(['true', 'false']).default('false'),
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
@@ -30,6 +32,7 @@ export type RuntimeConfig = {
   sessionSecret: string;
   ownerPasswordDigest?: string;
   privateSiteOrigins: string[];
+  frameAncestors: string[];
   sessionCookieName: string;
   backupStatusRoot: string;
   contentRoot: string;
@@ -90,6 +93,15 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
     )
   ];
   const trustedOrigins = [...new Set([publicSiteUrl, ...extraOrigins, ...privateSiteOrigins])];
+  const frameAncestors = [
+    ...new Set(
+      (parsed.FRAME_ANCESTORS ?? '')
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .map((value) => siteOrigin(value, 'FRAME_ANCESTORS'))
+    )
+  ];
   const githubValues = [parsed.GITHUB_CLIENT_ID, parsed.GITHUB_CLIENT_SECRET, parsed.GITHUB_OWNER_ID];
   if (githubValues.some(Boolean) && githubValues.some((value) => !value)) {
     throw new Error('GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and GITHUB_OWNER_ID must be configured together');
@@ -98,6 +110,7 @@ export function parseRuntimeConfig(input: Record<string, string | undefined>): R
     sessionSecret: parsed.SESSION_SECRET,
     ownerPasswordDigest: parsed.OWNER_PASSWORD_DIGEST,
     privateSiteOrigins,
+    frameAncestors,
     sessionCookieName: parsed.SESSION_COOKIE_NAME,
     backupStatusRoot: parsed.BACKUP_STATUS_ROOT,
     contentRoot: parsed.CONTENT_ROOT,
