@@ -1,44 +1,50 @@
 # 个人综合站
 
-从 [文档导航](docs/README.md) 阅读已批准设计和实施计划。P0–P4 已分别完成本地验证与提交。完整验收入口见 [追踪矩阵](docs/acceptance/traceability.md) 和 [上线门禁](docs/operations/deployment-checklist.md)；真实服务器、第三方配置及人工验收尚未完成，不部署。
+SvelteKit 个人站。文章、笔记、动态、作品、工具、资源和私密收藏均从 Markdown 内容目录读取；运行时无需数据库。站点设置随镜像打包，会话使用签名 Cookie，限流保存在单进程内存中，审计事件以单行 JSON 输出到 stdout。
 
-使用 Node 24.19.0、pnpm 11.19.0。依赖版本和操作边界见 [工具链](docs/engineering/toolchain.md)，测试证据见 [P0 验证报告](docs/verification/P0.md)。
+使用 Node 24.19.0、pnpm 11.19.0。正式页面验收入口及服务器部署步骤见 [腾讯云与 Tailscale 部署](docs/operations/tencent-tailscale.md)。本机只用于临时验证。
 
 ## 本地运行
 
-1. 将 `.env.example` 复制为 `.env`，替换本地数据库密码和会话密钥；保持 `DATABASE_URL` 中的密码与 `POSTGRES_PASSWORD` 一致。真实密钥不提交到 Git。
-2. `pnpm install --frozen-lockfile`。
-3. `docker compose --env-file .env up -d db`。只创建 `personal-site` 项目的独立数据库，端口仅绑定 `127.0.0.1:55432`。端口冲突时先核对，不修改其他容器。
-4. 在 shell 中加载自有 `.env`：`set -a`、`source .env`、`set +a`。这些命令只适用于自己创建的可信配置文件。
-5. `pnpm db:migrate`。重复执行会校验迁移摘要；失败即停止，Web 启动不会隐式迁移。不要用旧镜像掩盖迁移失败。
-6. 为当前命令临时设置 `OWNER_PASSWORD` 后运行 `pnpm db:init-owner`，完成后从 shell 移除该变量。初始化只能创建唯一站长，没有公网注册/初始化接口。
-7. `pnpm dev --host 127.0.0.1`，访问 `/login`。本地 HTTP Cookie 仅在回环开发环境允许不带 Secure；服务器必须 HTTPS。
+1. 复制 `.env.example` 为私有环境文件，设置独立的 `SESSION_SECRET`，长度至少 32 字符。
+2. 按需配置 `OWNER_PASSWORD_DIGEST` 或完整的 GitHub 登录变量；两种凭据都未配置时无法登录。密码摘要沿用 Argon2 格式，可直接使用原有摘要。不要将明文密码或真实摘要提交到仓库。
+3. `pnpm install --frozen-lockfile`。
+4. 在 shell 加载自己创建的可信环境文件：`set -a`、`source .env`、`set +a`。
+5. `pnpm dev --host 127.0.0.1`。默认内容目录为 `site-content`，可通过 `CONTENT_ROOT` 指定。
 
-可选 `pnpm db:search-index` 单独安装 pg_trgm/标题索引；没有扩展权限不影响基础迁移。公开搜索支持中文与有界字面回退。
+`PUBLIC_SITE_URL` 用于公开链接和订阅的规范地址。`PRIVATE_SITE_ORIGINS` 是逗号分隔的私有入口白名单；工作台、收藏、登录、退出和认证路由仅在这些入口存在。开发环境未配置时回退到 `PUBLIC_SITE_URL`；生产环境未配置时私有区全部返回纯 404。HTTP Tailscale 地址在生产中还须设置 `TAILSCALE_HTTP=true`。反向代理须覆盖转发协议和主机头，不能信任外部直接提供的头。
+
+GitHub OAuth App 的回调地址需对应实际私有入口下的 `/auth/github/callback`。不再将登录重定向到公网地址。
+
+## 内容与站点配置
+
+内容保持现有 Markdown / page bundle 结构。给文章或笔记增加 `featured: true` 会进入首页精选，给作品增加同一字段会进入首页作品；各最多三篇，按发布日期倒序，草稿及未来日期内容不参与。
+
+项目内配置文件为：
+
+- `src/lib/config/site.json`：站点名称、简介、状态、社交链接、横幅及 Giscus。
+- `src/lib/config/services.json`：服务导航，当前为 Termix。
+- `src/lib/config/theme-studio.json`：主题工作室与公开站默认外观。读取时校验并为无效字段回退默认值。
+
+工作台保留概览、外观和运行记录。外观页仅在开发模式允许保存，校验后通过临时文件与原子重命名更新项目内配置；生产模式返回 403。发布配置需重新构建镜像。
+
+会话最长七天，空闲二十四小时失效，每次私有入口请求续签但不延长绝对有效期；敏感操作的重认证窗口为十分钟。退出清除浏览器 Cookie，全体下线通过轮换 `SESSION_SECRET` 并重启进程完成。限流进程重启后重置，目前仅适用单进程部署。
 
 ## 验证
 
 ```sh
-node scripts/verify-retained.mjs --tests --build
+pnpm check
 pnpm lint
-# Optional production browser matrix, retains all output:
-node scripts/verify-retained.mjs --acceptance
+pnpm test:unit
+pnpm build
+node scripts/test-integration.mjs
+node scripts/verify-retained.mjs --smoke
 ```
 
-`pnpm test` 必须提供独立本地 `DATABASE_URL`，真实 PostgreSQL 测试会建立并保留新 schema，不跳过数据库测试、不删除历史测试数据。HTTP 测试使用回环端口 5199。单独运行无需数据库的检查用 `pnpm test:unit`。
+单元及集成测试无需数据库。浏览器测试默认使用 macOS Chrome，可用 `CHROME_EXECUTABLE` 指定其他 Chromium。集成 HTTP 测试读取 `build`，或通过 `CLIPPING_BUILD_ROOT` 指定已构建目录。保留式检查入口支持 `--tests tests/unit --build`；`--smoke` 构建后实际验证无数据库启动、文件内容、私有入口、签名登录、生产主题保存限制和 CSRF。
 
-本地镜像可通过 web profile 验证；它不是服务器部署。上线还需后续计划和真实 OAuth/Giscus/服务器输入，当前不应对公网暴露。
+内容发布钩子仍使用 `scripts/verify-export.ts --structure-only`，保留原有 Markdown 与图片验证。旧数据库迁出、排期、媒体迁移及数据库验收脚本已移除。现有备份集的签名校验、拉取、回执与评论导出工具保留；数据库备份创建和数据库恢复连接入口已移除。正式备份范围、保留策略与已有恢复点由既定运维系统管理。
 
-## 内容生产链
+## 容器部署
 
-新建/导入入口 `/workspace/import-export`，编辑器可保存版本、预览、导出与发布/排期。运行前显式执行 `pnpm db:migrate` 安装 P1 增量结构。媒体目录及排期 worker 的配置、接口和保护规则见 [内容生产链](docs/engineering/content-pipeline.md)。公开详情、搜索、RSS 与工作台现已接入；备份与部署说明见 [运行手册](docs/operations/runbook.md)。
-
-浏览器验证需要本机 Chrome（默认 macOS 安装路径，可设置 `CHROME_EXECUTABLE`），端口 5201。测试使用持久 profile 并保留，不自动删除文件或目录。
-
-## 单实例容器入口
-
-本机统一使用 `sh ops/site.sh status` 查看，`sh ops/site.sh logs` 查看日志，`sh ops/site.sh deploy` 构建并更新。默认读取不入库的 `.local/site.env`，其他环境用 `SITE_ENV_FILE=/绝对路径/配置文件` 指定。部署成功后尝试移除前一个应用镜像；仍被引用时保留并提示，不强制删除。
-
-项目名固定为 `personal-site`，容器名为 `personal-site-web`、`personal-site-db`，可选排期服务为 `personal-site-scheduler`；应用共用 `personal-site:latest`。不要另设 `-p` 或再创建 preview 项目。每个 Docker 主机只运行一套；本地与生产模板是二选一，不可同时启动。
-
-本机当前沿用原预览数据库卷与媒体目录，地址为 http://localhost:5181。`DB_VOLUME_NAME` 指向已有卷，改名项目不迁移或删除数据库。旧数据库卷保留用于恢复，容器/应用镜像清理授权不包含数据卷、媒体和备份。部署不是数据库迁移，升级 schema 仍须先显式执行受控迁移。
+Compose 仅包含 `personal-site-web`，内容与状态目录只读挂载。镜像在本机构建后按不可变摘要部署，部署前核对服务器磁盘余量；不得使用清理命令影响既有卷、备份或媒体。删除旧数据库容器、卷、运行环境及调整正式备份任务均须另行按具体对象授权。

@@ -2,6 +2,11 @@
 
 ## 当前入口
 
+- [本机 Docker 与 Node 环境定位](operations/local-environment.md)（先查已运行实例、PATH、配置来源与部署限制）
+
+- [全项目审查与首轮优化](verification/2026-10-05-project-audit.md)（本轮问题、已实施改进和后续优先级）
+- [模块边界与扩展约定](engineering/module-boundaries.md)（共享契约、查询、状态和测试的维护入口）
+
 - [项目治理规则](engineering/project-governance.md)（当前长期规范）
 - [正式设计规格统一审阅入口](design/outputs/个人综合站-正式设计规格-统一审阅入口.md)
 - [实施计划阶段交接](design/outputs/个人综合站-实施计划阶段交接文档-2026-09-26.md)

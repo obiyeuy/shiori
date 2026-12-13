@@ -1,38 +1,91 @@
 import { error, type Handle } from '@sveltejs/kit';
-import { runtimeConfigFromEnv } from './lib/server/config.js';
-import { getDb } from './lib/server/db/client.js';
+import { isPrivateOrigin, runtimeConfigFromEnv } from './lib/server/config.js';
 import { resolveSession } from './lib/server/auth/service.js';
-import { verifyCsrf } from './lib/server/auth/session.js';
-const privateHeaders={
- 'cache-control':'private, no-store',
- 'referrer-policy':'same-origin',
- 'x-content-type-options':'nosniff'
+import { verifyCsrf, signSession, sessionCookieOptions } from './lib/server/auth/session.js';
+// Page CSP (including frame-ancestors) comes from kit.csp in svelte.config.js.
+// X-Frame-Options still covers non-HTML responses and older browsers.
+const sharedHeaders = {
+  'referrer-policy': 'same-origin',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'cross-origin-opener-policy': 'same-origin-allow-popups',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
 };
-export const handle:Handle=async({event,resolve})=>{
- let path:string;
- try{path=event.route.id ?? decodeURI(event.url.pathname);}catch{throw error(400,'无效路径');}
- const privatePath=/^\/(workspace|preview|media\/private)(\/|$)/.test(path);
- const authPath=/^\/(login|logout|auth)(\/|$)/.test(path);
- event.locals.owner=null;
- if(!privatePath&&!authPath)return resolve(event);
- const config=runtimeConfigFromEnv();
- if(!['GET','HEAD','OPTIONS'].includes(event.request.method) && !verifyCsrf(event.request.headers.get('origin'),config.publicSiteUrl)){
-  return new Response('请求来源无效',{status:403,headers:privateHeaders});
- }
- const token=event.cookies.get(config.sessionCookieName);
- if(token){
-  try{event.locals.owner=await resolveSession(getDb(),token);}
-  catch{return new Response('认证服务暂不可用',{status:503,headers:privateHeaders});}
- }
- if(privatePath&&!event.locals.owner){
-  if(event.request.method==='GET' && path.startsWith('/workspace')){
-   return new Response(null,{status:303,headers:{...privateHeaders,location:`/login?next=${encodeURIComponent(path+event.url.search)}`}});
+// Only sent over HTTPS; the TLS proxy may set a stricter value.
+const hsts = 'max-age=31536000';
+const SESSION_RENEW_MS = 5 * 60 * 1000;
+function applyHeaders(response: Response, headers: Record<string, string>, https: boolean): Response {
+  const secured = new Response(response.body, response);
+  for (const [name, value] of Object.entries(headers)) secured.headers.set(name, value);
+  if (https && !secured.headers.has('strict-transport-security'))
+    secured.headers.set('strict-transport-security', hsts);
+  return secured;
+}
+const privateHeaders = {
+  'cache-control': 'private, no-store',
+  ...sharedHeaders
+};
+export const handle: Handle = async ({ event, resolve }) => {
+  let path: string;
+  try {
+    path = decodeURIComponent(event.url.pathname);
+  } catch {
+    throw error(400, '无效路径');
   }
-  return new Response('请先登录',{status:401,headers:privateHeaders});
- }
- const response=await resolve(event);
- // Includes route-level redirects/errors; setHeaders alone does not cover early failures.
- const secured=new Response(response.body,response);
- for(const [name,value] of Object.entries(privateHeaders))secured.headers.set(name,value);
- return secured;
+  const clippingReader = /^\/clippings(?:\/|$)/.test(path);
+  const clippingAsset = /^\/clippings-assets(?:\/|$)/.test(path);
+  const routePath = event.route.id?.replace(/\/\([^/]+\)/g, '') ?? '';
+  const privatePath =
+    /^\/(workspace|clippings|clippings-assets)(\/|$)/.test(routePath) ||
+    clippingReader ||
+    clippingAsset ||
+    /^\/(workspace|preview|media\/private)(\/|$)/.test(path);
+  const authPath = [path, routePath].some((value) => /^\/(login|logout|auth)(\/|$)/.test(value));
+  event.locals.owner = null;
+  const config = runtimeConfigFromEnv();
+  const privateOrigin = isPrivateOrigin(config, event.url.origin);
+  if ((privatePath || authPath) && !privateOrigin)
+    return new Response('Not Found', { status: 404, headers: privateHeaders });
+  if (!privateOrigin) return applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:');
+  if (
+    (privatePath || authPath) &&
+    !['GET', 'HEAD', 'OPTIONS'].includes(event.request.method) &&
+    !verifyCsrf(event.request.headers.get('origin'), event.url.origin)
+  ) {
+    return new Response('请求来源无效', { status: 403, headers: privateHeaders });
+  }
+  const token = event.cookies.get(config.sessionCookieName);
+  if (token) {
+    event.locals.owner = resolveSession(config, token);
+    // Renew at most every few minutes so a slow in-flight response cannot resurrect a cookie
+    // that a later logout or re-authentication has already replaced.
+    if (event.locals.owner && Date.now() - event.locals.owner.session.lastSeen >= SESSION_RENEW_MS) {
+      const now = Date.now();
+      const payload = { ...event.locals.owner.session, lastSeen: now };
+      event.cookies.set(
+        config.sessionCookieName,
+        signSession(payload, config.sessionSecret),
+        sessionCookieOptions(event.url, payload, now)
+      );
+      event.locals.owner.session = payload;
+    } else if (!event.locals.owner) {
+      event.cookies.delete(config.sessionCookieName, { path: '/', secure: event.url.protocol === 'https:' });
+    }
+  }
+  if (privatePath && !event.locals.owner) {
+    if (event.request.method === 'GET' && (path.startsWith('/workspace') || clippingReader)) {
+      return new Response(null, {
+        status: 303,
+        headers: {
+          ...privateHeaders,
+          location: `/login?next=${encodeURIComponent(event.url.pathname + event.url.search)}`
+        }
+      });
+    }
+    return new Response('请先登录', { status: 401, headers: privateHeaders });
+  }
+  if (!privatePath && !authPath)
+    return applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:');
+  // Includes route-level redirects/errors; setHeaders alone does not cover early failures.
+  return applyHeaders(await resolve(event), privateHeaders, event.url.protocol === 'https:');
 };

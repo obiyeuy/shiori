@@ -1,4 +1,73 @@
-<script lang="ts">import Listing from '$lib/components/public/Listing.svelte';let {data}=$props();</script>
-<section class="series-intro"><div class="series-kicker"><span>SERIES / COLLECTION</span><a href="/series">← 全部系列</a></div><h1>{data.name}</h1>{#if data.description}<p>{data.description}</p>{/if}{#if data.cover}<img src={`/media/public/${data.cover}`} alt={data.name} width="1200" height="500" />{/if}</section><Listing title="系列文章" items={data.items} page={data.page} total={data.total} path={data.path}/>
-<style>.series-intro{max-width:920px;margin:0 auto 54px;padding-bottom:34px;border-bottom:1px solid var(--line)}.series-kicker{display:flex;justify-content:space-between;padding-bottom:14px;color:var(--muted);font:0.6875rem 'DM Mono',monospace;letter-spacing:.1em;border-bottom:1px solid var(--line)}.series-kicker a{color:var(--muted);text-decoration:none}.series-intro h1{font-size:clamp(2rem,5vw,3.25rem);margin:48px 0 12px}.series-intro>p{max-width:640px;color:var(--muted);font-size:1.0625rem;line-height:1.8}.series-intro img{display:block;width:100%;max-height:360px;object-fit:cover;margin-top:28px;border-radius:var(--radius-md)}@media(max-width:767px){.series-intro{margin-bottom:36px}.series-intro h1{margin-top:34px;font-size:2.125rem}.series-intro img{max-height:220px}}
+<script lang="ts">
+  import Pagination from '$lib/components/ui/Pagination.svelte';
+  import PageHeading from '$lib/components/public/PageHeading.svelte';
+  import Metadata from '$lib/components/public/Metadata.svelte';
+  import { publicHref } from '$lib/content/public';
+  let { data } = $props();
+  // `data.name` is the canonical series id; encode once in the query string without risking malformed URI decode.
+  const id = $derived(data.name);
+</script>
+
+<Metadata title={data.name} description={data.description} path={data.path} />
+<main class="series-reading">
+  <a href="/series">← 全部系列</a><PageHeading
+    title={data.name}
+    intro={data.description || '沿着章节顺序，逐篇阅读。'}
+    eyebrow="READ IN ORDER"
+    icon="series"
+  />
+  <p class="muted">共 {data.total} 篇公开章节</p>
+  <ol aria-label="按系列阅读顺序" start={(data.page - 1) * 20 + 1}>
+    {#each data.items as item}<li>
+        <a href={`${publicHref(item.type, item.slug)}?series=${encodeURIComponent(id)}`}
+          ><strong>{item.title}</strong>{#if item.summary}<p>{item.summary}</p>{/if}</a
+        >
+      </li>{/each}
+  </ol>
+  <Pagination
+    class="series-pagination"
+    label="系列分页"
+    previous={data.page > 1 ? `?page=${data.page - 1}` : null}
+    next={data.page * 20 < data.total ? `?page=${data.page + 1}` : null}
+  />
+</main>
+
+<style>
+  .series-reading {
+    max-width: 900px;
+    margin: auto;
+    font-family: var(--font-display);
+  }
+  .muted {
+    color: var(--muted);
+  }
+  ol {
+    padding-left: 32px;
+  }
+  li {
+    padding: 18px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  li::marker {
+    color: var(--primary);
+  }
+  li a {
+    display: block;
+    color: var(--text);
+    text-decoration: none;
+  }
+  li p {
+    color: var(--muted);
+    line-height: 1.7;
+  }
+  :global(.series-pagination) {
+    display: flex;
+    gap: 24px;
+  }
+  a {
+    min-height: 44px;
+  }
+  li:hover {
+    background: var(--content-card);
+  }
 </style>

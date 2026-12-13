@@ -11,15 +11,10 @@ case "${1:-status}" in
   status) compose ps ;;
   logs) compose logs --tail 100 web ;;
   deploy)
-    previous=$(docker image inspect personal-site:latest --format '{{.Id}}' 2>/dev/null || true)
     compose config --quiet
     compose build web
-    compose up -d --remove-orphans --wait --wait-timeout 120
-    current=$(docker image inspect personal-site:latest --format '{{.Id}}')
-    if [ -n "$previous" ] && [ "$previous" != "$current" ] && docker image inspect "$previous" >/dev/null 2>&1; then
-      # No force: Docker protects images still referenced by another container.
-      docker image rm "$previous" || printf '%s\n' 'Previous image remains referenced; inspect before removing.' >&2
-    fi
+    # Retain old images and unrelated services.
+    compose up -d --wait --wait-timeout 120 web
     compose ps
     ;;
   *) printf '%s\n' 'Usage: sh ops/site.sh [status|logs|deploy]' >&2; exit 2 ;;

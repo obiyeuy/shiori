@@ -1,0 +1,19 @@
+{
+  "siteName": "个人综合站",
+  "intro": "这里整理文章与笔记，记录近况，分享作品、工具和有用的资源。",
+  "socialLinks": [],
+  "banner": {
+    "x": 50,
+    "y": 50,
+    "credit": "",
+    "mobile": null,
+    "source": "",
+    "desktop": null
+  },
+  "giscus": {
+    "enabled": true,
+    "repo": "obiyeuy/shiori",
+    "repoId": "R_kgDOUyDoJA",
+    "categoryId": "DIC_kwDOUyDoJM4DHgJl"
+  }
+}

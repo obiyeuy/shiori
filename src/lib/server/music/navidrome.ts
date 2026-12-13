@@ -1,8 +1,158 @@
-import {createHash, randomBytes} from 'node:crypto';
-import {env} from '$env/dynamic/private';
-export type TrackSummary={id:string;title:string;artist:string;album?:string;duration?:number;streamUrl:string};
-const base=()=>env.NAVIDROME_URL||'http://49.233.199.110:4533';
-function auth(){const u=env.NAVIDROME_USER,p=env.NAVIDROME_PASSWORD;if(!u||!p)return null;const salt=randomBytes(8).toString('hex');return {u,salt,t:createHash('md5').update(p+salt).digest('hex')}}
-async function call(method:string,params:Record<string,string>={}){const a=auth();if(!a)throw new Error('音乐服务尚未配置');const q=new URLSearchParams({v:'1.16.1',c:'personal-site',f:'json',u:a.u,s:a.salt,t:a.t,...params});const r=await fetch(`${base()}/rest/${method}?${q}`,{signal:AbortSignal.timeout(7000)});if(!r.ok)throw new Error('音乐服务暂不可用');const j=await r.json() as {['subsonic-response']?:{status?:string;randomSongs?:{song?:unknown[]}}};const body=j['subsonic-response'];if(body?.status!=='ok')throw new Error('音乐服务认证失败');return body}
-export async function listSongs():Promise<TrackSummary[]>{const body=await call('getRandomSongs',{size:'200'});const songs=body.randomSongs?.song??[];return songs.map(item=>{const x=item as Record<string,unknown>;return {id:String(x.id),title:String(x.title||'未命名曲目'),artist:String(x.artist||'未知艺术家'),album:typeof x.album==='string'?x.album:undefined,duration:typeof x.duration==='number'?x.duration:undefined,streamUrl:`/api/music/stream/${encodeURIComponent(String(x.id))}`}})}
-export async function streamSong(id:string,request:Request){const a=auth();if(!a)throw new Error('音乐服务尚未配置');const q=new URLSearchParams({v:'1.16.1',c:'personal-site',f:'json',id,u:a.u,s:a.salt,t:a.t});const headers=new Headers();const range=request.headers.get('range');if(range)headers.set('range',range);const r=await fetch(`${base()}/rest/stream?${q}`,{headers,signal:AbortSignal.timeout(15000)});if(!r.ok)return new Response(JSON.stringify({error:'曲目暂不可播放'}),{status:r.status,headers:{'content-type':'application/json'}});const out=new Headers({'content-type':r.headers.get('content-type')||'audio/mpeg','cache-control':'private, max-age=60'});for(const h of ['content-length','content-range','accept-ranges']){const v=r.headers.get(h);if(v)out.set(h,v)}return new Response(r.body,{status:r.status,headers:out})}
+import { createHash, randomBytes } from 'node:crypto';
+import { env } from '$env/dynamic/private';
+import { fetchStreamResponse } from './stream.js';
+import { MusicServiceError, parseRandomSongsResponse, type TrackSummary } from './playlist.js';
+export { MusicServiceError, parseRandomSongsResponse, type TrackSummary } from './playlist.js';
+
+const audioTypes = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/aac',
+  'audio/x-aac',
+  'audio/flac',
+  'audio/x-flac',
+  'audio/ogg',
+  'application/ogg',
+  'audio/webm',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/vnd.wave',
+  'audio/aiff',
+  'audio/x-aiff'
+]);
+const coverTypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif']);
+const mediaSecurityHeaders = {
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "sandbox; default-src 'none'; frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer'
+};
+
+function base(): string {
+  let url: URL;
+  try {
+    url = new URL(env.NAVIDROME_URL || '');
+  } catch {
+    throw new MusicServiceError('not-configured');
+  }
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const allowHttp = loopback || env.NAVIDROME_ALLOW_INSECURE_HTTP === 'true';
+  if (
+    (url.protocol !== 'https:' && !(url.protocol === 'http:' && allowHttp)) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new MusicServiceError('not-configured');
+  }
+  return url.href.replace(/\/+$/, '');
+}
+
+function upstreamUrl(method: string, params: Record<string, string> = {}): string {
+  // Validate transport before generating or sending reusable Subsonic credentials.
+  const upstream = base();
+  const user = env.NAVIDROME_USER;
+  const password = env.NAVIDROME_PASSWORD;
+  if (!user || !password) throw new MusicServiceError('not-configured');
+  const salt = randomBytes(8).toString('hex');
+  const token = createHash('md5')
+    .update(password + salt)
+    .digest('hex');
+  const query = new URLSearchParams({
+    v: '1.16.1',
+    c: 'personal-site',
+    f: 'json',
+    u: user,
+    s: salt,
+    t: token,
+    ...params
+  });
+  return `${upstream}/rest/${method}?${query}`;
+}
+
+async function metadataResponse(url: string): Promise<Response> {
+  try {
+    // Even a same-origin redirect could downgrade transport or forward the query elsewhere.
+    return await fetch(url, { signal: AbortSignal.timeout(7000), redirect: 'error' });
+  } catch {
+    throw new MusicServiceError('unavailable');
+  }
+}
+
+async function discard(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => {});
+}
+
+function mediaType(response: Response): string {
+  return (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+}
+
+async function call(method: string, params: Record<string, string> = {}): Promise<unknown> {
+  const response = await metadataResponse(upstreamUrl(method, params));
+  if (!response.ok) {
+    await discard(response);
+    throw new MusicServiceError(response.status === 401 || response.status === 403 ? 'authentication' : 'unavailable');
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new MusicServiceError('invalid-response');
+  }
+}
+
+export async function listSongs(): Promise<TrackSummary[]> {
+  return parseRandomSongsResponse(await call('getRandomSongs', { size: '200' }));
+}
+
+export async function streamSong(id: string, request: Request): Promise<Response> {
+  const url = upstreamUrl('stream', { id });
+  const headers = new Headers({ 'accept-encoding': 'identity' });
+  const range = request.headers.get('range');
+  if (range) headers.set('range', range);
+  let response: Response;
+  try {
+    response = await fetchStreamResponse(url, { headers, signal: request.signal, redirect: 'error' });
+  } catch {
+    throw new MusicServiceError('unavailable');
+  }
+  if (!response.ok) {
+    await discard(response);
+    return new Response(JSON.stringify({ error: '曲目暂不可播放' }), {
+      status: response.status,
+      headers: { 'content-type': 'application/json', ...mediaSecurityHeaders }
+    });
+  }
+  const type = mediaType(response);
+  if (!audioTypes.has(type)) {
+    await discard(response);
+    throw new MusicServiceError('invalid-response');
+  }
+  const encoded =
+    !!response.headers.get('content-encoding') &&
+    response.headers.get('content-encoding')!.toLowerCase() !== 'identity';
+  if (encoded && response.status === 206) {
+    await discard(response);
+    throw new MusicServiceError('invalid-response');
+  }
+  const output = new Headers({ 'content-type': type, 'cache-control': 'private, max-age=60', ...mediaSecurityHeaders });
+  for (const name of encoded ? [] : ['content-length', 'content-range', 'accept-ranges']) {
+    const value = response.headers.get(name);
+    if (value) output.set(name, value);
+  }
+  return new Response(response.body, { status: response.status, headers: output });
+}
+
+export async function coverSong(id: string): Promise<Response> {
+  const response = await metadataResponse(upstreamUrl('getCoverArt', { id, size: '240' }));
+  const type = mediaType(response);
+  if (!response.ok || !coverTypes.has(type)) {
+    await discard(response);
+    return new Response(null, { status: 404, headers: mediaSecurityHeaders });
+  }
+  return new Response(response.body, {
+    headers: { 'content-type': type, 'cache-control': 'private, max-age=3600', ...mediaSecurityHeaders }
+  });
+}

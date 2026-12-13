@@ -1,54 +1,131 @@
-import {it,expect,afterAll} from 'vitest';
-import {randomUUID} from 'node:crypto';
-import {testDatabase} from '../helpers/database.js';
-import {ContentRepository} from '../../src/lib/server/content/repository.js';
-import {PublicationService} from '../../src/lib/server/publish/service.js';
-import {getHomeData,getPublicDetail,getPublicListing} from '../../src/lib/server/public-queries.js';
-const db=await testDatabase();afterAll(()=>db.end());const repo=new ContentRepository(db);const pub=new PublicationService(db);
-it('only current pointers reach home/list/details; aliases use correct type paths and withdrawn pages vanish',async()=>{
- const id=await repo.createContent('resource');await repo.saveDraft(id,{title:'公开资源',slug:'old',description:'描述',sourceName:'来源',sourceUrl:'https://example.com'},0);await pub.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});
- await repo.saveDraft(id,{slug:'new'},1);await pub.publishNow(id,{key:randomUUID(),revision:2,expectedScheduleRevision:null});
- expect(await getPublicDetail(db,'resource','old')).toEqual({redirect:'/resources/new'});
- await pub.withdrawPublication(id);expect(await getPublicDetail(db,'resource','new')).toBeNull();
- // Deliberately stale projection must not grant visibility after withdrawal.
- const v=(await db.query('SELECT * FROM versions WHERE content_id=$1 ORDER BY created_at DESC LIMIT 1',[id])).rows[0];
- await db.query("INSERT INTO public_content(content_id,version_id,type,slug,title,summary,body_text,rendered_html,payload,published_at,rss_id) VALUES($1,$2,'resource','new','stale','s','','',$3,now(),$4)",[id,v.id,v.payload,`urn:uuid:${id}`]);
- expect((await getPublicListing(db,'resource')).items).toHaveLength(0);
+import { it, expect, beforeEach } from 'vitest';
+import { fileContentFixture } from '../helpers/file-content.js';
+import {
+  getHomeData,
+  getPublicDetail,
+  getPublicListing,
+  publicCollection,
+  publicDetailNavigation
+} from '../../src/lib/server/public-queries.js';
+import { rssDocument, sitemapDocument } from '../../src/lib/server/public-feed.js';
+import { getPublicServices } from '../../src/lib/server/public-services.js';
+
+let fixture: Awaited<ReturnType<typeof fileContentFixture>>;
+beforeEach(async () => {
+  fixture = await fileContentFixture();
 });
-it('home hides tools only when none public; ordinary revisions do not bump updates',async()=>{
- const a=await repo.createContent('article'),b=await repo.createContent('note');
- for(const [id,type] of [[a,'article'],[b,'note']]){await repo.saveDraft(id,{title:type,slug:type,body:'正文'},0);await pub.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});}
- await repo.saveDraft(a,{body:'普通修订'},1);await pub.publishNow(a,{key:randomUUID(),revision:2,expectedScheduleRevision:null});
- expect((await getHomeData(db)).updates[0].content_id).toBe(b);
- const tool=await repo.createContent('tool');await repo.saveDraft(tool,{title:'维护工具',slug:'tool',description:'用途',toolStatus:'maintenance',unavailableReason:'升级'},0);await pub.publishNow(tool,{key:randomUUID(),revision:1,expectedScheduleRevision:null});
- expect((await getHomeData(db)).tools).toHaveLength(1);
+
+it('uses type-correct aliases and removes draft and future pages from public listings and details', async () => {
+  const attributes = {
+    title: '公开资源',
+    description: '描述',
+    sourceName: '来源',
+    sourceUrl: 'https://example.com',
+    aliases: ['old']
+  };
+  await fixture.document('resources/new.md', attributes);
+  await fixture.document('resources/future.md', { title: '未来资源', date: '2099-01-01' });
+  expect(await getPublicDetail('resource', 'old', fixture.store)).toEqual({ redirect: '/resources/new' });
+  expect(await getPublicDetail('resource', 'new', fixture.store)).toHaveProperty('title', '公开资源');
+  expect(await getPublicDetail('resource', 'future', fixture.store)).toBeNull();
+  await fixture.document('resources/new.md', { ...attributes, draft: true });
+  await fixture.store.forceReload();
+  expect(await getPublicDetail('resource', 'new', fixture.store)).toBeNull();
+  expect(await getPublicDetail('resource', 'old', fixture.store)).toBeNull();
+  expect((await getPublicListing('resource', 1, [], fixture.store)).items).toEqual([]);
 });
-it('RSS and sitemap exclude stale, private and withdrawn rows and use stable canonical addresses',async()=>{
- const {rssDocument,sitemapDocument}=await import('../../src/lib/server/public-feed.js');
- const rss=await rssDocument(db,'https://example.com'),sitemap=await sitemapDocument(db,'https://example.com');
- expect(rss).toContain('<guid isPermaLink="false">urn:uuid:');expect(rss).toContain('/articles/article');
- expect(rss).not.toContain('/tools/tool');expect(sitemap).toContain('/tools/tool');expect(sitemap).not.toContain('/resources/new');
+
+it('orders updates by authored dates and keeps tools visible during maintenance', async () => {
+  await fixture.document('articles/article.md', { title: '文章', date: '2026-01-01' });
+  await fixture.document('notes/note.md', { title: '笔记', date: '2026-01-02' });
+  expect((await getHomeData(fixture.store)).tools).toEqual([]);
+  await fixture.document('articles/article.md', { title: '文章', date: '2026-01-01' }, '普通修订');
+  await fixture.store.forceReload();
+  expect((await getHomeData(fixture.store)).updates[0].content_id).toBe('note/note');
+  await fixture.document('tools/tool.md', {
+    title: '维护工具',
+    description: '用途',
+    toolStatus: 'maintenance',
+    unavailableReason: '升级'
+  });
+  await fixture.document('articles/article.md', { title: '文章', date: '2026-01-01', updated: '2026-01-03' });
+  await fixture.store.forceReload();
+  const home = await getHomeData(fixture.store);
+  expect(home.tools).toHaveLength(1);
+  expect(home.updates[0].content_id).toBe('article/article');
 });
-it('rejects unknown listing tags and paginates public tag and series collections',async()=>{
- await expect(getPublicListing(db,'article',1,[randomUUID()])).rejects.toThrow('无效标签');
- const {publicCollection}=await import('../../src/lib/server/public-queries.js');
- const tag=randomUUID();await db.query('INSERT INTO tags(id,name) VALUES($1,$2)',[tag,'分页标签']);
- for(let i=0;i<21;i++){const id=await repo.createContent('article');await repo.saveDraft(id,{title:`分页 ${i}`,slug:`collection-${i}`,body:'内容',tags:[tag]},0);await pub.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});}
- const first=await publicCollection(db,'tag',tag,1),second=await publicCollection(db,'tag',tag,2);
- expect(first?.items).toHaveLength(20);expect(second?.items).toHaveLength(1);expect(second?.total).toBe(21);
+
+it('keeps stable RSS identifiers and canonical sitemap paths while excluding drafts and private clippings', async () => {
+  await fixture.document('articles/article.md', {
+    title: '文章',
+    aliases: ['old-article'],
+    rssId: 'urn:uuid:stable-import-id',
+    tags: ['公开标签']
+  });
+  await fixture.document('tools/tool.md', { title: '工具', toolStatus: 'available', toolUrl: '/tools/formatter' });
+  await fixture.document('resources/private.md', { title: '草稿', draft: true });
+  await fixture.document('notes/future.md', { title: '未来笔记', date: '2099-01-01' });
+  await fixture.document('clippings/private.md', { title: '私密收藏' });
+  const rss = await rssDocument('https://example.com', fixture.store),
+    sitemap = await sitemapDocument('https://example.com', fixture.store);
+  expect(rss).toContain('<guid isPermaLink="false">urn:uuid:stable-import-id</guid>');
+  expect(rss).toContain('/articles/article');
+  expect(rss).not.toContain('/tools/tool');
+  expect(sitemap).toContain('/tools/tool');
+  expect(sitemap).toContain('/tags/' + encodeURIComponent('公开标签'));
+  for (const path of ['/resources/private', '/notes/future', '/clippings/private', '/articles/old-article']) {
+    expect(rss).not.toContain(path);
+    expect(sitemap).not.toContain(path);
+  }
 });
-it('detail navigation follows public series order and never counts a draft member',async()=>{
- const {publicDetailNavigation}=await import('../../src/lib/server/public-queries.js');
- const series=randomUUID();await db.query("INSERT INTO series(id,name,status) VALUES($1,'公开系列','public')",[series]);
- const ids:string[]=[];
- for(let i=0;i<3;i++){const id=await repo.createContent('note');ids.push(id);await repo.saveDraft(id,{title:`系列 ${i}`,slug:`series-${i}`,body:'系列正文'},0);if(i!==1)await pub.publishNow(id,{key:randomUUID(),revision:1,expectedScheduleRevision:null});await db.query('INSERT INTO series_members(content_id,series_id,position) VALUES($1,$2,$3)',[id,series,i]);}
- const nav=await publicDetailNavigation(db,ids[0],'note');expect(nav.series?.total).toBe(2);expect(nav.series?.next?.content_id).toBe(ids[2]);expect(nav.series?.previous).toBeNull();
- expect(nav.related.some(x=>x.content_id===ids[1])).toBe(false);
+
+it('validates tag syntax and paginates public tag and series collections with accurate empty-page totals', async () => {
+  await expect(getPublicListing('article', 1, [' '], fixture.store)).rejects.toThrow('无效标签');
+  for (let index = 0; index < 21; index++)
+    await fixture.document('articles/collection-' + index + '.md', {
+      title: '分页 ' + index,
+      tags: ['分页标签'],
+      series: '分页系列',
+      order: index
+    });
+  for (const [kind, name] of [
+    ['tag', '分页标签'],
+    ['series', '分页系列']
+  ] as const) {
+    const first = await publicCollection(kind, name, 1, fixture.store),
+      second = await publicCollection(kind, name, 2, fixture.store),
+      empty = await publicCollection(kind, name, 3, fixture.store);
+    expect(first?.items).toHaveLength(20);
+    expect(second?.items).toHaveLength(1);
+    expect(second?.total).toBe(21);
+    expect(empty).toMatchObject({ items: [], total: 21 });
+    expect(new Set([...first!.items, ...second!.items].map((item) => item.content_id)).size).toBe(21);
+  }
+  expect(await publicCollection('tag', '不存在的标签', 1, fixture.store)).toBeNull();
+  expect((await getPublicListing('article', 1, ['不存在的标签'], fixture.store)).total).toBe(0);
 });
-it('preserves manual featured order and excludes other content types',async()=>{
- const rows=(await db.query("SELECT content_id FROM public_content WHERE type='article' ORDER BY slug LIMIT 2")).rows;
- const ids=rows.map(row=>row.content_id);const tool=(await db.query("SELECT content_id FROM public_content WHERE type='tool' LIMIT 1")).rows[0].content_id;
- await db.query("INSERT INTO site_settings(key,value) VALUES('featured-content',$1)",[JSON.stringify([ids[1],tool,ids[0]])]);
- expect((await getHomeData(db)).featured.map(row=>row.content_id)).toEqual([ids[1],ids[0]]);
- await expect(getPublicListing(db,'constructor')).rejects.toThrow('无效内容类型');
+
+it('follows frontmatter series order and excludes draft members from navigation', async () => {
+  for (let index = 0; index < 3; index++)
+    await fixture.document('notes/series-' + index + '.md', {
+      title: '系列 ' + index,
+      series: '公开系列',
+      order: index,
+      draft: index === 1
+    });
+  const navigation = await publicDetailNavigation('note/series-0', 'note', '公开系列', fixture.store);
+  expect(navigation.series?.total).toBe(2);
+  expect(navigation.series?.next?.content_id).toBe('note/series-2');
+  expect(navigation.series?.previous).toBeNull();
+  expect(navigation.related.some((item) => item.content_id === 'note/series-1')).toBe(false);
+});
+
+it('reads the packaged service gateway without internal deployment metadata', () => {
+  expect(getPublicServices()).toEqual([
+    {
+      public_name: 'Termix',
+      public_description: '服务入口、运行状态和备份统一在 Termix 管理。',
+      public_url: 'http://100.127.175.51:8080/'
+    }
+  ]);
 });

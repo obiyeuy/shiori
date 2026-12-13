@@ -1,0 +1,15 @@
+{
+  "config": {
+    "activePublicThemeId": "makeine-summer",
+    "activeWorkspaceThemeId": "makeine-summer",
+    "workspaceBackdrop": "soft",
+    "allowVisitorSwitch": true,
+    "customPacks": []
+  },
+  "publicTheme": {
+    "accent": "purple",
+    "hue": 275,
+    "mode": "system",
+    "sceneBackground": true
+  }
+}

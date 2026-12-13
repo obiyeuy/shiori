@@ -1,0 +1,122 @@
+[
+  {
+    "route": "/search",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/articles",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/notes",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/moments",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/projects",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/tools",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/resources",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/updates",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/tags",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/series",
+    "width": 1440,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/search",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/articles",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/notes",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/moments",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/projects",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/tools",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/resources",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/updates",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/tags",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  },
+  {
+    "route": "/series",
+    "width": 320,
+    "overflow": false,
+    "h1": 1
+  }
+]

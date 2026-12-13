@@ -1,9 +1,10 @@
-export const contentTypes = ['article', 'note', 'moment', 'project', 'tool', 'resource'] as const;
-export type ContentType = (typeof contentTypes)[number];
+import type { ContentType } from '../../content/types.js';
+export { contentTypes, type ContentType } from '../../content/types.js';
 
 export type DraftInput = {
   type: ContentType;
   title?: string;
+  featured?: boolean;
   body?: string;
   slug?: string;
   summary?: string;
@@ -44,7 +45,8 @@ export type PublicVersion = {
   publishedAt: Date;
 };
 
-export type OperationalState = 'unconfigured' | 'no-record' | 'running' | 'success' | 'failure' | 'stale' | 'read-failure' | 'unknown';
+export type OperationalState =
+  'unconfigured' | 'no-record' | 'running' | 'success' | 'failure' | 'stale' | 'read-failure' | 'unknown';
 export type OperationalStatus = {
   state: OperationalState;
   eventAt: Date | null;

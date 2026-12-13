@@ -1,0 +1,102 @@
+/* Shared compact settings form scaffolding; layout-specific grids stay with each page. */
+:where(.workspace-shell) .workspace-settings .outline-action,
+:where(.workspace-shell) .workspace-settings .secondary-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 9px;
+  background: var(--glass-bg-strong);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px -4px rgba(24, 22, 42, 0.08);
+  backdrop-filter: blur(12px);
+}
+:where(.workspace-shell) .workspace-settings .secondary-action {
+  background: color-mix(in srgb, var(--primary) 16%, var(--glass-bg-strong));
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--glass-border));
+  color: var(--focus);
+  font-weight: 700;
+}
+:where(.workspace-shell) .workspace-settings .outline-action:hover,
+:where(.workspace-shell) .workspace-settings .secondary-action:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--surface-raised);
+}
+
+:where(.workspace-shell) .workspace-settings .scope-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 6px 13px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass-bg);
+  color: var(--muted);
+  font-size: 12px;
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(12px);
+}
+:where(.workspace-shell) .workspace-settings .scope-line strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+:where(.workspace-shell) .workspace-settings form {
+  max-width: 1060px;
+}
+
+:where(.workspace-shell) .workspace-settings label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+:where(.workspace-shell) .workspace-settings .check input {
+  width: auto;
+  margin: 0;
+}
+
+:where(.workspace-shell) :where(.workspace-settings) .form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 13px 18px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur));
+}
+
+:where(.workspace-shell) .workspace-settings .form-footer p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+:where(.workspace-shell) .workspace-settings .form-footer button {
+  min-height: 34px;
+  padding-inline: 18px;
+  white-space: nowrap;
+}
+
+:where(.workspace-shell) .workspace-settings .primary {
+  background: var(--primary);
+  border-color: transparent;
+  color: var(--on-primary);
+  font-weight: 700;
+}
+
+:where(.workspace-shell) .workspace-settings .primary:hover {
+  background: var(--focus);
+}

@@ -1,1 +1,11 @@
-import {json} from '@sveltejs/kit';import {listSongs} from '$lib/server/music/navidrome';export async function GET(){try{return json({items:await listSongs()},{headers:{'cache-control':'private, max-age=60'}})}catch(e){return json({error:e instanceof Error?e.message:'音乐服务暂不可用'},{status:503})}}
+import { json } from '@sveltejs/kit';
+import { MusicServiceError } from '$lib/server/music/navidrome';
+import { cachedSongs } from '$lib/server/music/playlist-cache';
+export async function GET() {
+  try {
+    return json({ items: await cachedSongs() }, { headers: { 'cache-control': 'private, max-age=60' } });
+  } catch (e) {
+    const error = e instanceof MusicServiceError ? e : new MusicServiceError('unavailable');
+    return json({ error: error.message }, { status: error.kind === 'authentication' ? 502 : 503 });
+  }
+}
