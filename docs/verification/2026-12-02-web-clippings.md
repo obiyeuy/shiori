@@ -44,7 +44,7 @@
 
 ## 腾讯云上线
 
-- 2026-12-02 已更新 `tx-vm` 的 Web / scheduler。正式入口为 `http://100.127.175.51:5180/workspace/clippings`，配对页为 `/workspace/clippings/connector`，继续只在 Tailscale 内访问。
+- 2026-12-02 已更新 `tx-vm` 的 Web / scheduler。正式入口为 `http://<TX_TAILSCALE_IP>:5180/workspace/clippings`，配对页为 `/workspace/clippings/connector`，继续只在 Tailscale 内访问。
 - 构建 `linux/amd64` 镜像成功，不可变引用为 `personal-site@sha256:a8bab496171575c7239f6716b64852ab561b5b7c75fd9f96ad7721fdd516df19`。首次构建因 Mermaid 下载超时失败，复验使用同一锁文件的已下载生产依赖缓存后通过；未修改业务源码和依赖版本。容器内 350 个源码 / 脚本 / 迁移文件与已验证工作区逐项 SHA-256 一致。
 - 先完成 `pg_dump --format=custom` 并用 `pg_restore --list` 验证回退档，再由独立迁移容器执行旧迁移校验、新增 `0009_web_clippings` 与 `0010_clipping_import`。旧迁移均为 `already-applied`，新迁移成功。
 - 单独事务导入本任务的 4 条收藏、3 个不可变版本、7 条媒体及 14 条图床变体。每条导入记录与源数据逐字段校验；未复制本机整库、会话、论坛 Cookie 或配对令牌。原有 16 张稳定业务表的行数和指纹保持一致（媒体表扣除本次新增记录后比较）。

@@ -1,21 +1,21 @@
 # 香港服务器与 Tailscale 部署
 
-2026-12-13 起，个人站运行在华为云香港 `hw-hongkong`（Tailscale `100.92.96.6`，公网 `183.87.151.112`），不再使用数据库。腾讯云 `tx-vm` 上的个人站已下线，历史记录见 [腾讯云与 Tailscale 部署](tencent-tailscale.md)。
+2026-12-13 起，个人站运行在华为云香港 `hw-hongkong`（Tailscale `<HK_TAILSCALE_IP>`，公网 `<HK_PUBLIC_IP>`），不再使用数据库。腾讯云 `tx-vm` 上的个人站已下线，历史记录见 [腾讯云与 Tailscale 部署](tencent-tailscale.md)。
 
 ## 部署对象
 
 - 目录：`/opt/personal-site`（`compose.yaml` 来自仓库 `ops/compose/production.compose.yaml`，`.env` 权限 `0600`，不进入 Git）。
 - 容器：仅 `personal-site-web`，只监听 `127.0.0.1:5181`，内存上限 `SITE_MEM_LIMIT`（默认 384 MiB），Node 堆上限 256 MiB；UID `1000:1000`、只读根文件系统、移除 capabilities。
 - 入口（由同机网关 `service-ip-gateway` 的 Caddy 提供，配置在 `/opt/service-ip-gateway/Caddyfile`）：
-  - 公网：`https://183.87.151.112:8443`，IP 证书由 ACME 短期证书自动续期；转发时固定 `Host`、`X-Forwarded-Host` 与 `X-Forwarded-Proto`，客户端无法伪造成私有入口。
-  - 私有：`http://100.92.96.6:5180`，只绑定 tailnet 地址。
+  - 公网：`https://<HK_PUBLIC_IP>:8443`，IP 证书由 ACME 短期证书自动续期；转发时固定 `Host`、`X-Forwarded-Host` 与 `X-Forwarded-Proto`，客户端无法伪造成私有入口。
+  - 私有：`http://<HK_TAILSCALE_IP>:5180`，只绑定 tailnet 地址。
 - 私有区：`/workspace`、`/clippings`、`/clippings-assets`、`/login`、`/logout`、`/auth/*` 只在 `PRIVATE_SITE_ORIGINS`（即 Tailscale 入口）可用，公网入口一律返回 `404`；进入后仍需站长登录。
 - 音乐：`NAVIDROME_URL` 经 Tailscale 调用腾讯云上的 Navidrome。
-- Termix：`hw-hongkong` 主机的 Web UI 端点“个人站”指向 `http://100.92.96.6:5180/`，在 Termix 标签页内嵌打开。`.env` 的 `FRAME_ANCESTORS=http://100.127.175.51:8080` 只允许 Termix 嵌入公开页面；登录、工作台与收藏仍禁止嵌入，需在新窗口打开。
+- Termix：`hw-hongkong` 主机的 Web UI 端点“个人站”指向 `http://<HK_TAILSCALE_IP>:5180/`，在 Termix 标签页内嵌打开。`.env` 的 `FRAME_ANCESTORS=http://<TERMIX_TAILSCALE_IP>:8080` 只允许 Termix 嵌入公开页面；登录、工作台与收藏仍禁止嵌入，需在新窗口打开。
 
 ## 状态与配置
 
-- 站点不使用数据库。站点信息、评论、服务导航与主题在仓库 `src/lib/config/*.json`，随镜像发布；修改后需重新构建部署。主题编辑器只在本机开发环境保存。
+- 站点不使用数据库。站点信息、评论与主题在仓库 `src/lib/config/*.json`，随镜像发布；服务导航入口支持通过服务器 `.env` 的 `PUBLIC_SERVICES_JSON` 注入（避免将私网地址写入公开仓库），未设置时回退到 `src/lib/config/services.json`。主题编辑器只在本机开发环境保存。
 - 首页精选与首页作品由内容 frontmatter 的 `featured: true` 决定。
 - 站长会话为 `SESSION_SECRET` 签名的 Cookie；轮换该值即可让所有登录失效。密码摘要在 `.env` 的 `OWNER_PASSWORD_DIGEST`（Argon2 PHC 字符串，必须用单引号包住，避免 Compose 展开 `$`）。
 
@@ -39,4 +39,4 @@
 
 2026-12-13 腾讯云下线：经授权删除 `tx-vm` 上的 `personal-site-web`、`personal-site-db` 容器、`personal-site-db` 数据卷、`personal-site:*` 镜像与 `/opt/personal-site`（含旧内容 Git 仓库与回退材料，未下载到本机）；网关 Caddyfile 移除个人站的 `:15180` 监听配置与两个站点块，`service-ip-port80` 的 haproxy 移除 TLS 转发（HTTP 证书校验转发保留）；Termix 备份配置移除 `personal-site` 服务，Windows Restic 仓库中已有的历史保存点保留不动。同机其他服务（Termix、Navidrome、Immich、order-aggregator 等）运行正常，香港站经 Tailscale 调用 Navidrome 返回 `200`。公网 `8443` 需在华为云安全组放行入方向 TCP 后才能从外部访问。
 
-2026-12-13 Termix 嵌入：从 `main` 的 `9c71fa7` 构建并部署 `personal-site:main-9c71fa7`（镜像 ID `sha256:86752c9d5b8ee83d9946999ff94249fc566ccf0a302e9a2f204cd71ff79a5494`），同步新版 Compose 并设置 `FRAME_ANCESTORS`。Tailscale 入口实测：`/`、`/articles` 返回 `frame-ancestors http://100.127.175.51:8080` 且无 `X-Frame-Options`；`/login` 仍为 `frame-ancestors 'none'` 与 `X-Frame-Options: DENY`，`/workspace` 仍为 `DENY`。上一版 `personal-site:no-db-20261213` 保留在服务器上用于回退。
+2026-12-13 Termix 嵌入：从 `main` 的 `9c71fa7` 构建并部署 `personal-site:main-9c71fa7`（镜像 ID `sha256:86752c9d5b8ee83d9946999ff94249fc566ccf0a302e9a2f204cd71ff79a5494`），同步新版 Compose 并设置 `FRAME_ANCESTORS`。Tailscale 入口实测：`/`、`/articles` 返回 `frame-ancestors http://<TERMIX_TAILSCALE_IP>:8080` 且无 `X-Frame-Options`；`/login` 仍为 `frame-ancestors 'none'` 与 `X-Frame-Options: DENY`，`/workspace` 仍为 `DENY`。上一版 `personal-site:no-db-20261213` 保留在服务器上用于回退。

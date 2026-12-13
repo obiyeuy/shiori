@@ -18,7 +18,7 @@ HTTP 仅默认允许 `localhost`、`127.0.0.1` 和 `[::1]`。使用 Docker 时�
 如果明确接受现有公网 HTTP 的传输风险，可以保留公网 IP 地址并单独启用：
 
 ```dotenv
-NAVIDROME_URL=http://49.233.199.110:4533
+NAVIDROME_URL=http://203.0.113.10:4533
 NAVIDROME_ALLOW_INSECURE_HTTP=true
 ```
 

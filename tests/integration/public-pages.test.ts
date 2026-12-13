@@ -1,4 +1,4 @@
-import { it, expect, beforeEach } from 'vitest';
+import { it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fileContentFixture } from '../helpers/file-content.js';
 import {
   getHomeData,
@@ -120,12 +120,24 @@ it('follows frontmatter series order and excludes draft members from navigation'
   expect(navigation.related.some((item) => item.content_id === 'note/series-1')).toBe(false);
 });
 
-it('reads the packaged service gateway without internal deployment metadata', () => {
+afterEach(() => vi.unstubAllEnvs());
+it('reads configured service links without internal deployment metadata', () => {
+  expect(getPublicServices()).toEqual([]);
+  vi.stubEnv(
+    'PUBLIC_SERVICES_JSON',
+    JSON.stringify([
+      {
+        name: 'Termix',
+        description: '服务入口、运行状态和备份统一在 Termix 管理。',
+        url: 'http://100.64.0.10:8080/'
+      }
+    ])
+  );
   expect(getPublicServices()).toEqual([
     {
       public_name: 'Termix',
       public_description: '服务入口、运行状态和备份统一在 Termix 管理。',
-      public_url: 'http://100.127.175.51:8080/'
+      public_url: 'http://100.64.0.10:8080/'
     }
   ]);
 });

@@ -2,7 +2,7 @@
 
 ## 页面修改后的验收入口
 
-- 正式运行环境在华为云香港 `hw-hongkong`：单个网站容器 `personal-site-web`（仅监听 `127.0.0.1:5181`，无数据库），经同机 Caddy 提供公网 `https://183.87.151.112:8443` 与 Tailscale `http://100.92.96.6:5180` 两个入口；工作台、收藏与登录只在 Tailscale 入口可用。影响页面外观、交互或内容展示的修改，以这里的实际页面为验收依据。
+- 正式运行环境在华为云香港 `hw-hongkong`：单个网站容器 `personal-site-web`（仅监听 `127.0.0.1:5181`，无数据库），经同机 Caddy 提供公网（`:8443`）与 Tailscale（`:5180`）两个入口（具体地址见服务器 `/opt/personal-site/.env`）；工作台、收藏与登录只在 Tailscale 入口可用。影响页面外观、交互或内容展示的修改，以这里的实际页面为验收依据。
 - 部署流程、镜像发布与回退见 [香港服务器与 Tailscale 部署](docs/operations/hongkong-tailscale.md)：在本机构建 `linux/amd64` 镜像，传输后更新 `.env` 的 `SITE_IMAGE` 并只重建 `web` 容器。部署前先确认服务器磁盘与内存余量（主机仅 800 MiB 内存）。
 - 本机 Docker 只用于临时测试，不再作为验收入口；任务结束后可整体删除本机测试容器与镜像。不要把宿主机 Vite 预览或本机容器画面当作线上部署结果。
 - 不直接使用 `sh ops/site.sh deploy`：该分支包含 `--remove-orphans` 和旧镜像清理步骤。服务器上不得执行 `down`、`prune` 或批量镜像清理，同机还有其他服务。

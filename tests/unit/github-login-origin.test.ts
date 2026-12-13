@@ -13,14 +13,14 @@ afterEach(() => vi.unstubAllEnvs());
 it('starts GitHub login on the current private origin', async () => {
   vi.stubEnv('SESSION_SECRET', 'github-login-origin-test-secret-at-least-32');
   vi.stubEnv('PUBLIC_SITE_URL', 'https://site.example:80');
-  vi.stubEnv('PRIVATE_SITE_ORIGINS', 'http://100.127.175.51:5180');
+  vi.stubEnv('PRIVATE_SITE_ORIGINS', 'http://100.64.0.10:5180');
   vi.stubEnv('TAILSCALE_HTTP', 'true');
   vi.stubEnv('GITHUB_CLIENT_ID', 'id');
   vi.stubEnv('GITHUB_CLIENT_SECRET', 'secret');
   vi.stubEnv('GITHUB_OWNER_ID', '1');
   const cookies = { set: vi.fn() };
   const event = {
-    url: new URL('http://100.127.175.51:5180/auth/github?next=%2Fworkspace'),
+    url: new URL('http://100.64.0.10:5180/auth/github?next=%2Fworkspace'),
     cookies,
     getClientAddress: () => '100.100.1.1'
   } as unknown as Parameters<typeof GET>[0];

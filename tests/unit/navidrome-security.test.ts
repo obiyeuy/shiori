@@ -89,7 +89,7 @@ describe('music upstream credentials', () => {
   });
   it.each([
     '',
-    'http://49.233.199.110:4533',
+    'http://203.0.113.10:4533',
     'http://127.0.0.1.attacker.invalid',
     'ftp://music.invalid',
     'not-a-url',
@@ -110,7 +110,7 @@ describe('music upstream credentials', () => {
   it.each(['', 'false', '1', 'TRUE'])(
     'does not mistake the insecure HTTP option %j for explicit true',
     async (option) => {
-      musicEnv.NAVIDROME_URL = 'http://49.233.199.110:4533';
+      musicEnv.NAVIDROME_URL = 'http://203.0.113.10:4533';
       musicEnv.NAVIDROME_ALLOW_INSECURE_HTTP = option;
       let networkRequests = 0;
       vi.stubGlobal('fetch', async () => {
@@ -137,7 +137,7 @@ describe('music upstream credentials', () => {
     }
   );
   it('allows a public HTTP upstream only after explicit opt-in', async () => {
-    musicEnv.NAVIDROME_URL = 'http://49.233.199.110:4533';
+    musicEnv.NAVIDROME_URL = 'http://203.0.113.10:4533';
     musicEnv.NAVIDROME_ALLOW_INSECURE_HTTP = 'true';
     vi.stubGlobal('fetch', async () => Response.json(playlistBody));
     expect(await listSongs()).toEqual([]);

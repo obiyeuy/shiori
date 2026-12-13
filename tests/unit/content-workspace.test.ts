@@ -30,6 +30,12 @@ it('combines immutable content statistics, private clipping counts and file stat
   const root = await fixture(),
     statusRoot = resolve(root, 'status');
   vi.stubEnv('BACKUP_STATUS_ROOT', statusRoot);
+  vi.stubEnv(
+    'PUBLIC_SERVICES_JSON',
+    JSON.stringify([
+      { name: 'Termix', description: '服务入口、运行状态和备份统一在 Termix 管理。', url: 'http://100.64.0.10:8080/' }
+    ])
+  );
   const now = new Date('2026-12-12T00:00:00Z');
   await writeStatus(statusRoot, 'content-sync', {
     state: 'success',
@@ -48,5 +54,5 @@ it('combines immutable content statistics, private clipping counts and file stat
   expect(overview.contentSync.state).toBe('success');
   expect(overview.contentWarnings).toEqual([]);
   expect(overview.contentLoadedAt).toBeTruthy();
-  expect(overview.services[0]).toMatchObject({ name: 'Termix', url: 'http://100.127.175.51:8080/' });
+  expect(overview.services[0]).toMatchObject({ name: 'Termix', url: 'http://100.64.0.10:8080/' });
 });

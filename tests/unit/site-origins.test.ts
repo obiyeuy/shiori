@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isPrivateOrigin, isTrustedOrigin, parseRuntimeConfig } from '../../src/lib/server/config.js';
 import { handle } from '../../src/hooks.server.js';
 const PUBLIC = 'https://site.example:80';
-const PRIVATE = 'http://100.127.175.51:5180';
+const PRIVATE = 'http://100.64.0.10:5180';
 const base = { SESSION_SECRET: 'private-origin-test-secret-at-least-32', PUBLIC_SITE_URL: PUBLIC };
 afterEach(() => vi.unstubAllEnvs());
 describe('private origin configuration', () => {
