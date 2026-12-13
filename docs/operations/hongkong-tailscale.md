@@ -11,6 +11,7 @@
   - 私有：`http://100.92.96.6:5180`，只绑定 tailnet 地址。
 - 私有区：`/workspace`、`/clippings`、`/clippings-assets`、`/login`、`/logout`、`/auth/*` 只在 `PRIVATE_SITE_ORIGINS`（即 Tailscale 入口）可用，公网入口一律返回 `404`；进入后仍需站长登录。
 - 音乐：`NAVIDROME_URL` 经 Tailscale 调用腾讯云上的 Navidrome。
+- Termix：`hw-hongkong` 主机的 Web UI 端点“个人站”指向 `http://100.92.96.6:5180/`，在 Termix 标签页内嵌打开。`.env` 的 `FRAME_ANCESTORS=http://100.127.175.51:8080` 只允许 Termix 嵌入公开页面；登录、工作台与收藏仍禁止嵌入，需在新窗口打开。
 
 ## 状态与配置
 
@@ -27,7 +28,7 @@
 
 1. 本机：`docker buildx build --platform linux/amd64 -t personal-site:<tag> --load .`
 2. 传输：`docker save personal-site:<tag> | gzip -1 | ssh hw-hongkong docker load`
-3. 服务器：修改 `/opt/personal-site/.env` 的 `SITE_IMAGE`，执行 `cd /opt/personal-site && docker compose up -d web`，确认容器 `healthy`，两个入口返回 `200`。
+3. 服务器：如仓库中的 `ops/compose/production.compose.yaml` 有变化，先同步到 `/opt/personal-site/compose.yaml`；再修改 `/opt/personal-site/.env` 的 `SITE_IMAGE`，执行 `cd /opt/personal-site && docker compose up -d web`，确认容器 `healthy`，两个入口返回 `200`。
 4. 回退：把 `SITE_IMAGE` 改回上一版标签再执行第 3 步。服务器上保留上一版镜像，确认新版稳定后再删除更旧的版本。
 
 不要在服务器上执行 `docker compose down`、`prune` 或批量镜像清理；同机还有青龙等其他服务。
@@ -37,3 +38,5 @@
 2026-12-13 首次上线：镜像 `personal-site:no-db-20261213`（`linux/amd64`，代码提交 `b4708b6` 与 `126a402`，镜像 ID `sha256:c1ddc352192ccf0ad6e4d849b2aeaa7073897a3fd2627f2c667eea69b6c353a4`），内容提交 `a7b337e`（公开 2 篇、草稿 18 篇、收藏 4 篇、图片 35 张，校验通过）。运行内存约 87 MiB。Tailscale 入口桌面端（1384×900）与移动端（375×812）对 `/`、`/articles`、两篇长文、`/services`、`/search`、`/login`、404 页实测：字体违规、横向溢出、破图、失败请求与公网私有链接均为 0；控制台错误为 0（404 页主文档除外）。公网入口的私有路径均返回 `404`。网关修改前的 Caddyfile 回退副本已在验收通过后删除。
 
 2026-12-13 腾讯云下线：经授权删除 `tx-vm` 上的 `personal-site-web`、`personal-site-db` 容器、`personal-site-db` 数据卷、`personal-site:*` 镜像与 `/opt/personal-site`（含旧内容 Git 仓库与回退材料，未下载到本机）；网关 Caddyfile 移除个人站的 `:15180` 监听配置与两个站点块，`service-ip-port80` 的 haproxy 移除 TLS 转发（HTTP 证书校验转发保留）；Termix 备份配置移除 `personal-site` 服务，Windows Restic 仓库中已有的历史保存点保留不动。同机其他服务（Termix、Navidrome、Immich、order-aggregator 等）运行正常，香港站经 Tailscale 调用 Navidrome 返回 `200`。公网 `8443` 需在华为云安全组放行入方向 TCP 后才能从外部访问。
+
+2026-12-13 Termix 嵌入：从 `main` 的 `9c71fa7` 构建并部署 `personal-site:main-9c71fa7`（镜像 ID `sha256:86752c9d5b8ee83d9946999ff94249fc566ccf0a302e9a2f204cd71ff79a5494`），同步新版 Compose 并设置 `FRAME_ANCESTORS`。Tailscale 入口实测：`/`、`/articles` 返回 `frame-ancestors http://100.127.175.51:8080` 且无 `X-Frame-Options`；`/login` 仍为 `frame-ancestors 'none'` 与 `X-Frame-Options: DENY`，`/workspace` 仍为 `DENY`。上一版 `personal-site:no-db-20261213` 保留在服务器上用于回退。
