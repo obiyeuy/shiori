@@ -8,9 +8,12 @@ const root = resolve(
 );
 await mkdir(root, { recursive: true, mode: 0o700 });
 await mkdir(resolve(root, 'tmp'), { mode: 0o700 });
+// Chromium's singleton socket path must stay under ~107 bytes; deep checkouts (CI) can point
+// temporary files at a shorter directory with VERIFY_TMPDIR.
+const tmpDir = process.env.VERIFY_TMPDIR ? resolve(process.env.VERIFY_TMPDIR) : resolve(root, 'tmp');
 const env = {
   ...process.env,
-  TMPDIR: resolve(root, 'tmp'),
+  TMPDIR: tmpDir,
   SITE_VERIFY_ROOT: root,
   NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${resolve('scripts/retain-generated.cjs')}`]
     .filter(Boolean)

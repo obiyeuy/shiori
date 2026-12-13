@@ -28,6 +28,8 @@ jobs:
         run: pnpm exec svelte-kit sync
       - name: Types, unit tests and production build
         run: node scripts/verify-retained.mjs --tests tests/unit --build
+        env:
+          VERIFY_TMPDIR: ${{ runner.temp }}
       - run: pnpm lint
       - run: pnpm format:check
       - uses: actions/upload-artifact@v4
