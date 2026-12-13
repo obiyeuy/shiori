@@ -1,6 +1,7 @@
 import { error, type Handle } from '@sveltejs/kit';
 import { isPrivateOrigin, runtimeConfigFromEnv } from './lib/server/config.js';
 import { resolveSession } from './lib/server/auth/service.js';
+import { allowFraming } from './lib/server/frame-ancestors.js';
 import { verifyCsrf, signSession, sessionCookieOptions } from './lib/server/auth/session.js';
 // Page CSP (including frame-ancestors) comes from kit.csp in svelte.config.js.
 // X-Frame-Options still covers non-HTML responses and older browsers.
@@ -46,7 +47,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   const privateOrigin = isPrivateOrigin(config, event.url.origin);
   if ((privatePath || authPath) && !privateOrigin)
     return new Response('Not Found', { status: 404, headers: privateHeaders });
-  if (!privateOrigin) return applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:');
+  if (!privateOrigin)
+    return allowFraming(
+      applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:'),
+      config.frameAncestors
+    );
   if (
     (privatePath || authPath) &&
     !['GET', 'HEAD', 'OPTIONS'].includes(event.request.method) &&
@@ -85,7 +90,10 @@ export const handle: Handle = async ({ event, resolve }) => {
     return new Response('请先登录', { status: 401, headers: privateHeaders });
   }
   if (!privatePath && !authPath)
-    return applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:');
+    return allowFraming(
+      applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:'),
+      config.frameAncestors
+    );
   // Includes route-level redirects/errors; setHeaders alone does not cover early failures.
   return applyHeaders(await resolve(event), privateHeaders, event.url.protocol === 'https:');
 };

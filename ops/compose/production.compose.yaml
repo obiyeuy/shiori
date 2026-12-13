@@ -11,6 +11,8 @@ x-application-environment: &application
   TAILSCALE_HTTP: ${TAILSCALE_HTTP:-false}
   # Additional public entrances; private routes use PRIVATE_SITE_ORIGINS.
   EXTRA_SITE_ORIGINS: ${EXTRA_SITE_ORIGINS:-}
+  # Origins allowed to embed public pages, e.g. the Termix dashboard (comma-separated).
+  FRAME_ANCESTORS: ${FRAME_ANCESTORS:-}
   BACKUP_STATUS_ROOT: /data/status
   BODY_SIZE_LIMIT: 110M
   NODE_OPTIONS: ${SITE_NODE_OPTIONS:---max-old-space-size=256}
