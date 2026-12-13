@@ -19,10 +19,10 @@ describe('frame ancestors', () => {
   });
 
   it('allows only the configured origins to frame public pages', () => {
-    const response = allowFraming(page(), ['http://100.127.175.51:8080']);
+    const response = allowFraming(page(), ['http://100.64.0.10:8080']);
     expect(response.headers.has('x-frame-options')).toBe(false);
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'self'; frame-ancestors http://100.127.175.51:8080; base-uri 'self'"
+      "default-src 'self'; frame-ancestors http://100.64.0.10:8080; base-uri 'self'"
     );
   });
 
@@ -35,9 +35,9 @@ describe('frame ancestors', () => {
     };
     expect(parseRuntimeConfig({ ...base }).frameAncestors).toEqual([]);
     expect(
-      parseRuntimeConfig({ ...base, FRAME_ANCESTORS: 'http://100.127.175.51:8080, http://100.127.175.51:8080' })
+      parseRuntimeConfig({ ...base, FRAME_ANCESTORS: 'http://100.64.0.10:8080, http://100.64.0.10:8080' })
         .frameAncestors
-    ).toEqual(['http://100.127.175.51:8080']);
+    ).toEqual(['http://100.64.0.10:8080']);
     expect(() => parseRuntimeConfig({ ...base, FRAME_ANCESTORS: 'http://evil.example' })).toThrow();
     expect(() => parseRuntimeConfig({ ...base, FRAME_ANCESTORS: "'self'; script-src *" })).toThrow();
   });

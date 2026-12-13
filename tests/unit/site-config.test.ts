@@ -4,7 +4,10 @@ import { publicGiscusConfig } from '../../src/lib/server/giscus.js';
 import { readServices } from '../../src/lib/server/public-services.js';
 import { readThemeStudioFile, readThemeStudio } from '../../src/lib/server/workspace/themes.js';
 import { DEFAULT_THEME_STUDIO_CONFIG } from '../../src/lib/theme/packs.js';
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 it('reads the packaged identity, banner, comments and service gateway', () => {
   expect(siteIdentity()).toMatchObject({
     siteName: '个人综合站',
@@ -17,8 +20,15 @@ it('reads the packaged identity, banner, comments and service gateway', () => {
     repoId: 'R_kgDOUyDoJA',
     categoryId: 'DIC_kwDOUyDoJM4DHgJl'
   });
+  expect(readServices()).toEqual([]);
+  vi.stubEnv(
+    'PUBLIC_SERVICES_JSON',
+    JSON.stringify([
+      { name: 'Termix', description: '服务入口、运行状态和备份统一在 Termix 管理。', url: 'http://100.64.0.10:8080/' }
+    ])
+  );
   expect(readServices()).toEqual([
-    { name: 'Termix', description: '服务入口、运行状态和备份统一在 Termix 管理。', url: 'http://100.127.175.51:8080/' }
+    { name: 'Termix', description: '服务入口、运行状态和备份统一在 Termix 管理。', url: 'http://100.64.0.10:8080/' }
   ]);
   expect(readThemeStudioFile()).toEqual({ config: DEFAULT_THEME_STUDIO_CONFIG, publicTheme: defaultPublicTheme });
   expect(readThemeStudio().activeWorkspacePack.id).toBe(DEFAULT_THEME_STUDIO_CONFIG.activeWorkspaceThemeId);

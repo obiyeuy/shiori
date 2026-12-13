@@ -7,7 +7,7 @@ const termix = {
   id: 'f0e32774-665c-4acd-8c03-cda106aee519',
   public_name: 'Termix',
   public_description: '服务入口、运行状态和备份统一在 Termix 管理。',
-  public_url: 'http://100.127.175.51:8080/',
+  public_url: 'http://100.64.0.10:8080/',
   public_category: '运维',
   status: 'unchecked',
   status_updated_at: new Date('2026-11-25T00:00:00Z')
@@ -31,7 +31,7 @@ describe('Termix service gateway', () => {
     const view = render(ServicesPage, { data });
     const links = view.querySelectorAll<HTMLAnchorElement>('a.service-card');
     expect(links).toHaveLength(1);
-    expect(links[0].href).toBe('http://100.127.175.51:8080/');
+    expect(links[0].href).toBe('http://100.64.0.10:8080/');
     expect(links[0].getAttribute('target')).toBe('_blank');
     expect(links[0].relList.contains('noopener')).toBe(true);
     expect(links[0].relList.contains('noreferrer')).toBe(true);

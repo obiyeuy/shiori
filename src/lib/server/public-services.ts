@@ -11,7 +11,17 @@ export const serviceLinksSchema = z.array(
     })
   })
 );
-export function readServices(value: unknown = services) {
+function configuredServices(): unknown {
+  const raw = process.env.PUBLIC_SERVICES_JSON?.trim();
+  if (!raw) return services;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    console.warn('[config] Invalid PUBLIC_SERVICES_JSON; using an empty list');
+    return [];
+  }
+}
+export function readServices(value: unknown = configuredServices()) {
   const parsed = serviceLinksSchema.safeParse(value);
   if (!parsed.success) console.warn('[config] Invalid service links; using an empty list');
   return parsed.success ? parsed.data : [];
