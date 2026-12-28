@@ -1,3 +1,4 @@
+import { RANDOM_PLAYLIST_ID, randomPlaylist, validPlaylistId, type PlaylistSummary } from '../music/types';
 export type Track = {
   id: string;
   title: string;
@@ -8,7 +9,9 @@ export type Track = {
   coverUrl?: string;
 };
 export type MusicState = { track: Track; progress: number; volume: number };
+export type MusicPreferences = { playlistId: string; volume: number };
 export const MUSIC_STORAGE_KEY = 'personal-site:music:v1';
+export const MUSIC_PREFERENCES_KEY = 'personal-site:music:preferences:v1';
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -57,6 +60,46 @@ export function parsePlaylistResponse(raw: unknown): Track[] {
     tracks.push(track);
   }
   return tracks;
+}
+export function parsePlaylistsResponse(raw: unknown): PlaylistSummary[] {
+  const list = record(raw)?.playlists;
+  if (!Array.isArray(list)) throw new Error('音乐服务返回了无效的歌单列表');
+  const result: PlaylistSummary[] = [randomPlaylist];
+  const seen = new Set([RANDOM_PLAYLIST_ID]);
+  for (const entry of list) {
+    const value = record(entry);
+    if (
+      !value ||
+      !validPlaylistId(value.id) ||
+      seen.has(value.id) ||
+      typeof value.name !== 'string' ||
+      !value.name.trim() ||
+      value.name.length > 200
+    )
+      continue;
+    seen.add(value.id);
+    result.push({
+      id: value.id,
+      name: value.name.trim(),
+      ...(Number.isSafeInteger(value.songCount) && Number(value.songCount) >= 0
+        ? { songCount: Number(value.songCount) }
+        : {})
+    });
+  }
+  return result;
+}
+export function readMusicPreferences(raw: string | null): MusicPreferences {
+  const defaults = { playlistId: RANDOM_PLAYLIST_ID, volume: 1 };
+  try {
+    const value = record(JSON.parse(raw ?? 'null'));
+    return {
+      playlistId: validPlaylistId(value?.playlistId) ? value.playlistId : RANDOM_PLAYLIST_ID,
+      volume:
+        typeof value?.volume === 'number' && Number.isFinite(value.volume) ? Math.min(1, Math.max(0, value.volume)) : 1
+    };
+  } catch {
+    return defaults;
+  }
 }
 export function filterTracks(tracks: Track[], query: string) {
   const term = query.trim().toLocaleLowerCase();

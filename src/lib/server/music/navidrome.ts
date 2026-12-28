@@ -1,7 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { env } from '$env/dynamic/private';
 import { fetchStreamResponse } from './stream.js';
-import { MusicServiceError, parseRandomSongsResponse, type TrackSummary } from './playlist.js';
+import {
+  MusicServiceError,
+  parseRandomSongsResponse,
+  parsePublicPlaylistsResponse,
+  parseSavedPlaylistResponse,
+  type TrackSummary
+} from './playlist.js';
+import { validPlaylistId, type PlaylistSummary } from '../../music/types.js';
 export { MusicServiceError, parseRandomSongsResponse, type TrackSummary } from './playlist.js';
 
 const audioTypes = new Set([
@@ -105,6 +112,15 @@ async function call(method: string, params: Record<string, string> = {}): Promis
 
 export async function listSongs(): Promise<TrackSummary[]> {
   return parseRandomSongsResponse(await call('getRandomSongs', { size: '200' }));
+}
+
+export async function listPublicPlaylists(): Promise<PlaylistSummary[]> {
+  return parsePublicPlaylistsResponse(await call('getPlaylists'));
+}
+
+export async function playlistSongs(id: string): Promise<TrackSummary[]> {
+  if (!validPlaylistId(id)) throw new MusicServiceError('unavailable');
+  return parseSavedPlaylistResponse(await call('getPlaylist', { id }), id);
 }
 
 export async function streamSong(id: string, request: Request): Promise<Response> {

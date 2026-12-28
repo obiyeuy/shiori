@@ -2,18 +2,23 @@
   import { onMount, tick } from 'svelte';
   import { onElementError } from '$lib/actions/media-events';
   import { afterNavigate } from '$app/navigation';
+  import { RANDOM_PLAYLIST_ID, randomPlaylist, type PlaylistSummary } from '$lib/music/types';
+  import Select from '$lib/components/ui/Select.svelte';
   import {
     filterTracks,
     formatTime,
     parsePlaylistResponse,
+    parsePlaylistsResponse,
     playlistFailureMessage,
     readMusicState,
+    readMusicPreferences,
     MUSIC_STORAGE_KEY,
+    MUSIC_PREFERENCES_KEY,
     type Track
   } from '$lib/client/music';
   import NavIcon from './NavIcon.svelte';
   let tracks = $state<Track[]>([]),
-    index = $state(0),
+    current = $state<Track>(),
     audio = $state<HTMLAudioElement>(),
     dialog = $state<HTMLDialogElement>(),
     sourceId = $state<string | null>(null);
@@ -36,13 +41,22 @@
     playbackGeneration = 0,
     activePlaybackGeneration = 0;
   let playlistError = $state('');
+  let playlists = $state<PlaylistSummary[]>([randomPlaylist]);
+  let playlistId = $state(RANDOM_PLAYLIST_ID);
+  let playlistChoice = $state(RANDOM_PLAYLIST_ID);
+  let catalogError = $state('');
+  let requestGeneration = 0;
+  let queueRequest: AbortController | undefined;
+  let failedPlaylistId: string | undefined;
   const displayError = $derived(error || playlistError);
-  const current = $derived(tracks[index]);
+  const index = $derived(tracks.findIndex((track) => track.id === current?.id));
   const filtered = $derived(filterTracks(tracks, query));
   const total = $derived(duration || current?.duration || 0);
   function persist() {
-    if (!ready || !current) return;
+    if (!ready) return;
     try {
+      localStorage.setItem(MUSIC_PREFERENCES_KEY, JSON.stringify({ playlistId, volume }));
+      if (!current) return;
       const currentTime =
         pendingSeek > 0
           ? pendingSeek
@@ -54,29 +68,39 @@
       /* Storage may be unavailable. */
     }
   }
-  async function load() {
+  async function load(id = playlistId) {
+    const generation = ++requestGeneration;
+    queueRequest?.abort();
+    queueRequest = new AbortController();
+    playlistChoice = id;
     loading = true;
     playlistError = '';
     try {
-      const response = await fetch('/api/music/playlist');
+      const response = await fetch(
+        id === RANDOM_PLAYLIST_ID ? '/api/music/playlist' : `/api/music/playlist?id=${encodeURIComponent(id)}`,
+        { signal: queueRequest.signal }
+      );
       const body: unknown = await response.json();
       if (!response.ok) throw new Error(playlistFailureMessage(body));
       const incoming = parsePlaylistResponse(body);
-      const selected = current;
-      if (selected && !incoming.some((track) => track.id === selected.id)) incoming.unshift(selected);
+      if (generation !== requestGeneration) return false;
       tracks = incoming;
-      index = selected
-        ? Math.max(
-            0,
-            tracks.findIndex((track) => track.id === selected.id)
-          )
-        : 0;
+      // Selecting a queue keeps the current audio element and playback position intact.
+      current ??= incoming[0];
+      playlistId = id;
+      playlistChoice = id;
+      failedPlaylistId = undefined;
+      query = '';
+      persist();
       return true;
     } catch (e) {
+      if (generation !== requestGeneration) return false;
+      playlistChoice = playlistId;
+      failedPlaylistId = id;
       playlistError = e instanceof Error ? playlistFailureMessage({ error: e.message }) : '音乐服务暂不可用';
       return false;
     } finally {
-      loading = false;
+      if (generation === requestGeneration) loading = false;
     }
   }
   async function playCurrent() {
@@ -118,7 +142,7 @@
     duration = 0;
     error = '';
     buffering = false;
-    index = nextIndex;
+    current = tracks[nextIndex];
     sourceId = null;
     if (audio) audio.currentTime = 0;
     await tick();
@@ -129,7 +153,7 @@
     if (tracks.length) void choose((index + 1) % tracks.length);
   }
   function previous() {
-    if (tracks.length) void choose((index - 1 + tracks.length) % tracks.length);
+    if (tracks.length) void choose(index < 0 ? tracks.length - 1 : (index - 1 + tracks.length) % tracks.length);
   }
   function metadata() {
     duration = Number.isFinite(audio?.duration) ? audio!.duration : (current?.duration ?? 0);
@@ -182,7 +206,23 @@
       sourceId = null;
       await tick();
       await playCurrent();
-    } else await load();
+    } else {
+      await load(failedPlaylistId ?? playlistId);
+      if (catalogError) await loadCatalog();
+    }
+  }
+  async function loadCatalog() {
+    try {
+      const response = await fetch('/api/music/playlists');
+      const body: unknown = await response.json();
+      if (!response.ok) throw new Error(playlistFailureMessage(body));
+      playlists = parsePlaylistsResponse(body);
+      catalogError = '';
+      return true;
+    } catch {
+      catalogError = '歌单暂不可用，仍可尝试随心听。';
+      return false;
+    }
   }
   function audioError() {
     if (activePlaybackGeneration !== playbackGeneration || sourceId !== current?.id) return;
@@ -211,25 +251,36 @@
   });
   onMount(() => {
     let saved = null;
+    let preferredId = RANDOM_PLAYLIST_ID;
     try {
       saved = readMusicState(localStorage.getItem(MUSIC_STORAGE_KEY));
+      const rawPreferences = localStorage.getItem(MUSIC_PREFERENCES_KEY);
+      const preferences = readMusicPreferences(rawPreferences);
+      preferredId = preferences.playlistId;
+      volume = rawPreferences ? preferences.volume : (saved?.volume ?? 1);
     } catch {
       /* Continue without saved state. */
     }
     if (saved) {
       pendingSeek = saved.progress;
       progress = saved.progress;
-      volume = saved.volume;
-      tracks = [saved.track];
+      current = saved.track;
     }
     ready = true;
-    void load();
+    void (async () => {
+      await loadCatalog();
+      const id = playlists.some((item) => item.id === preferredId) ? preferredId : RANDOM_PLAYLIST_ID;
+      const loaded = await load(id);
+      if (!loaded && id !== RANDOM_PLAYLIST_ID) await load(RANDOM_PLAYLIST_ID);
+    })();
     const externalOpen = () => void open();
     window.addEventListener('music:open', externalOpen);
     window.addEventListener('pagehide', persist);
     return () => {
       persist();
       ready = false;
+      requestGeneration++;
+      queueRequest?.abort();
       window.removeEventListener('music:open', externalOpen);
       window.removeEventListener('pagehide', persist);
     };
@@ -338,6 +389,27 @@
       >歌曲列表 <span>{tracks.length}</span></button
     >
   </div>
+  <div class="playlist-picker">
+    <label for="music-playlist">选择歌单</label>
+    <Select
+      id="music-playlist"
+      value={playlistChoice}
+      aria-label="选择歌单"
+      onchange={(event) => void load(event.currentTarget.value)}
+    >
+      {#each playlists as playlist (playlist.id)}<option value={playlist.id}
+          >{playlist.name}{playlist.songCount !== undefined ? ` · ${playlist.songCount} 首` : ''}</option
+        >{/each}
+    </Select>
+    {#if catalogError}<p class="playlist-hint" role="status">
+        {catalogError} <button type="button" onclick={() => void loadCatalog()}>重试歌单</button>
+      </p>{/if}
+    {#if loading}<p class="playlist-hint" role="status">正在切换歌单…</p>{:else if current && index < 0}<p
+        class="playlist-hint"
+      >
+        当前曲目继续播放，下一首进入所选歌单。
+      </p>{/if}
+  </div>
   {#if view === 'now'}
     <div class="now-playing">
       {@render artwork(current, true)}
@@ -424,6 +496,33 @@
 </dialog>
 
 <style>
+  .playlist-picker {
+    display: grid;
+    gap: 6px;
+    padding: 0 24px 14px;
+    min-width: 0;
+  }
+  .playlist-picker label {
+    font: 0.8rem/1.5 var(--font-display);
+    margin: 0;
+    color: var(--muted);
+  }
+  .playlist-picker :global(select) {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    font-family: var(--font-display);
+  }
+  .playlist-hint {
+    margin: 0;
+    font: 0.75rem/1.5 var(--font-display);
+    color: var(--muted);
+  }
+  .playlist-hint button {
+    font: inherit;
+    color: var(--focus);
+    min-height: 44px;
+  }
   .music-player,
   .player-dialog {
     font-family: var(--font-display);

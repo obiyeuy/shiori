@@ -27,3 +27,13 @@ NAVIDROME_ALLOW_INSECURE_HTTP=true
 代理只接受明确列出的常见音频 MIME 和 JPEG、PNG、GIF、WebP、AVIF 栅格封面。HTML、SVG、未知类型、缺少 Content-Type 和通用二进制类型均拒绝。上游应返回与实际文件匹配的媒体类型；音频类型不合规时显示“曲目暂不可播放”，封面类型不合规时返回空 404。成功的媒体响应均设置 `nosniff` 和含 `sandbox` 的 CSP，避免作为同源主动内容运行；仍保留音频 Range、分段响应和流式取消。
 
 本机 Compose 从 `.local/site.env` 注入上述变量，生产 Compose 同样透传这些配置，公网 HTTP 例外默认关闭。修改后按 [本机环境定位](local-environment.md) 的顺序先验证源码，再构建和更新 `web` 服务，最后核对 healthcheck、HTTP 与浏览器播放效果。不要输出解析后的完整 Compose 配置或带认证参数的上游 URL。
+
+## 多歌单切换
+
+播放器通过本站 `/api/music/playlists` 获取歌单摘要，通过 `/api/music/playlist?id=<歌单编号>` 读取所选歌单。上游使用 [getPlaylists](https://opensubsonic.github.io/docs/endpoints/getplaylists/) 与 [getPlaylist](https://opensubsonic.github.io/docs/endpoints/getplaylist/)，不向浏览器传递上游地址、认证参数、歌单所有者或文件路径。
+
+仅展示 Navidrome 中明确标记 `public: true` 的歌单，私有歌单不能通过手填编号访问。`music-center` 同步的智能歌单也需在 Navidrome 设置为公开，并允许站点专用账号读取。无需在个人站维护第二份歌曲清单；同步后随缓存更新自动可见。单独获取歌单内容时再次检查公开标记。
+
+歌单列表与每份待播队列在进程内缓存 5 分钟，同一请求合并，最多保留 32 份队列；浏览器成功接口响应最多缓存 1 分钟，上游错误不缓存。接口错误仅返回固定中文提示。歌单服务失败时仍可尝试原有“随心听”，切换失败保留原队列和当前播放。切换成功只更换待播队列，正在播放的曲目继续播放，下一首进入新队列；空歌单不打断当前音频。
+
+浏览器分别保存上次歌单、音量和原有曲目进度。存储不可用时保持本次会话可用；刷新后不会自动播放。已经删除或转为私有的偏好歌单会回退到“随心听”。
