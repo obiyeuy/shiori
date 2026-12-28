@@ -285,7 +285,8 @@ describe('memory search ranking and snippets', () => {
     const store = new ContentStore(root);
     const result = await searchPublic({ q: 'ALPHA beta' }, store);
     expect(result.items.map((item) => item.slug)).toEqual(['title', 'tag', 'summary', 'details', 'body']);
-    expect(result.items[0].snippet).toContain('<mark>Beta</mark>');
+    expect(result.items[0].snippet).toContain('Beta');
+    expect(result.items[0].snippet).not.toContain('<mark>');
     expect(result.items[0].snippet).not.toContain('<script>');
     expect((await searchPublic({ q: 'alpha', tag: ['alpha'] }, store)).items.map((item) => item.slug)).toEqual(['tag']);
     expect((await searchPublic({ q: '' }, store)).total).toBe(0);

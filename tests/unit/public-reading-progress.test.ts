@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { subscribeReadingProgress } from '../../src/lib/components/public/reading-progress';
+import { activeHeading, subscribeReadingProgress } from '../../src/lib/components/public/reading-progress';
 
 type Listener = (event: Event) => void;
 
@@ -7,8 +7,12 @@ describe('shared reading progress subscription', () => {
   const listeners = new Map<string, Set<Listener>>();
   const frames = new Map<number, FrameRequestCallback>();
   let frameId = 0;
-  const body = { getBoundingClientRect: () => ({ top: 0, bottom: 1000 }) };
-  const documentStub = { getElementById: (id: string) => (id === 'reading-body' ? body : null) };
+  const body = { getBoundingClientRect: () => ({ top: 0, bottom: 1000 }), querySelectorAll: () => [] };
+  const documentStub = {
+    getElementById: (id: string) => (id === 'reading-body' ? body : null),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn()
+  };
   const visibleHost = () => ({ isConnected: true, getClientRects: () => [{}] });
   const hiddenHost = () => ({ isConnected: true, getClientRects: () => [] });
 
@@ -64,4 +68,16 @@ describe('shared reading progress subscription', () => {
     expect(listeners.get('scroll')?.size).toBe(0);
     expect(listeners.get('resize')?.size).toBe(0);
   });
+});
+
+it('selects the section at the reading line including before the first and after the last heading', () => {
+  expect(activeHeading([], 200)).toBeNull();
+  const headings = [
+    { id: '入门', top: -20 },
+    { id: '重复-2', top: 180 },
+    { id: '结束', top: 500 }
+  ];
+  expect(activeHeading(headings, -100)).toBe('入门');
+  expect(activeHeading(headings, 200)).toBe('重复-2');
+  expect(activeHeading(headings, 600)).toBe('结束');
 });

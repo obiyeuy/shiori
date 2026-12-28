@@ -100,6 +100,9 @@
       icon.setAttribute('aria-hidden', 'true');
       icon.innerHTML = icons.copy;
       copy.append(icon);
+      const copyLabel = document.createElement('span');
+      copyLabel.textContent = '复制';
+      copy.append(copyLabel);
       const status = document.createElement('span');
       status.className = 'code-copy-status';
       status.setAttribute('role', 'status');
@@ -110,11 +113,15 @@
           icon.innerHTML = icons.done;
           copy.dataset.state = 'done';
           copy.title = '已复制';
+          copy.setAttribute('aria-label', '代码已复制');
+          copyLabel.textContent = '已复制';
           status.textContent = '代码已复制';
         } catch {
           icon.innerHTML = icons.error;
           copy.dataset.state = 'error';
           copy.title = '复制失败，请选择代码复制';
+          copy.setAttribute('aria-label', copy.title);
+          copyLabel.textContent = '重试';
           status.textContent = copy.title;
         }
         window.setTimeout(() => {
@@ -122,6 +129,8 @@
             icon.innerHTML = icons.copy;
             delete copy.dataset.state;
             copy.title = '复制代码';
+            copy.setAttribute('aria-label', '复制代码');
+            copyLabel.textContent = '复制';
             status.textContent = '';
           }
         }, 2000);
@@ -230,13 +239,15 @@
     letter-spacing: 0.1em;
   }
   .markdown :global(.code-copy) {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    min-width: 36px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    min-width: 70px;
     height: 36px;
     min-height: 36px;
-    padding: 0;
+    padding: 0 9px;
+    font: 0.75rem/1.5 var(--font-display);
     border: 0;
     border-radius: 7px;
     background: transparent;
@@ -401,7 +412,7 @@
       max-height: 74vh;
     }
     .markdown :global(.code-copy) {
-      width: 44px;
+      width: auto;
       min-width: 44px;
       height: 44px;
       min-height: 44px;

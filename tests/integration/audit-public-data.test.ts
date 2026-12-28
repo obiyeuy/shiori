@@ -79,7 +79,7 @@ it('keeps usable directory URLs in all compact public card projections', async (
   ).not.toHaveProperty('toolUrl');
 });
 
-it('searches authored metadata with explicit summaries and escapes highlighted detail snippets', async () => {
+it('searches authored metadata with explicit summaries and returns plain detail snippets', async () => {
   await fixture.document(
     'projects/detail-description.md',
     {
@@ -133,13 +133,13 @@ it('searches authored metadata with explicit summaries and escapes highlighted d
       .normalize('NFKC')
       .toLowerCase();
     for (const term of q.toLowerCase().split(' ')) expect(snippet).toContain(term);
-    expect(item!.snippet).not.toContain('<script>');
+    expect(item!.snippet).not.toContain('<mark>');
     expect(item).not.toHaveProperty('search_details');
     expect(item).not.toHaveProperty('__search_details');
   }
   const description = await searchPublic({ q: 'DescriptionNeedle' }, fixture.store);
   expect(description.items.map((item) => item.content_id)).toEqual(['note/detail-title', 'project/detail-description']);
-  expect(description.items[1].snippet).toContain('&lt;script&gt;');
+  expect(description.items[1].snippet).toContain('<script>');
   await fixture.document('resources/private.md', { title: '草稿来源', sourceName: 'DraftSourceNeedle', draft: true });
   await fixture.document('tools/detail-unavailable.md', {
     title: '工具条目',

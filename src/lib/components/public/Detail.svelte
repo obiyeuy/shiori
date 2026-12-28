@@ -8,6 +8,7 @@
   import Metadata from './Metadata.svelte';
   import MarkdownPreview from '$lib/components/editor/MarkdownPreview.svelte';
   import ReadingContext from './ReadingContext.svelte';
+  import ReadingProgress from './ReadingProgress.svelte';
   import { decorateHeadings } from './reading-context';
   import { publicHref, publicLabels, publicPaths, type PublicRow } from '$lib/content/public';
   let {
@@ -37,6 +38,7 @@
   type={['article', 'note', 'moment'].includes(item.type) ? 'article' : 'website'}
   image={coverUrl}
 />
+{#if item.type === 'article'}<ReadingProgress contentId={item.content_id} />{/if}
 <main class={`detail-main detail-${item.type}`}>
   <div class="article-topline">
     <a class="back" href={`/${publicPaths[item.type]}`}>← 返回{publicLabels[item.type]}</a><a href="/updates"
@@ -89,7 +91,22 @@
     <ReadingContext mode="outline" html={readingHtml} currentId={item.content_id} {navigation} />
     <div id="reading-body" class="reading-panel"><MarkdownPreview html={readingHtml} /></div>
   </article>
-  <ReadingContext mode="related" html={readingHtml} currentId={item.content_id} {navigation} />
+  {#if item.type === 'article' && (navigation.previous || navigation.next || navigation.series?.previous || navigation.series?.next)}
+    <nav class="article-neighbors" aria-label="上下篇文章">
+      {#each [{ label: '上一篇', item: navigation.series?.previous ?? navigation.previous }, { label: '下一篇', item: navigation.series?.next ?? navigation.next }] as entry}
+        {#if entry.item}<a href={publicHref(entry.item.type, entry.item.slug)}
+            ><span>{entry.label}</span><strong>{entry.item.title || entry.item.summary}</strong></a
+          >{/if}
+      {/each}
+    </nav>
+  {/if}
+  <ReadingContext
+    mode="related"
+    showNearby={item.type !== 'article'}
+    html={readingHtml}
+    currentId={item.content_id}
+    {navigation}
+  />
   {#if item.payload.commentsEnabled === true}{#key JSON.stringify([item.content_id, giscus])}<div class="comments-card">
         <Comments config={giscus} contentId={item.content_id} />
       </div>{/key}{/if}
@@ -219,6 +236,33 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  .article-neighbors {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .article-neighbors a {
+    min-width: 0;
+    display: grid;
+    gap: 7px;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--content-card);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .article-neighbors span {
+    color: var(--muted);
+    font: 0.75rem/1.5 var(--font-display);
+  }
+  .article-neighbors strong {
+    color: var(--text);
+    font: 600 0.9rem/1.5 var(--font-display);
+  }
+  .article-neighbors a:hover strong {
+    color: var(--primary);
+  }
   .content-facts {
     display: grid;
     gap: 10px;
@@ -267,6 +311,9 @@
     }
   }
   @media (max-width: 760px) {
+    .article-neighbors {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .article-sheet {
       padding: 20px 16px;
     }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import PageHeading from '$lib/components/workspace/PageHeading.svelte';
   import Operation from '$lib/components/workspace/Operation.svelte';
+  import ContentHealth from '$lib/components/workspace/ContentHealth.svelte';
   let { data } = $props();
   const streams: Record<(typeof data.records)[number]['key'], { title: string; description: string }> = {
     'content-sync': {
@@ -26,6 +27,7 @@
   <div class="operation-list">
     {#each data.records as record (record.key)}<Operation {...streams[record.key]} status={record.status} />{/each}
   </div>
+  <ContentHealth health={data.contentHealth} />
   <p class="workspace-footnote">
     状态来自任务采集，页面刷新不会触发备份或产生成功记录。备份、回执与恢复由受保护的管理命令执行。
   </p>

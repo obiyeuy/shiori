@@ -128,7 +128,7 @@ export async function discoverCover(document: AssetDocument): Promise<string | u
       if (await assetPath(document, relative)) return relative;
     }
 }
-const MAX_SERVED_IMAGE_BYTES = 25 * 1024 * 1024;
+export const MAX_SERVED_IMAGE_BYTES = 25 * 1024 * 1024;
 const MAX_META_CACHE = 1024;
 const imageMetaCache = new Map<string, { mime: string; etag: string }>();
 const sharpFormatMimes: Record<string, string> = {
