@@ -166,7 +166,7 @@ describe('file content snapshots and queries', () => {
     expect(doc.row.rendered_html).not.toContain('<h1');
     expect(doc.row.rendered_html).toContain('/content-assets/articles/2024-03-02-test/assets/a.png');
     expect(doc.row.payload).toMatchObject({
-      coverUrl: '/content-assets/articles/2024-03-02-test/cover.png',
+      coverUrl: expect.stringMatching(/^\/content-assets\/articles\/2024-03-02-test\/cover\.png\?v=[a-f0-9]{24}$/),
       coverWidth: 24,
       coverHeight: 16
     });

@@ -1,5 +1,6 @@
 <script lang="ts">
   import NavIcon from './NavIcon.svelte';
+  import { sizedImage, imageSrcset } from '$lib/presentation/images';
   import { onMount } from 'svelte';
   import { scenePullState, sceneGesture } from './scene-pull';
   import { shouldTypeHomeTitle, type SceneMode } from './scene-motion';
@@ -66,6 +67,10 @@
   const creditHref = $derived(
     custom ? banner?.source || '/about' : themeBanner ? themeBanner.source || null : 'https://makeine-anime.com/'
   );
+  const imageSrc = $derived(sizedImage(optimizedImage(src, 800), 1600));
+  const srcset = $derived(optimizedSrcset(src) ?? imageSrcset(src));
+  const mobileImage = $derived(mobileSrc ? sizedImage(mobileSrc, 800) : null);
+  const mobileSrcset = $derived(mobileSrc ? (optimizedSrcset(mobileSrc) ?? imageSrcset(mobileSrc)) : null);
   const compact = $derived(mode !== 'home');
   const titleLineOne = Array.from('保持好奇，');
   const titleLineTwoLead = Array.from('让热爱');
@@ -186,6 +191,29 @@
   });
 </script>
 
+<svelte:head>
+  {#if !failed}
+    <link
+      rel="preload"
+      as="image"
+      href={imageSrc}
+      imagesrcset={srcset}
+      imagesizes="100vw"
+      fetchpriority="high"
+      media={mobileSrc ? '(min-width:768px)' : undefined}
+    />
+    {#if mobileImage}<link
+        rel="preload"
+        as="image"
+        href={mobileImage}
+        imagesrcset={mobileSrcset}
+        imagesizes="100vw"
+        fetchpriority="high"
+        media="(max-width:767px)"
+      />{/if}
+  {/if}
+</svelte:head>
+
 <section
   class="scene"
   class:compact
@@ -196,19 +224,20 @@
   aria-label={compact ? sectionLabel || '站点栏目' : '欢迎'}
   style={`--pull-image-scale:${pullState.imageScale};--pull-wave-shift:${pullState.waveShift}px;--pull-copy-shift:${pullState.copyShift}px;--pull-copy-opacity:${pullState.copyOpacity};--pull-note-opacity:${pullState.noteOpacity};--pull-shade-opacity:${pullState.shadeOpacity};--pull-note-shift:${(1 - pullState.noteOpacity) * 14}px`}
 >
-  {#if !failed}<div
-      class="atmosphere"
-      style:background-image={`url("${optimizedImage(src, 180)}")`}
-      aria-hidden="true"
-    ></div>
-    <picture class:custom>
-      {#if mobileSrc}<source media="(max-width:767px)" srcset={mobileSrc} />{/if}
+  {#if !failed}<picture class:custom>
+      {#if mobileSrc}<source
+          media="(max-width:767px)"
+          srcset={mobileSrcset ?? mobileImage ?? undefined}
+          sizes="100vw"
+        />{/if}
       <img
-        src={optimizedImage(src, 800)}
-        srcset={optimizedSrcset(src)}
+        src={imageSrc}
+        {srcset}
         sizes="100vw"
         alt={custom ? '站点场景' : themeBanner?.alt || themeBanner?.credit || '站点场景'}
-        fetchpriority={mode === 'home' ? 'high' : 'auto'}
+        fetchpriority="high"
+        loading="eager"
+        decoding="async"
         width="1590"
         height="2250"
         style:object-position={focus}
@@ -305,19 +334,6 @@
   }
   .scene.detail {
     height: 220px;
-  }
-  .atmosphere {
-    position: absolute;
-    inset: -35px;
-    background-size: cover;
-    background-position: center 25%;
-    filter: blur(24px);
-    opacity: 0.7;
-    transition: opacity 0.6s ease;
-    will-change: opacity;
-  }
-  .scene.is-pulling .atmosphere {
-    transition: none;
   }
   .scene picture {
     position: absolute;
@@ -525,7 +541,6 @@
     .wave {
       animation: none !important;
     }
-    .atmosphere,
     .scene img,
     .scene-copy,
     .shore,

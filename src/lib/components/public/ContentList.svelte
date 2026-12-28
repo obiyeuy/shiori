@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sizedImage, imageSrcset, coverLoading } from '$lib/presentation/images';
   import {
     dateLabel as date,
     coverFor as resolveCover,
@@ -14,11 +15,13 @@
   import type { CardCover } from './demo-content-covers';
   let {
     items,
+    eagerCount = 2,
     variant = 'list',
     fullWidth = false,
     demoCovers = {}
   }: {
     items: (PublicRow | PublicCard)[];
+    eagerCount?: number;
     variant?: 'list' | 'article' | 'featured' | 'projects' | 'moments' | 'notes' | 'home';
     fullWidth?: boolean;
     demoCovers?: Record<string, CardCover>;
@@ -34,7 +37,7 @@
   </div>
 {:else}
   <ul class={`${variant} content-list`} class:home-rail={fullWidth}>
-    {#each items as item (item.version_id)}
+    {#each items as item, index (item.version_id)}
       {@const cover = coverFor(item)}
       <li class:inset-cover={fullWidth && !!cover && !failedCovers[cover.src]}>
         <div class="item-copy">
@@ -68,15 +71,24 @@
         </div>
         {#if cover && !failedCovers[cover.src]}
           <a class="card-visual real-cover" href={publicHref(item.type, item.slug)} tabindex="-1" aria-hidden="true"
-            ><img
-              src={cover.src}
-              style:object-position={cover.position ?? 'center'}
-              alt=""
-              width="224"
-              height="176"
-              loading="lazy"
-              use:onElementError={() => (failedCovers[cover.src] = true)}
-            /></a
+            ><picture>
+              <source
+                media="(max-width:760px)"
+                srcset="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+              />
+              <img
+                src={sizedImage(cover.src, 480)}
+                srcset={imageSrcset(cover.src, [360, 480, 800])}
+                sizes="(max-width:760px) 160px, 224px"
+                decoding="async"
+                style:object-position={cover.position ?? 'center'}
+                alt=""
+                width="224"
+                height="176"
+                loading={coverLoading(index, eagerCount)}
+                use:onElementError={() => (failedCovers[cover.src] = true)}
+              /></picture
+            ></a
           >
         {:else if fullWidth}
           <div class="card-visual type-visual" aria-hidden="true"><ContentIllustration type={item.type} /></div>

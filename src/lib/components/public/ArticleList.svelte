@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sizedImage, imageSrcset, coverLoading } from '$lib/presentation/images';
   import NavIcon from './NavIcon.svelte';
   import { onElementError } from '$lib/actions/media-events';
   import { demoContentCovers } from './demo-content-covers';
@@ -15,21 +16,31 @@
   } from './listing-utils';
   let {
     items,
+    eagerCount = 2,
     demoCovers = demoContentCovers
-  }: { items: ListingItem[]; demoCovers?: Record<string, import('./demo-content-covers').CardCover> } = $props();
+  }: {
+    items: ListingItem[];
+    eagerCount?: number;
+    demoCovers?: Record<string, import('./demo-content-covers').CardCover>;
+  } = $props();
   let failed = $state<Record<string, boolean>>({});
 </script>
 
 <ul class="article-list" aria-label="文章列表">
-  {#each items as item (item.version_id)}
+  {#each items as item, index (item.version_id)}
     {@const cover = coverFor(item, demoCovers)}
     <li class="article-entry">
       <a class="article-link" href={itemHref(item)}>
         {#if cover && !failed[cover.src]}<img
             class="article-cover"
-            src={cover.src}
+            src={sizedImage(cover.src, 480)}
+            srcset={imageSrcset(cover.src, [360, 480, 800])}
+            sizes="(max-width:620px) calc(100vw - 64px), 150px"
+            width="150"
+            height="102"
+            decoding="async"
             alt=""
-            loading="lazy"
+            loading={coverLoading(index, eagerCount)}
             use:onElementError={() => (failed[cover.src] = true)}
           />{/if}
         <span class="article-copy">
