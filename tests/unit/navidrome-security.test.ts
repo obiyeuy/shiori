@@ -134,6 +134,7 @@ describe('music upstream credentials', () => {
       expect(requested?.origin).toBe(new URL(url).origin);
       expect(requested?.pathname).toBe(new URL(url).pathname.replace(/\/$/, '') + '/rest/getRandomSongs');
       expect(requested?.searchParams.get('u')).toBe('test-user');
+      expect(requested?.searchParams.get('size')).toBe('50');
     }
   );
   it('allows a public HTTP upstream only after explicit opt-in', async () => {

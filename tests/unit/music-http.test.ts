@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
 vi.mock('$env/dynamic/private', () => ({
   env: { NAVIDROME_URL: 'https://music.invalid', NAVIDROME_USER: 'test-user', NAVIDROME_PASSWORD: 'test-password' }
 }));
@@ -76,7 +77,13 @@ it('does not serve successful upstream SVG as a same-origin cover', async () => 
   expect(await response.text()).toBe('');
 });
 it('retains the media sandbox through the cover and stream routes', async () => {
-  vi.stubGlobal('fetch', async () => new Response('raster bytes', { headers: { 'content-type': 'image/png' } }));
+  const bitmap = await sharp({ create: { width: 24, height: 24, channels: 3, background: '#fff' } })
+    .png()
+    .toBuffer();
+  vi.stubGlobal(
+    'fetch',
+    async () => new Response(new Uint8Array(bitmap), { headers: { 'content-type': 'image/png' } })
+  );
   const image = await cover({ params: { id: 'a' } } as Parameters<typeof cover>[0]);
   expect(image.headers.get('content-security-policy')).toContain('sandbox');
   vi.stubGlobal('fetch', async () => new Response('audio bytes', { headers: { 'content-type': 'audio/mpeg' } }));

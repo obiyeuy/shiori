@@ -27,6 +27,9 @@ const privateHeaders = {
   ...sharedHeaders
 };
 export const handle: Handle = async ({ event, resolve }) => {
+  // CSS stays discoverable in HTML. Eager module hints otherwise occupy all HTTP/1.1 connections
+  // before the browser can discover the Hero and visible covers. Hydration imports still split by route.
+  const render: typeof resolve = (event) => resolve(event, { preload: () => false });
   let path: string;
   try {
     path = decodeURIComponent(event.url.pathname);
@@ -49,7 +52,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     return new Response('Not Found', { status: 404, headers: privateHeaders });
   if (!privateOrigin)
     return allowFraming(
-      applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:'),
+      applyHeaders(await render(event), sharedHeaders, event.url.protocol === 'https:'),
       config.frameAncestors
     );
   if (
@@ -91,9 +94,9 @@ export const handle: Handle = async ({ event, resolve }) => {
   }
   if (!privatePath && !authPath)
     return allowFraming(
-      applyHeaders(await resolve(event), sharedHeaders, event.url.protocol === 'https:'),
+      applyHeaders(await render(event), sharedHeaders, event.url.protocol === 'https:'),
       config.frameAncestors
     );
   // Includes route-level redirects/errors; setHeaders alone does not cover early failures.
-  return applyHeaders(await resolve(event), privateHeaders, event.url.protocol === 'https:');
+  return applyHeaders(await render(event), privateHeaders, event.url.protocol === 'https:');
 };

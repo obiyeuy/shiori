@@ -107,3 +107,29 @@ describe('playlist switching', () => {
     expect(fallback.querySelector('#music-playlist')?.textContent).toContain('随心听');
   });
 });
+
+it('waits for idle after page load, then fetches the catalog and queue concurrently', async () => {
+  let start: IdleRequestCallback | undefined;
+  vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) => {
+    start = callback;
+    return 17;
+  });
+  vi.stubGlobal('cancelIdleCallback', vi.fn());
+  let catalog: (response: Response) => void = () => {};
+  const fetcher = vi.fn((input: string) =>
+    input.endsWith('/playlists')
+      ? new Promise<Response>((resolve) => {
+          catalog = resolve;
+        })
+      : Promise.resolve(Response.json({ items: [first] }))
+  );
+  vi.stubGlobal('fetch', fetcher);
+  const view = render(MusicPlayer, {});
+  await vi.waitFor(() => expect(start).toBeTypeOf('function'));
+  expect(fetcher).not.toHaveBeenCalled();
+  start!({ didTimeout: false, timeRemaining: () => 50 });
+  await vi.waitFor(() => expect(view.querySelector('.compact-copy strong')?.textContent).toBe('曲目一'));
+  expect(fetcher.mock.calls.map(([input]) => input)).toEqual(['/api/music/playlists', '/api/music/playlist']);
+  catalog(Response.json(list));
+  await vi.waitFor(() => expect(view.querySelector('#music-playlist')?.textContent).toContain('清晨'));
+});

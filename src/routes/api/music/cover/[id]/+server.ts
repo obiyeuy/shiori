@@ -1,8 +1,5 @@
-import { coverSong } from '$lib/server/music/navidrome';
-export async function GET({ params }) {
-  try {
-    return await coverSong(params.id);
-  } catch {
-    return new Response(null, { status: 503 });
-  }
+import { coverCache } from '$lib/server/music/cover-cache';
+export async function GET({ params, request }: { params: { id: string }; request?: Request }) {
+  return coverCache.response(params.id, request ?? new Request('http://localhost/api/music/cover'));
 }
+export const HEAD = GET;
