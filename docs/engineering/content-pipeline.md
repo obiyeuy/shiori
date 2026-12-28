@@ -1,4 +1,14 @@
-# P1 内容生产链接口与运行边界
+# 内容生产链与历史 P1 接口
+
+> 历史文档：2026-12-13 起站点已去掉数据库，内容与图片改为独立 Git 内容仓库中的 Markdown 与位图文件，下方历史 P1 章节中的编辑器、排期、媒体服务与兰空图床描述均不再适用。现行图片说明见 [文章图片](../operations/article-images.md)，部署与发布见 [香港服务器与 Tailscale 部署](../operations/hongkong-tailscale.md)。
+
+## 当前生产链
+
+内容与图片在独立 Git 仓库中维护。手工发布通过 `ops/publish-content.sh` 抓取、提交、普通合并并推送；剪藏导入器使用专用克隆与文件锁，生成 Markdown 和本地图片后推送同一内容分支。部署钩子验证非活动槽中的结构、frontmatter、正文和位图解码，通过后原子切换活动槽；Git 接受提交与活动槽切换成功是两个独立结果。导入器只有核对回执及实际文件后才确认成功，失败保留提交与恢复记录，不回退远端引用。
+
+站点 Web 只读内容文件，私有收藏与图片由私有入口和站长会话保护；独立导入接口使用 Bearer 令牌，服务模板默认回环监听，不恢复旧配对页或数据库接口。实现、限制与安装前提见 [全文收藏与剪藏导入](../operations/web-clippings.md)。服务模板尚需目标服务器部署与权限验收，不能将仓库测试解释为线上已启用。
+
+## 历史 P1 范围
 
 本阶段增加编辑器和生产链；公开详情、搜索、RSS 页面由 P2 消费 `public_content`，工作台列表和共享布局由 P3 实现。新建/导入入口为 `/workspace/import-export`，编辑入口为 `/workspace/content/<UUID>/edit`。账号沿用 P0 唯一站长，所有工作台写请求检查同源 Origin。
 
@@ -27,7 +37,7 @@
 
 ## 媒体存储
 
-- 文章封面、正文和图库图片直接托管兰空，后台 `/workspace/settings/image-host` 配置上传地址、图片域名、相册与加密令牌。项目静态图和字体继续由 `static/` 提供，详见 [文章图片与图床设置](../operations/article-images.md)。
+- 文章封面、正文和图库图片直接托管兰空，后台 `/workspace/settings/image-host` 配置上传地址、图片域名、相册与加密令牌。项目静态图和字体继续由 `static/` 提供，详见 [现行文章图片说明](../operations/article-images.md)。
 - 本机和生产 Compose 均不挂载媒体目录，不要求 `MEDIA_ROOT`、`MEDIA_ROOT_PATH` 或 `MEDIA_PATH`。旧媒体根路径仅用于显式一次性迁移及校验后清理。
 - PNG/JPEG/WebP/GIF/AVIF ≤20 MiB，总解码像素 ≤40MP。站点检查格式和尺寸后上传原始字节，核对兰空返回的 MD5，不生成本地压缩图。新媒体的 original/display 映射指向同一图床文件；历史迁移仍保留已有两种变体。PDF 和视频使用外部附件链接。
 - `media:<UUID>` 指向展示图；`media:<UUID>/original` 指向原文件；有意义图片需 alt，装饰图写 `![](media:<UUID> "decorative")`。逻辑引用用于站内元数据和引用管理，浏览器实际请求 HTTPS 图床直链；标准 HTTPS Markdown 图片可直接渲染。
