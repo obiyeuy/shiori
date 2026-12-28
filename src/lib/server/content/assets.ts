@@ -1,9 +1,7 @@
 import { open, realpath, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { extname, relative as relativePath, resolve, sep } from 'node:path';
-import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
-import sharp from 'sharp';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import { visit } from 'unist-util-visit';
@@ -11,6 +9,10 @@ import type { Root } from 'mdast';
 import type { ResolvedImage } from '../markdown/render.js';
 import { publicPaths, type PublicType } from '../../content/public.js';
 import { safePublicUrl } from './validation.js';
+import { IMAGE_WIDTHS } from '../../presentation/images.js';
+import { matchesEtag } from '../http-cache.js';
+import { imageInfo, resizedImage, ImageBusyError, MAX_SERVED_IMAGE_BYTES } from './image-processing.js';
+export { MAX_SERVED_IMAGE_BYTES } from './image-processing.js';
 
 export type AssetDocument = {
   directory: string;
@@ -61,26 +63,9 @@ export async function assetPath(document: AssetDocument, raw: string): Promise<s
     return null;
   }
 }
-const metadataCache = new Map<string, { signature: string; image: { width: number; height: number } }>();
 export async function imageDimensions(path: string): Promise<{ width: number; height: number }> {
-  const info = await stat(path);
-  const signature = `${info.size}:${info.mtimeMs}`;
-  const cached = metadataCache.get(path);
-  if (cached?.signature === signature) return cached.image;
-  const metadata = await sharp(path).metadata();
-  if (
-    !metadata.width ||
-    !metadata.height ||
-    !['jpeg', 'png', 'webp', 'gif', 'avif', 'heif'].includes(metadata.format ?? '')
-  )
-    throw new Error('无效位图');
-  const image =
-    metadata.orientation && metadata.orientation >= 5
-      ? { width: metadata.height, height: metadata.width }
-      : { width: metadata.width, height: metadata.height };
-  metadataCache.set(path, { signature, image });
-  if (metadataCache.size > 2048) metadataCache.delete(metadataCache.keys().next().value!);
-  return image;
+  const { width, height } = await imageInfo(path);
+  return { width, height };
 }
 export async function resolveDocumentImage(document: AssetDocument, raw: string): Promise<ResolvedImage | null> {
   if (raw.startsWith('https://') && safePublicUrl(raw)) return { src: raw };
@@ -88,10 +73,12 @@ export async function resolveDocumentImage(document: AssetDocument, raw: string)
   const relative = assetRelativePath(raw);
   if (!path || !relative) return null;
   try {
+    const { hash, width, height } = await imageInfo(path);
     const prefix = document.type ? `/content-assets/${publicPaths[document.type]}` : '/clippings-assets';
     return {
-      src: `${prefix}/${encodeURIComponent(document.slug)}/${relative.split('/').map(encodeURIComponent).join('/')}`,
-      ...(await imageDimensions(path))
+      src: `${prefix}/${encodeURIComponent(document.slug)}/${relative.split('/').map(encodeURIComponent).join('/')}?v=${hash}`,
+      width,
+      height
     };
   } catch {
     return null;
@@ -105,18 +92,17 @@ export async function prepareImageResolver(document: AssetDocument, source: stri
   });
   const images = new Map<string, ResolvedImage>();
   const allowed = !document.bundle ? new Set<string>() : undefined;
-  await Promise.all(
-    [...urls].map(async (url) => {
-      const resolved = await resolveDocumentImage(document, url);
-      if (resolved) {
-        images.set(url, resolved);
-        if (allowed) {
-          const relative = assetRelativePath(url);
-          if (relative) allowed.add(relative);
-        }
+  // Read metadata serially so a large document cannot enqueue unbounded source buffers.
+  for (const url of urls) {
+    const resolved = await resolveDocumentImage(document, url);
+    if (resolved) {
+      images.set(url, resolved);
+      if (allowed) {
+        const relative = assetRelativePath(url);
+        if (relative) allowed.add(relative);
       }
-    })
-  );
+    }
+  }
   if (allowed && !Object.isFrozen(document)) document.allowedAssets = allowed;
   return (raw: string): ResolvedImage | null => images.get(raw) ?? null;
 }
@@ -128,18 +114,6 @@ export async function discoverCover(document: AssetDocument): Promise<string | u
       if (await assetPath(document, relative)) return relative;
     }
 }
-export const MAX_SERVED_IMAGE_BYTES = 25 * 1024 * 1024;
-const MAX_META_CACHE = 1024;
-const imageMetaCache = new Map<string, { mime: string; etag: string }>();
-const sharpFormatMimes: Record<string, string> = {
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  gif: 'image/gif',
-  avif: 'image/avif',
-  heif: 'image/avif'
-};
-
 export async function imageResponse(
   document: AssetDocument,
   raw: string,
@@ -151,6 +125,18 @@ export async function imageResponse(
     'X-Content-Type-Options': 'nosniff',
     ...(privateAsset ? { 'Referrer-Policy': 'same-origin' } : {})
   });
+  const query = new URL(request.url).searchParams;
+  const widths = query.getAll('w'),
+    versions = query.getAll('v');
+  const width = widths.length ? Number(widths[0]) : undefined;
+  if (
+    [...query.keys()].some((key) => !['w', 'v'].includes(key)) ||
+    widths.length > 1 ||
+    versions.length > 1 ||
+    (width !== undefined && (!IMAGE_WIDTHS.some((value) => value === width) || String(width) !== widths[0])) ||
+    (versions.length && !/^[a-f0-9]{24}$/.test(versions[0]))
+  )
+    return new Response('无效图片参数', { status: 400, headers: { 'Cache-Control': 'private, no-store' } });
   const path = await assetPath(document, raw);
   if (!path) return new Response('Not Found', { status: 404, headers });
   let handle: Awaited<ReturnType<typeof open>> | null = null;
@@ -162,36 +148,29 @@ export async function imageResponse(
       return new Response('Not Found', { status: 404, headers });
     if ((await assetPath(document, raw)) !== path) return new Response('Not Found', { status: 404, headers });
 
-    const cacheKey = `${path}:${info.ino}:${info.size}:${info.mtimeMs}`;
-    let cached = imageMetaCache.get(cacheKey);
-    if (!cached) {
-      const metadata = await sharp(path).metadata();
-      const mime = sharpFormatMimes[metadata.format ?? ''];
-      if (!mime || !metadata.width || !metadata.height) return new Response('Not Found', { status: 404, headers });
-      const etag = `"${createHash('sha256').update(cacheKey).digest('hex').slice(0, 32)}"`;
-      if (imageMetaCache.size >= MAX_META_CACHE) {
-        const oldest = imageMetaCache.keys().next().value;
-        if (oldest) imageMetaCache.delete(oldest);
-      }
-      cached = { mime, etag };
-      imageMetaCache.set(cacheKey, cached);
-    }
-
-    headers.set('Content-Type', cached.mime);
-    headers.set('ETag', cached.etag);
-    const matches = request.headers
-      .get('if-none-match')
-      ?.split(',')
-      .map((value) => value.trim().replace(/^W\//, ''));
-    if (matches?.includes(cached.etag) || matches?.includes('*')) return new Response(null, { status: 304, headers });
-    headers.set('Content-Length', String(info.size));
+    const image = await imageInfo(path, handle);
+    if (versions.length && versions[0] !== image.hash)
+      return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
+    if (!privateAsset && versions.length) headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+    const variant = width && !image.animated ? await resizedImage(handle, image, width) : null;
+    const etag = variant?.etag ?? `"${image.hash}"`;
+    headers.set('Content-Type', variant?.mime ?? image.mime);
+    headers.set('ETag', etag);
+    if (matchesEtag(request, etag)) return new Response(null, { status: 304, headers });
+    headers.set('Content-Length', String(variant?.body.byteLength ?? info.size));
     if (request.method === 'HEAD') return new Response(null, { headers });
+    if (variant) return new Response(new Uint8Array(variant.body), { headers });
 
     streamOwnsHandle = true;
-    const nodeStream = handle.createReadStream({ autoClose: true });
+    const nodeStream = handle.createReadStream({ autoClose: true, start: 0 });
     return new Response(Readable.toWeb(nodeStream) as ReadableStream, { headers });
-  } catch {
-    return new Response('Not Found', { status: 404, headers });
+  } catch (error) {
+    if (error instanceof ImageBusyError)
+      return new Response('图片处理繁忙', {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store', 'Retry-After': '1' }
+      });
+    return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
   } finally {
     if (handle && !streamOwnsHandle) {
       await handle.close().catch(() => undefined);

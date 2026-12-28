@@ -65,3 +65,26 @@ it('renews the session on private requests without exposing auth on the public e
   expect(publicEvent.locals.owner).toBeNull();
   expect(publicEvent.cookies.set).not.toHaveBeenCalled();
 });
+
+it('leaves image discovery ahead of hydration hints without weakening security response headers', async () => {
+  config();
+  const resolve = vi.fn(
+    async () =>
+      new Response('<html></html>', {
+        headers: {
+          'content-security-policy': "default-src 'self'; script-src 'self' 'nonce-test'; frame-ancestors 'none'"
+        }
+      })
+  );
+  const response = await handle({ event: request('/articles'), resolve } as unknown as Parameters<Handle>[0]);
+  const options = (
+    resolve.mock.calls[0] as unknown as [unknown, { preload: (input: { type: string; path: string }) => boolean }]
+  )[1];
+  for (const type of ['js', 'css', 'font'])
+    expect(options.preload({ type, path: '/_app/immutable/chunk.js' })).toBe(false);
+  expect(response.headers.get('content-security-policy')).toContain("'nonce-test'");
+  expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(response.headers.get('x-frame-options')).toBe('DENY');
+  expect(response.headers.get('strict-transport-security')).toBe('max-age=31536000');
+});

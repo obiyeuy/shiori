@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterPageLoad } from '$lib/client/page-idle';
   import { onMount, tick } from 'svelte';
   import { onElementError } from '$lib/actions/media-events';
   import { afterNavigate } from '$app/navigation';
@@ -47,6 +48,9 @@
   let catalogError = $state('');
   let requestGeneration = 0;
   let queueRequest: AbortController | undefined;
+  let catalogRequest: AbortController | undefined;
+  let startMusic: (() => void) | undefined;
+  let artworkReady = $state(false);
   let failedPlaylistId: string | undefined;
   const displayError = $derived(error || playlistError);
   const index = $derived(tracks.findIndex((track) => track.id === current?.id));
@@ -185,6 +189,7 @@
     persist();
   }
   async function open(tab: 'now' | 'list' = 'now') {
+    startMusic?.();
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     view = tab;
     minimized = false;
@@ -212,8 +217,10 @@
     }
   }
   async function loadCatalog() {
+    catalogRequest?.abort();
+    catalogRequest = new AbortController();
     try {
-      const response = await fetch('/api/music/playlists');
+      const response = await fetch('/api/music/playlists', { signal: catalogRequest.signal });
       const body: unknown = await response.json();
       if (!response.ok) throw new Error(playlistFailureMessage(body));
       playlists = parsePlaylistsResponse(body);
@@ -267,18 +274,31 @@
       current = saved.track;
     }
     ready = true;
-    void (async () => {
-      await loadCatalog();
-      const id = playlists.some((item) => item.id === preferredId) ? preferredId : RANDOM_PLAYLIST_ID;
-      const loaded = await load(id);
-      if (!loaded && id !== RANDOM_PLAYLIST_ID) await load(RANDOM_PLAYLIST_ID);
-    })();
+    let started = false;
+    startMusic = () => {
+      if (started || !ready) return;
+      started = true;
+      artworkReady = true;
+      // A saved queue can be requested immediately: the server validates its public visibility.
+      // Waiting for the catalog here adds a full upstream round trip before any cover can load.
+      void loadCatalog();
+      const initial = load(preferredId);
+      const generation = requestGeneration;
+      void initial.then((loaded) => {
+        if (!loaded && preferredId !== RANDOM_PLAYLIST_ID && ready && generation === requestGeneration)
+          return load(RANDOM_PLAYLIST_ID);
+      });
+    };
+    const cancelStartup = afterPageLoad(() => startMusic?.());
     const externalOpen = () => void open();
     window.addEventListener('music:open', externalOpen);
     window.addEventListener('pagehide', persist);
     return () => {
       persist();
       ready = false;
+      cancelStartup();
+      startMusic = undefined;
+      catalogRequest?.abort();
       requestGeneration++;
       queueRequest?.abort();
       window.removeEventListener('music:open', externalOpen);
@@ -311,7 +331,7 @@
 {/if}
 {#snippet artwork(track: Track | undefined, large = false)}
   <span class="artwork" class:large>
-    {#if track?.coverUrl && failedCover !== track.coverUrl}<img
+    {#if artworkReady && track?.coverUrl && failedCover !== track.coverUrl}<img
         src={track.coverUrl}
         alt=""
         width="160"

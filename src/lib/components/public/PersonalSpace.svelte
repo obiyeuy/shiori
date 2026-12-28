@@ -1,7 +1,7 @@
 <script lang="ts">
   import { dateLabel } from './listing-utils';
   import NavIcon from './NavIcon.svelte';
-  import { optimizedImage } from '$lib/theme/packs';
+  import { optimizedImage, optimizedSrcset } from '$lib/theme/packs';
   import { onElementError } from '$lib/actions/media-events';
   let {
     siteName,
@@ -33,6 +33,9 @@
       <a class="portrait" href="/about" aria-label="关于站主"
         ><img
           src={resolvedPortrait}
+          srcset={portraitFallback ? undefined : optimizedSrcset(portraitSrc)}
+          sizes="(max-width:760px) 80px, 244px"
+          decoding="async"
           alt="个人空间插画"
           width="260"
           height="220"

@@ -176,7 +176,7 @@ it('resolves bundled public and private images without exposing clipping or draf
   expect(snapshot.drafts).toBe(1);
   const listing = await getPublicListing('article', 1, [], fixture.store);
   expect(listing.items[0].payload).toMatchObject({
-    coverUrl: '/content-assets/articles/bundled/assets/cover.png',
+    coverUrl: expect.stringMatching(/^\/content-assets\/articles\/bundled\/assets\/cover\.png\?v=[a-f0-9]{24}$/),
     coverWidth: 24,
     coverHeight: 16
   });

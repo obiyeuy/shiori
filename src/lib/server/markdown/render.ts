@@ -9,6 +9,7 @@ import rehypeStringify from 'rehype-stringify';
 import { visit } from 'unist-util-visit';
 import { toString } from 'mdast-util-to-string';
 import { codeToHtml, bundledLanguages } from 'shiki';
+import { sizedImage, imageSrcset } from '../../presentation/images.js';
 import { safePublicUrl } from '../content/validation.js';
 import type { Root, RootContent } from 'mdast';
 import type { Root as HtmlRoot } from 'hast';
@@ -149,6 +150,13 @@ export async function renderMarkdown(
       const size = sizes.get(String(node.properties.src));
       if (Number.isSafeInteger(size?.width) && size!.width! > 0) node.properties.width = size!.width;
       if (Number.isSafeInteger(size?.height) && size!.height! > 0) node.properties.height = size!.height;
+      const src = String(node.properties.src);
+      const srcset = imageSrcset(src);
+      if (srcset) {
+        node.properties.src = sizedImage(src, 1200);
+        node.properties.srcSet = srcset;
+        node.properties.sizes = '(max-width:760px) calc(100vw - 48px), 800px';
+      }
       node.properties.loading = 'lazy';
       node.properties.decoding = 'async';
       node.properties.referrerPolicy = 'no-referrer';

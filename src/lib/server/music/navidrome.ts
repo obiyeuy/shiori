@@ -31,7 +31,7 @@ const audioTypes = new Set([
   'audio/x-aiff'
 ]);
 const coverTypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif']);
-const mediaSecurityHeaders = {
+export const mediaSecurityHeaders = {
   'x-content-type-options': 'nosniff',
   'content-security-policy': "sandbox; default-src 'none'; frame-ancestors 'none'",
   'referrer-policy': 'no-referrer'
@@ -111,7 +111,7 @@ async function call(method: string, params: Record<string, string> = {}): Promis
 }
 
 export async function listSongs(): Promise<TrackSummary[]> {
-  return parseRandomSongsResponse(await call('getRandomSongs', { size: '200' }));
+  return parseRandomSongsResponse(await call('getRandomSongs', { size: '50' }));
 }
 
 export async function listPublicPlaylists(): Promise<PlaylistSummary[]> {

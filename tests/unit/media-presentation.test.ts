@@ -7,7 +7,7 @@ it('adds native deferred loading and dimensions to resolved content images and r
   const resolved = await renderMarkdown('![图片](assets/a.png)', {
     resolveImage: () => ({ src: '/content-assets/articles/images/assets/a.png', width: 320, height: 180 })
   });
-  expect(resolved.html).toContain('src="/content-assets/articles/images/assets/a.png"');
+  expect(resolved.html).toContain('src="/content-assets/articles/images/assets/a.png?w=1200"');
   expect(resolved.html).toContain('loading="lazy"');
   expect(resolved.html).toContain('decoding="async"');
   expect(resolved.html).toContain('width="320"');

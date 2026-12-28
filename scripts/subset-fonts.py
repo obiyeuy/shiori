@@ -1,4 +1,4 @@
-"""Generate frequency-ranked, complete Unicode shards; requires fonttools[woff].
+"""Generate UI-first, complete Unicode shards; requires fonttools[woff].
 
 Run from the repository root via:
   uv run --with 'fonttools[woff]' scripts/subset-fonts.py
@@ -8,8 +8,10 @@ import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 import hashlib
+from io import BytesIO
 import json
 import os
+import re
 from pathlib import Path
 from fontTools import subset
 from fontTools.ttLib import TTFont
@@ -65,7 +67,7 @@ def ranges(points):
 def collect_corpus_counts():
     counts = Counter()
     scan_roots = [ROOT / "src"]
-    content_repo = Path(os.environ.get("SITE_CONTENT_DIR", "/Users/yyb/Projects/personal-site-content"))
+    content_repo = Path(os.environ.get("SITE_CONTENT_DIR", ROOT.parent / "personal-site-content"))
     if content_repo.is_dir():
         scan_roots.append(content_repo)
     for base in scan_roots:
@@ -87,6 +89,25 @@ def collect_corpus_counts():
     return counts
 
 
+def preview_points():
+    # Titles and summaries actually displayed on cards belong with the shared UI, not with
+    # the long article bodies. Limit this tier to recent public documents so it stays compact.
+    content = Path(os.environ.get("SITE_CONTENT_DIR", ROOT.parent / "personal-site-content"))
+    previews = []
+    for section in ["articles", "notes", "moments", "projects", "tools", "resources"]:
+        for path in sorted((content / section).rglob("*.md")):
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if not text.startswith("---\n"):
+                continue
+            front = text.split("---", 2)[1]
+            if re.search(r"^draft:\s*true\s*$", front, re.M):
+                continue
+            date = re.search(r"^date:\s*(.*)$", front, re.M)
+            summary = " ".join(re.findall(r"^(?:title|summary|description|tags):\s*(.*)$", front, re.M))
+            previews.append((date[1] if date else "", str(path), summary))
+    return {ord(c) for _, _, text in sorted(previews, reverse=True)[:24] for c in text if ord(c) >= 0x20}
+
+
 def generate_weight(weight):
     source = FONT_SOURCES / SOURCES[weight]
     font = TTFont(source)
@@ -106,25 +127,22 @@ def generate_weight(weight):
             groups.append(group)
             remaining.difference_update(group)
 
-    # 1. Basic Latin + common punctuation + CJK punctuation (tiny ~18KB base shard)
-    take(
-        sorted(
-            p for p in remaining
-            if (0x0020 <= p <= 0x007E)
-            or (0x2000 <= p <= 0x206F)
-            or (0x3000 <= p <= 0x303F)
-            or (0xFF00 <= p <= 0xFF65)
-        ),
-        512,
-    )
-    # 2. Japanese Hiragana & Katakana in one compact dedicated shard (~20KB)
+    # Keep the shell, page controls and frequently used Hanzi together. Tiny corpus-ranked
+    # shards scatter one heading across many downloads, doubled again for the second weight.
+    ui_paths = sorted((ROOT / "src/lib/components/public").glob("*.svelte"))
+    ui_paths += sorted((ROOT / "src/lib/content").glob("public*.ts"))
+    ui_paths += [ROOT / "src/lib/config/site.json", ROOT / "src/lib/theme/packs.ts"]
+    ui_points = {ord(c) for path in ui_paths for c in path.read_text() if ord(c) >= 0x20}
+    common = list(dict.fromkeys(ord(c) for c in COMMON_FREQ_CHARS))[:256]
+    core = ui_points | preview_points() | set(common) | {p for p, _ in counts.most_common(256)}
+    core |= {p for p in remaining if (0x0020 <= p <= 0x007E)
+             or (0x2000 <= p <= 0x206F) or (0x3000 <= p <= 0x303F) or (0xFF00 <= p <= 0xFF65)}
+    take(sorted(core), 2048)
+    core_groups = len(groups)
+    # Keep the rest complete and disjoint, with enough glyphs per request for article reading.
     take(sorted(p for p in remaining if 0x3040 <= p <= 0x30FF), 256)
-
-    # 3. Actual site UI + published/draft content corpus Hanzi, frequency-ordered in compact 100-glyph shards (~35KB)
-    take([p for p, _ in counts.most_common()], 100)
-
-    # 4. General high-frequency Chinese characters not yet covered, in compact 100-glyph shards
-    take([ord(c) for c in COMMON_FREQ_CHARS if 0x3400 <= ord(c) <= 0x9FFF], 100)
+    take([p for p, _ in counts.most_common()], 384)
+    take([ord(c) for c in COMMON_FREQ_CHARS], 384)
 
     # 5. Remaining GB2312 Level-1 Hanzi (3,755 chars) in 160-glyph shards (~55KB each)
     gb_l1 = set()
@@ -150,9 +168,7 @@ def generate_weight(weight):
     take(sorted(remaining), 512)
 
     entries = []
-    for points in groups:
-        digest = hashlib.sha256(",".join(map(str, sorted(points))).encode()).hexdigest()[:12]
-        name = f"{weight}-{digest}.woff2"
+    for index, points in enumerate(groups):
         selected = TTFont(source, recalcTimestamp=False)
         options = subset.Options()
         options.flavor = "woff2"
@@ -161,8 +177,13 @@ def generate_weight(weight):
         subsetter.populate(unicodes=points)
         subsetter.subset(selected)
         selected.flavor = "woff2"
-        selected.save(DEST / name)
-        entries.append({"file": name, "weight": weight, "points": sorted(points), "bytes": (DEST / name).stat().st_size})
+        output = BytesIO()
+        selected.save(output)
+        body = output.getvalue()
+        digest = hashlib.sha256(body).hexdigest()[:12]
+        name = f"{weight}-{digest}.woff2"
+        (DEST / name).write_bytes(body)
+        entries.append({"file": name, "weight": weight, "group": "core" if index < core_groups else "extended", "points": sorted(points), "bytes": len(body)})
     return entries
 
 
@@ -192,7 +213,7 @@ if __name__ == "__main__":
             entries = [entry for group in executor.map(generate_weight, SOURCES) for entry in group]
     if not args.verify:
         CSS.write_text(
-            "/* Generated by scripts/subset-fonts.py (v2 frequency-ranked); complete local LXGW WenKai coverage. */\n"
+            "/* Generated by scripts/subset-fonts.py (UI-first); complete local LXGW WenKai coverage. */\n"
             + "\n".join(
                 f"@font-face{{font-family:'LXGW WenKai';src:url('{URL_PREFIX}/{e['file']}') format('woff2');font-style:normal;font-weight:{e['weight']};font-display:swap;unicode-range:{ranges(e['points'])}}}"
                 for e in entries
@@ -200,7 +221,7 @@ if __name__ == "__main__":
             + "\n"
         )
         MANIFEST.write_text(
-            json.dumps({"generator": "fonttools+brotli v2 frequency-ranked", "shards": entries}, separators=(",", ":"))
+            json.dumps({"generator": "fonttools+brotli UI-first", "shards": entries}, separators=(",", ":"))
             + "\n"
         )
     verify(entries)

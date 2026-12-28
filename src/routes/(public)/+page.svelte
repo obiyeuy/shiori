@@ -27,21 +27,21 @@
         <div><h2>值得再读</h2></div>
         <a href="/articles">更多文章 ↗</a>
       </div>
-      <ContentList items={data.featured} variant="featured" fullWidth demoCovers={demoContentCovers} />
+      <ContentList items={data.featured} variant="featured" eagerCount={0} fullWidth demoCovers={demoContentCovers} />
     </section>{/if}
   {#if data.projects.length}<section class="content-section projects-section">
       <div class="heading">
         <div><h2>把想法做出来</h2></div>
         <a href="/projects">全部作品 ↗</a>
       </div>
-      <ContentList items={data.projects} variant="projects" fullWidth demoCovers={demoContentCovers} />
+      <ContentList items={data.projects} variant="projects" eagerCount={0} fullWidth demoCovers={demoContentCovers} />
     </section>{/if}
   {#if data.tools.length}<section class="content-section tools-section">
       <div class="heading">
         <div><h2>顺手的工具</h2></div>
         <a href="/tools">工具箱 ↗</a>
       </div>
-      <ContentList items={data.tools} fullWidth demoCovers={demoContentCovers} />
+      <ContentList items={data.tools} eagerCount={0} fullWidth demoCovers={demoContentCovers} />
     </section>{/if}
 </main>
 

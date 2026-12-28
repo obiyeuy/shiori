@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sizedImage, imageSrcset } from '$lib/presentation/images';
   import { readingMinutes } from '$lib/content/public';
   import { coverUrlFor, dateLabel as date, statusLabel } from './listing-utils';
   import type { PublicDetailNavigation } from '$lib/content/public';
@@ -61,7 +62,9 @@
     </header>
     {#if coverUrl}<img
         class="cover"
-        src={coverUrl}
+        src={sizedImage(coverUrl, 1200)}
+        srcset={imageSrcset(coverUrl)}
+        sizes="(max-width:760px) calc(100vw - 48px), 800px"
         alt={item.title || '内容封面'}
         loading="eager"
         decoding="async"

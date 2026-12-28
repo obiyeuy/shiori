@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sizedImage, imageSrcset } from '$lib/presentation/images';
   import type { Snippet } from 'svelte';
   import Pagination from '$lib/components/ui/Pagination.svelte';
   import { queryHref } from '$lib/presentation/query';
@@ -127,7 +128,9 @@
     icon={mood.icon}
   />{#if introContent}{@render introContent()}{/if}{#if isDirectCoverUrl(cover)}<img
       class="collection-cover"
-      src={cover}
+      src={sizedImage(cover, 1200)}
+      srcset={imageSrcset(cover)}
+      sizes="(max-width:760px) calc(100vw - 48px), 800px"
       alt=""
       width="1200"
       height="500"
