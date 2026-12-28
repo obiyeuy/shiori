@@ -1,0 +1,49 @@
+[Unit]
+Description=Personal Site Clipping Importer (Git-backed)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=personal-site-importer
+Group=personal-site-importer
+WorkingDirectory=/opt/personal-site
+EnvironmentFile=/etc/personal-site/clipping-importer.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=CLIPPING_IMPORTER_HOST=127.0.0.1
+Environment=CLIPPING_IMPORTER_PORT=5182
+Environment=CONTENT_BARE_REPO=/opt/personal-site/content.git
+Environment=CONTENT_WORKTREE=/var/lib/personal-site-clipping-importer/content-worktree
+Environment=CLIPPING_UPLOAD_DIR=/var/lib/personal-site-clipping-importer/uploads
+Environment=CLIPPING_LOCK_FILE=/var/lib/personal-site-clipping-importer/importer.lock
+Environment=CONTENT_HOST_ROOT=/opt/personal-site/content-root
+Environment=CONTENT_GIT_BRANCH=main
+Environment=CLIPPING_FETCH_IMAGES=0
+ExecStart=/usr/bin/python3 /opt/personal-site/ops/clipping-importer/clipping_importer.py
+Restart=on-failure
+RestartSec=3
+MemoryMax=256M
+TasksMax=32
+LimitNOFILE=256
+UMask=0077
+StateDirectory=personal-site-clipping-importer
+StateDirectoryMode=0700
+ProtectSystem=strict
+ReadWritePaths=/opt/personal-site/content.git /opt/personal-site/content-root /opt/personal-site/status
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
