@@ -7,9 +7,11 @@
     currentId,
     navigation,
     mode = 'all',
+    showNearby = true,
     outlineOpen = false
   }: {
     outlineOpen?: boolean;
+    showNearby?: boolean;
     mode?: 'all' | 'outline' | 'related';
     html: string;
     currentId: string;
@@ -44,15 +46,23 @@
     )
   );
   let progress = $state<number | null>(null);
+  let activeId = $state<string | null>(null);
   let host = $state<HTMLElement>();
   $effect(() => {
+    void html;
     if (mode !== 'outline' || !host) {
       progress = null;
       return;
     }
-    return subscribeReadingProgress(host, (value) => {
-      progress = value;
-    });
+    return subscribeReadingProgress(
+      host,
+      (value) => {
+        progress = value;
+      },
+      (id) => {
+        activeId = id;
+      }
+    );
   });
   const href = (item: NavigationItem) =>
     publicHref(item.type as PublicType, item.slug) +
@@ -62,7 +72,7 @@
       : '');
 </script>
 
-{#if (mode !== 'related' && headings.length) || (mode !== 'outline' && (navigation.series || navigation.memberships?.length || nearby.length || related.length))}
+{#if (mode !== 'related' && headings.length) || (mode !== 'outline' && (navigation.series || navigation.memberships?.length || (showNearby && nearby.length) || related.length))}
   <aside bind:this={host} class="reading-context" aria-label="阅读上下文">
     {#if mode !== 'related' && headings.length}<details class="outline" open={outlineOpen}>
         <summary
@@ -72,7 +82,11 @@
           </div></summary
         >
         <nav aria-label="文章目录">
-          {#each headings as heading}<a class:sub={heading.level === 3} href={`#${heading.id}`}>{heading.text}</a
+          {#each headings as heading}<a
+              class:sub={heading.level === 3}
+              class:active={activeId === heading.id}
+              aria-current={activeId === heading.id ? 'location' : undefined}
+              href={`#${encodeURIComponent(heading.id)}`}>{heading.text}</a
             >{/each}
         </nav>
       </details>{/if}
@@ -89,7 +103,7 @@
           >{navigation.series.total} 篇公开内容</small
         >
       </section>{/if}
-    {#if mode !== 'outline' && nearby.length}<section>
+    {#if mode !== 'outline' && showNearby && nearby.length}<section>
         <p class="kicker">继续阅读</p>
         {#each nearby as item}<a href={href(item)}>{item.title || item.summary}</a>{/each}
       </section>{/if}
@@ -162,6 +176,13 @@
   }
   a:hover {
     color: var(--primary);
+  }
+  .outline nav a.active {
+    color: var(--focus);
+    background: color-mix(in srgb, var(--primary) 10%, var(--content-card));
+    border-radius: 6px;
+    box-shadow: inset 2px 0 var(--primary);
+    padding-left: 10px;
   }
   a.sub {
     padding-left: 12px;

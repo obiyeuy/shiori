@@ -5,14 +5,18 @@
   import Metadata from '$lib/components/public/Metadata.svelte';
   import PageHeading from '$lib/components/public/PageHeading.svelte';
   import NavIcon from '$lib/components/public/NavIcon.svelte';
+  import SearchHighlight from '$lib/components/public/SearchHighlight.svelte';
+  import { focusSearchShortcut } from '$lib/components/public/search-shortcut';
   import { publicHref, publicLabels, publicPaths, type PublicType } from '$lib/content/public';
   let { data } = $props();
+  let searchInput: HTMLInputElement;
   const selectedCount = $derived(data.input.type.length + data.input.tag.length);
   function pageHref(page: number) {
     return searchPageHref(data.input, page);
   }
 </script>
 
+<svelte:window onkeydown={(event) => focusSearchShortcut(event, searchInput)} />
 <Metadata title="搜索" description="按关键词、类型和标签搜索公开内容。" path={pageHref(data.result.page)} />
 <svelte:head><meta name="robots" content="noindex,follow" /></svelte:head>
 <main class="search-page search-workspace">
@@ -24,16 +28,30 @@
   />
   <form method="GET" action="/search" class="search-filters">
     <div class="query-row">
-      <label>关键词<input name="q" value={data.input.q} maxlength="100" placeholder="输入想找的关键词" /></label><button
-        class="primary"><NavIcon name="search" size={16} />搜索</button
-      >
+      <label
+        >关键词<input
+          bind:this={searchInput}
+          name="q"
+          type="search"
+          value={data.input.q}
+          maxlength="100"
+          placeholder="输入想找的关键词"
+          aria-keyshortcuts="/"
+        /></label
+      ><button class="primary"><NavIcon name="search" size={16} />搜索</button>
     </div>
     <details class="filter-disclosure" open={selectedCount > 0}>
       <summary>更多筛选 <span>{selectedCount ? `已选 ${selectedCount} 项` : '按类型与标签缩小范围'}</span></summary>
       <div class="filter-row">
         <fieldset>
           <legend>内容类型</legend>{#each Object.entries(publicLabels) as [type, label]}<label class="check"
-              ><input type="checkbox" name="type" value={type} checked={data.input.type.includes(type)} />{label}</label
+              ><input
+                type="checkbox"
+                name="type"
+                value={type}
+                checked={data.input.type.includes(type)}
+                onchange={(event) => event.currentTarget.form?.requestSubmit()}
+              />{label}</label
             >{/each}
         </fieldset>
         {#if data.tags.length}<fieldset>
@@ -43,6 +61,7 @@
                   name="tag"
                   value={tag.id}
                   checked={data.input.tag.includes(tag.id)}
+                  onchange={(event) => event.currentTarget.form?.requestSubmit()}
                 />{tag.name}</label
               >{/each}
           </fieldset>{/if}
@@ -76,14 +95,19 @@
           {#each data.result.items as item (item.version_id)}
             <li>
               <a class="result-title" href={publicHref(item.type as PublicType, item.slug)}
-                ><h2>{item.title || item.summary || publicLabels[item.type]}</h2></a
+                ><h2>
+                  <SearchHighlight
+                    text={item.title || item.summary || publicLabels[item.type]}
+                    terms={data.result.terms}
+                  />
+                </h2></a
               >
               <p class="result-meta">
                 <span><NavIcon name={publicPaths[item.type]} size={12} />{publicLabels[item.type]}</span><span
                   ><NavIcon name="calendar" size={12} />{formatDate(item.first_published_at)}</span
                 ><span><NavIcon name="clock" size={12} />{item.reading_minutes} 分钟</span>
               </p>
-              <p class="result-snippet">{@html item.snippet}</p>
+              <p class="result-snippet"><SearchHighlight text={item.snippet} terms={data.result.terms} /></p>
             </li>
           {/each}
         </ol>{/if}
@@ -281,12 +305,6 @@
     color: var(--muted);
     font: 0.8rem/1.65 var(--font-display);
     overflow-wrap: anywhere;
-  }
-  .result-snippet :global(mark) {
-    padding: 0 2px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--primary) 15%, var(--content-card));
-    color: var(--focus);
   }
   .search-empty {
     padding: 24px 20px;

@@ -1,4 +1,4 @@
-import { normalizeSearch, searchTerms, buildSnippet, escapeHtml } from './normalize.js';
+import { normalizeSearch, searchTerms, buildSnippet } from './normalize.js';
 import { publicPaths, type PublicCard } from '../../content/public.js';
 import { publicCard, validatePage, validateTags } from '../public-queries.js';
 import { getContentStore, type ContentStore } from '../content/store.js';
@@ -10,39 +10,6 @@ export type SearchPage = {
   items: (PublicCard & { snippet: string })[];
   error: string | null;
 };
-function highlight(snippet: string, terms: string[]): string {
-  // Match before HTML escaping so entities and untrusted source never become markup.
-  const decoded = snippet.replace(
-    /&(amp|lt|gt|quot|#39);/g,
-    (_, entity: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[entity]!
-  );
-  const segments = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(decoded)].map(
-    (item) => item.segment
-  );
-  const offsets: number[] = [];
-  const normalized = segments
-    .map((segment, index) => {
-      const value = segment.normalize('NFKC').toLowerCase();
-      for (let i = 0; i < value.length; i++) offsets.push(index);
-      return value;
-    })
-    .join('');
-  const marked = new Set<number>();
-  for (const term of terms) {
-    let from = 0,
-      at: number;
-    while ((at = normalized.indexOf(term, from)) !== -1) {
-      for (let i = offsets[at]; i <= offsets[at + term.length - 1]; i++) marked.add(i);
-      from = at + term.length;
-    }
-  }
-  return segments
-    .map(
-      (segment, index) =>
-        `${marked.has(index) && !marked.has(index - 1) ? '<mark>' : ''}${escapeHtml(segment)}${marked.has(index) && !marked.has(index + 1) ? '</mark>' : ''}`
-    )
-    .join('');
-}
 export async function searchPublic(input: SearchInput, store: ContentStore = getContentStore()): Promise<SearchPage> {
   const query = normalizeSearch(input.q),
     terms = searchTerms(query),
@@ -81,14 +48,22 @@ export async function searchPublic(input: SearchInput, store: ContentStore = get
     error: null,
     items: ranked.slice((page - 1) * 20, page * 20).map(({ doc }) => ({
       ...publicCard(doc.row),
-      snippet: highlight(
+      snippet:
         buildSnippet(doc.row.body_text, terms) ||
-          buildSnippet(doc.markdown, terms) ||
-          buildSnippet(doc.search.details, terms) ||
-          buildSnippet(doc.row.summary, terms) ||
-          escapeHtml(doc.row.summary),
-        terms
-      )
+        buildSnippet(doc.row.summary, terms) ||
+        buildSnippet(
+          [
+            doc.frontmatter.description,
+            doc.frontmatter.sourceName,
+            doc.frontmatter.author,
+            doc.frontmatter.unavailableReason
+          ]
+            .filter(Boolean)
+            .join(' '),
+          terms
+        ) ||
+        buildSnippet(doc.markdown, terms) ||
+        buildSnippet(doc.row.summary, [], false)
     }))
   };
 }

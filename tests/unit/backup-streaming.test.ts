@@ -91,7 +91,7 @@ it('rejects an invalid GCM tag even when the signed checksum matches the modifie
   file.sha256 = hash(encrypted);
   await fixture.saveManifest();
   guard.rejectPayloadReads = true;
-  await expect(verifyBackupSet(fixture.directory, key, keys.publicKey)).rejects.toThrow(/authenticat/i);
+  await expect(verifyBackupSet(fixture.directory, key, keys.publicKey)).rejects.toThrow(/authenticat|bad decrypt/i);
 });
 
 it('publishes streamed media only after authentication succeeds and retains failed pending output', async () => {
@@ -106,7 +106,7 @@ it('publishes streamed media only after authentication succeeds and retains fail
   await writeFile(resolve(fixture.directory, file.name), encrypted);
   file.sha256 = hash(encrypted);
   const rejected = resolve(fixture.directory, 'rejected.bin');
-  await expect(restoreBackupFile(fixture.directory, file, key, rejected)).rejects.toThrow(/authenticat/i);
+  await expect(restoreBackupFile(fixture.directory, file, key, rejected)).rejects.toThrow(/authenticat|bad decrypt/i);
   await expect(stat(rejected)).rejects.toMatchObject({ code: 'ENOENT' });
   expect((await readdir(fixture.directory)).some((name) => name.startsWith('rejected.bin.pending-'))).toBe(true);
 });

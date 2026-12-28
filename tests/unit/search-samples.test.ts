@@ -5,9 +5,9 @@ it('normalizes NFKC/case/whitespace and rejects overlong or excessive terms with
   expect(() => searchTerms('a b c d e f g h i')).toThrow();
   expect(() => normalizeSearch('x'.repeat(101))).toThrow();
 });
-it('preserves literal punctuation and escapes original contextual text', () => {
+it('preserves literal punctuation and returns plain contextual text for template rendering', () => {
   expect(searchTerms('C++ C# Node.js pg_trgm % _')).toEqual(['c++', 'c#', 'node.js', 'pg_trgm', '%', '_']);
-  expect(buildSnippet('<b>PostgreSQL</b> 中文', ['postgresql'])).toContain('&lt;b&gt;');
+  expect(buildSnippet('<b>PostgreSQL</b> 中文', ['postgresql'])).toBe('<b>PostgreSQL</b> 中文');
   expect(buildSnippet('没有匹配', ['sql'])).toBe('');
 });
 it.each([

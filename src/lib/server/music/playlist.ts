@@ -1,3 +1,4 @@
+import { RANDOM_PLAYLIST_ID, validPlaylistId, type PlaylistSummary } from '../../music/types.js';
 export type TrackSummary = {
   id: string;
   title: string;
@@ -55,7 +56,7 @@ function song(value: unknown): TrackSummary | null {
   return track;
 }
 
-export function parseRandomSongsResponse(raw: unknown): TrackSummary[] {
+function envelopeFrom(raw: unknown): Record<string, unknown> {
   const root = record(raw);
   const envelope = record(root?.['subsonic-response']);
   if (!envelope) throw new MusicServiceError('invalid-response');
@@ -64,9 +65,10 @@ export function parseRandomSongsResponse(raw: unknown): TrackSummary[] {
     if (envelope.status === 'failed' && error?.code === 40) throw new MusicServiceError('authentication');
     throw new MusicServiceError('unavailable');
   }
-  const randomSongs = record(envelope.randomSongs);
-  if (!randomSongs) throw new MusicServiceError('invalid-response');
-  const rawSongs = randomSongs.song;
+  return envelope;
+}
+
+function songs(rawSongs: unknown): TrackSummary[] {
   if (rawSongs === undefined) return [];
   if (!Array.isArray(rawSongs)) throw new MusicServiceError('invalid-response');
   const seen = new Set<string>();
@@ -78,4 +80,49 @@ export function parseRandomSongsResponse(raw: unknown): TrackSummary[] {
     tracks.push(track);
   }
   return tracks;
+}
+
+export function parseRandomSongsResponse(raw: unknown): TrackSummary[] {
+  const randomSongs = record(envelopeFrom(raw).randomSongs);
+  if (!randomSongs) throw new MusicServiceError('invalid-response');
+  return songs(randomSongs.song);
+}
+
+export function parsePublicPlaylistsResponse(raw: unknown): PlaylistSummary[] {
+  const playlists = record(envelopeFrom(raw).playlists);
+  if (!playlists) throw new MusicServiceError('invalid-response');
+  if (playlists.playlist === undefined) return [];
+  if (!Array.isArray(playlists.playlist)) throw new MusicServiceError('invalid-response');
+  const seen = new Set<string>();
+  const result: PlaylistSummary[] = [];
+  for (const item of playlists.playlist) {
+    const value = record(item);
+    if (
+      !value ||
+      value.public !== true ||
+      !validPlaylistId(value.id) ||
+      value.id === RANDOM_PLAYLIST_ID ||
+      typeof value.name !== 'string' ||
+      !value.name.trim() ||
+      value.name.length > 200 ||
+      seen.has(value.id)
+    )
+      continue;
+    seen.add(value.id);
+    result.push({
+      id: value.id,
+      name: value.name.trim(),
+      ...(Number.isSafeInteger(value.songCount) && Number(value.songCount) >= 0
+        ? { songCount: Number(value.songCount) }
+        : {})
+    });
+  }
+  return result;
+}
+
+export function parseSavedPlaylistResponse(raw: unknown, id: string): TrackSummary[] {
+  const playlist = record(envelopeFrom(raw).playlist);
+  // Recheck visibility on every fresh playlist response, even if the catalog is cached.
+  if (!playlist || playlist.id !== id || playlist.public !== true) throw new MusicServiceError('unavailable');
+  return songs(playlist.entry);
 }
