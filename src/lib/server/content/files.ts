@@ -38,20 +38,34 @@ export async function readMarkdownFile(path: string): Promise<string> {
     await handle.close();
   }
 }
-export async function scanContentDirectories(root: string, directories: readonly string[]) {
+export async function scanContentDirectories(
+  root: string,
+  directories: readonly string[],
+  limits: { maxEntries?: number; maxDepth?: number } = {}
+) {
   const physicalRoot = await realpath(root);
+  const device = (await lstat(physicalRoot)).dev;
+  let entries = 0;
   const warnings: ContentWarning[] = [];
   const parts: string[] = [];
   const files: Record<string, MarkdownFile[]> = Object.create(null);
   const present: string[] = [];
-  const fingerprint = async (path: string): Promise<void> => {
+  const fingerprint = async (path: string, depth = 0): Promise<void> => {
+    if (++entries > (limits.maxEntries ?? Infinity) || depth > (limits.maxDepth ?? Infinity))
+      throw new Error('内容扫描超过预算');
     const info = await lstat(path, { bigint: true });
     parts.push(`${path}:${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`);
+    if (info.dev !== BigInt(device)) {
+      warnings.push({ path, message: '忽略跨设备资源' });
+      return;
+    }
     if (info.isSymbolicLink()) {
       parts.push(await readlink(path));
       warnings.push({ path, message: '忽略目录内符号链接' });
     } else if (info.isDirectory()) {
-      for (const name of (await readdir(path)).sort()) if (!/^[._]/.test(name)) await fingerprint(resolve(path, name));
+      if ((await realpath(path)) !== path) throw new Error('内容目录已变更');
+      for (const name of (await readdir(path)).sort())
+        if (!/^[._]/.test(name)) await fingerprint(resolve(path, name), depth + 1);
     }
   };
   for (const directory of directories) {
@@ -67,6 +81,10 @@ export async function scanContentDirectories(root: string, directories: readonly
       throw error;
     }
     if (!(await lstat(base)).isDirectory()) throw new Error(`内容目录不可读：${directory}`);
+    if ((await lstat(base)).dev !== device) {
+      warnings.push({ path: base, message: '忽略跨设备目录' });
+      continue;
+    }
     present.push(directory);
     await fingerprint(base);
     const found = new Map<string, MarkdownFile>();
@@ -74,7 +92,7 @@ export async function scanContentDirectories(root: string, directories: readonly
       if (/^[._]/.test(name)) continue;
       const path = resolve(base, name);
       const info = await lstat(path);
-      if (info.isSymbolicLink()) continue;
+      if (info.isSymbolicLink() || info.dev !== device) continue;
       const bundle = info.isDirectory();
       if (bundle && name === 'assets') continue;
       if (!bundle && (!info.isFile() || !name.endsWith('.md'))) continue;
@@ -92,7 +110,7 @@ export async function scanContentDirectories(root: string, directories: readonly
         warnings.push({ path: markdown, message: '文件不可读' });
         continue;
       }
-      if (!metadata.isFile()) {
+      if (!metadata.isFile() || metadata.dev !== device) {
         warnings.push({ path: markdown, message: 'Markdown 不是普通文件' });
         continue;
       }
