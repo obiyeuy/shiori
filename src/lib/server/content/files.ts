@@ -23,9 +23,17 @@ export async function readMarkdownFile(path: string): Promise<string> {
   try {
     const info = await handle.stat();
     if (!info.isFile() || info.size > maxDocumentBytes) throw new Error('文档须为不超过 1 MiB 的普通文件');
-    const source = await handle.readFile('utf8');
-    if (Buffer.byteLength(source) > maxDocumentBytes) throw new Error('文档超过 1 MiB');
-    return source;
+    const body = Buffer.alloc(info.size);
+    let offset = 0;
+    while (offset < body.length) {
+      const { bytesRead } = await handle.read(body, offset, body.length - offset, offset);
+      if (!bytesRead) throw new Error('文档已变更');
+      offset += bytesRead;
+    }
+    const after = await handle.stat();
+    if (info.size !== after.size || info.mtimeMs !== after.mtimeMs || info.ctimeMs !== after.ctimeMs)
+      throw new Error('文档已变更');
+    return body.toString('utf8');
   } finally {
     await handle.close();
   }

@@ -17,20 +17,22 @@ function searchableText(text: string) {
 /** Return text nodes, including literal markup and punctuation, for safe template rendering. */
 export function highlightSegments(text: string, terms: readonly string[]): SearchSegment[] {
   const { characters, offsets, normalized } = searchableText(text);
-  const marked = new Set<number>();
-  for (const raw of terms) {
-    const term = raw.normalize('NFKC').toLowerCase();
+  const changes = new Int32Array(characters.length + 1);
+  for (const term of new Set(terms.map((raw) => raw.normalize('NFKC').toLowerCase()))) {
     if (!term) continue;
     let from = 0;
     let at: number;
     while ((at = normalized.indexOf(term, from)) !== -1) {
-      for (let i = offsets[at]; i <= offsets[at + term.length - 1]; i++) marked.add(i);
+      changes[offsets[at]]++;
+      changes[offsets[at + term.length - 1] + 1]--;
       from = at + 1;
     }
   }
   const result: SearchSegment[] = [];
+  let active = 0;
   for (let i = 0; i < characters.length; i++) {
-    const matched = marked.has(i);
+    active += changes[i];
+    const matched = active > 0;
     const last = result.at(-1);
     if (last?.matched === matched) last.text += characters[i];
     else result.push({ text: characters[i], matched });

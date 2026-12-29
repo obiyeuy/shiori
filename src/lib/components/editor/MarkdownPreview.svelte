@@ -148,7 +148,8 @@
       securityLevel: 'strict',
       fontFamily: '"LXGW WenKai", serif',
       htmlLabels: false,
-      maxTextSize: 50_000,
+      maxTextSize: 16_384,
+      maxEdges: 500,
       suppressErrorRendering: true,
       flowchart: { htmlLabels: false }
     });

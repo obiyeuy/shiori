@@ -117,3 +117,27 @@ describe('bounded music cover cache', () => {
     expect((await busy.response('x'.repeat(257), request())).status).toBe(400);
   });
 });
+
+it('rejects bitmap magic inconsistent with the declared MIME and recovers after upstream stream failures', async () => {
+  const body = await png();
+  const mismatched = createCoverCache(
+    async () => new Response(new Uint8Array(body), { headers: { 'content-type': 'image/jpeg' } })
+  );
+  expect((await mismatched.response('bad-type', request())).status).toBe(404);
+  expect(mismatched.cache.bytes).toBe(0);
+  let attempts = 0;
+  const service = createCoverCache(async () => {
+    if (++attempts === 1)
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error('upstream failure'));
+          }
+        })
+      );
+    return new Response(new Uint8Array(body), { headers: { 'content-type': 'image/png' } });
+  });
+  expect((await service.response('retry', request())).status).toBe(503);
+  expect((await service.response('retry', request())).status).toBe(200);
+  expect(attempts).toBe(2);
+});

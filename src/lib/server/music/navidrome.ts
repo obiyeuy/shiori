@@ -97,6 +97,33 @@ function mediaType(response: Response): string {
   return (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
 }
 
+export const MAX_MUSIC_METADATA_BYTES = 1024 * 1024;
+async function boundedJson(response: Response): Promise<unknown> {
+  if (Number(response.headers.get('content-length')) > MAX_MUSIC_METADATA_BYTES) {
+    await discard(response);
+    throw new Error('响应过大');
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('响应为空');
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_MUSIC_METADATA_BYTES) {
+        await reader.cancel();
+        throw new Error('响应过大');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return JSON.parse(Buffer.concat(chunks, bytes).toString('utf8'));
+}
+
 async function call(method: string, params: Record<string, string> = {}): Promise<unknown> {
   const response = await metadataResponse(upstreamUrl(method, params));
   if (!response.ok) {
@@ -104,7 +131,7 @@ async function call(method: string, params: Record<string, string> = {}): Promis
     throw new MusicServiceError(response.status === 401 || response.status === 403 ? 'authentication' : 'unavailable');
   }
   try {
-    return await response.json();
+    return await boundedJson(response);
   } catch {
     throw new MusicServiceError('invalid-response');
   }

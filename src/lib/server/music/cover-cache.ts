@@ -45,7 +45,12 @@ export function createCoverCache(load: (id: string) => Promise<Response> = cover
     const image = await sharp(body, { limitInputPixels: 4_000_000 })
       .metadata()
       .catch(() => null);
-    if (!image?.width || !image.height || image.width * image.height > 4_000_000) return null;
+    if (
+      !image?.width ||
+      !image.height ||
+      (image.pageHeight ?? image.height) * image.width * (image.pages ?? 1) > 4_000_000
+    )
+      return null;
     const type = response.headers.get('content-type') ?? '';
     const formats: Record<string, string> = {
       jpeg: 'image/jpeg',
