@@ -1,20 +1,45 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { trapFocus } from '$lib/actions/trap-focus';
   import { optimizedImage, type ThemePack } from '$lib/theme/packs';
   import type { PublicPreferences } from './public-preferences.svelte';
 
   let {
     prefs,
     packs,
-    activePack
+    activePack,
+    onclose
   }: {
     prefs: PublicPreferences;
     /** Theme packs visitors may choose from; empty when the owner disabled switching. */
     packs: ThemePack[];
     activePack: ThemePack;
+    onclose: () => void;
   } = $props();
+  let dialog: HTMLDialogElement;
+  onMount(() => {
+    dialog.showModal();
+    const trigger = dialog.parentElement!.getBoundingClientRect(),
+      panel = dialog.getBoundingClientRect();
+    dialog.style.left = Math.max(12, Math.min(innerWidth - panel.width - 12, trigger.right - panel.width)) + 'px';
+    dialog.style.top = Math.max(12, Math.min(innerHeight - panel.height - 12, trigger.bottom + 12)) + 'px';
+  });
 </script>
 
-<div id="theme-colors" role="dialog" aria-label="主题与配色" tabindex="-1" class="color-popover">
+<dialog
+  id="theme-colors"
+  aria-label="主题与配色"
+  class="color-popover"
+  bind:this={dialog}
+  use:trapFocus
+  {onclose}
+  onclick={(event) => {
+    if (event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)
+      dialog.close();
+  }}
+>
   {#if packs.length}
     <div class="pack-popover-head">
       <strong>切换二次元主题</strong>
@@ -49,14 +74,16 @@
     aria-label="主题色相"
     oninput={(e) => prefs.setHue(Number(e.currentTarget.value))}
   />
-</div>
+</dialog>
 
 <style>
   .color-popover {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 12px);
+    position: fixed;
+    inset: 70px 12px auto auto;
+    margin: 0;
     width: min(320px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
     padding: 14px 16px;
     background: var(--surface-raised);
     color: var(--text);
@@ -64,8 +91,13 @@
     border-radius: 18px;
     box-shadow: var(--shadow-md);
     z-index: 31;
-    display: grid;
     gap: 10px;
+  }
+  .color-popover[open] {
+    display: grid;
+  }
+  .color-popover::backdrop {
+    background: transparent;
   }
   .pack-popover-head {
     display: flex;

@@ -182,7 +182,6 @@
   class:listing-shell={contextKind === 'listing' && !home && !detail}
   class:search-shell={contextKind === 'search'}
   class:plain-background={!prefs.backdrop}
-  id="public-main"
 >
   <div class="profile-column">
     <PersonalSpace {siteName} {intro} {status} {socialLinks} portraitSrc={activePack.images.profileCard} />
@@ -190,7 +189,7 @@
   </div>
   <div class="content-column">
     {#if !home}<CategoryBar path={page.url.pathname} {hasPublicServices} {isOwner} {privateOrigin} />{/if}
-    <div class="route-content" bind:this={contentRegion}>{@render children()}</div>
+    <div class="route-content" id="public-main" tabindex="-1" bind:this={contentRegion}>{@render children()}</div>
   </div>
   <aside class="context-column">
     {#if clippingPage}<ClippingSidebar

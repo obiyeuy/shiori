@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { page } from '$app/state';
   import { onElementError } from '$lib/actions/media-events';
   import {
@@ -70,8 +71,9 @@
     moreOpen = false;
     moreButton?.focus();
   }
-  function closeColorSettings() {
+  async function closeColorSettings() {
     settingsOpen = false;
+    await tick();
     colorButton?.focus();
   }
 </script>
@@ -147,7 +149,7 @@
         title={prefs.themeHint}
         onclick={() => prefs.cycleTheme()}><NavIcon name={prefs.currentTheme.icon} /></button
       >
-      <div class="color-region" use:dismissOnLeave={{ open: settingsOpen, close: () => (settingsOpen = false) }}>
+      <div class="color-region">
         <button
           bind:this={colorButton}
           class="icon-action color-trigger"
@@ -156,12 +158,13 @@
           title="主题颜色"
           aria-expanded={settingsOpen}
           aria-controls="theme-colors"
+          aria-haspopup="dialog"
           onclick={() => {
             if (settingsOpen) closeColorSettings();
             else settingsOpen = true;
           }}><NavIcon name="palette" /></button
         >
-        {#if settingsOpen}<PublicThemePopover {prefs} {packs} {activePack} />{/if}
+        {#if settingsOpen}<PublicThemePopover {prefs} {packs} {activePack} onclose={closeColorSettings} />{/if}
       </div>
       <button
         bind:this={menuButton}

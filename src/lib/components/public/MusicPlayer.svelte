@@ -2,6 +2,7 @@
   import { afterPageLoad } from '$lib/client/page-idle';
   import { onMount, tick } from 'svelte';
   import { onElementError } from '$lib/actions/media-events';
+  import { trapFocus } from '$lib/actions/trap-focus';
   import { afterNavigate } from '$app/navigation';
   import { RANDOM_PLAYLIST_ID, randomPlaylist, type PlaylistSummary } from '$lib/music/types';
   import Select from '$lib/components/ui/Select.svelte';
@@ -381,6 +382,7 @@
 </section>
 <dialog
   bind:this={dialog}
+  use:trapFocus
   class="player-dialog"
   aria-label="音乐空间"
   onclose={closed}

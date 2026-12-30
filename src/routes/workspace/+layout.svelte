@@ -52,7 +52,7 @@
 
   <WorkspaceSidebar {siteName} {prefs} />
 
-  <div class="workspace" id="workspace-main">
+  <div class="workspace">
     <header class="command-bar">
       <div class="breadcrumb">
         <a class="crumb-root" href="/workspace">工作台</a>
@@ -66,7 +66,7 @@
       </div>
     </header>
 
-    <div class="workspace-content">
+    <div class="workspace-content" id="workspace-main" tabindex="-1">
       {@render children()}
     </div>
   </div>

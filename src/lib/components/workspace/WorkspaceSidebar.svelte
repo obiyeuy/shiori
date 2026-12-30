@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { onElementError } from '$lib/actions/media-events';
+  import { trapFocus } from '$lib/actions/trap-focus';
   import NavIcon from '$lib/components/public/NavIcon.svelte';
   import { optimizedImage } from '$lib/theme/packs';
   import WorkspaceNav from './WorkspaceNav.svelte';
@@ -97,6 +98,8 @@
 
 <dialog
   class="nav-drawer"
+  aria-label="工作台导航"
+  use:trapFocus
   bind:this={drawer}
   onclose={() => opener?.focus()}
   onclick={(event) => {
