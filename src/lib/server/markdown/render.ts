@@ -235,7 +235,7 @@ export async function renderMarkdown(
     } else
       jobs.push(() =>
         codeToHtml(source, {
-          lang: lang in bundledLanguages ? lang : 'text',
+          lang: Object.hasOwn(bundledLanguages, lang) ? lang : 'text',
           theme: 'github-light',
           transformers: []
         }).then((value) => {
