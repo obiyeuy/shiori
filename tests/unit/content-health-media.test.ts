@@ -189,6 +189,49 @@ it('reports public references to private media while preserving their reference 
   expect(health.counts).toMatchObject({ brokenImages: 1, brokenLinks: 2, orphanAssets: 0 });
 });
 
+it('rejects aliases in asset URLs while accepting canonical media URLs and aliased page links', async () => {
+  const fixture = await fileContentFixture();
+  await fixture.document('notes/target/index.md', { title: '目标', aliases: ['old'], draft: false });
+  await fixture.put('notes/target/assets/photo.png', await png());
+  await fixture.put('notes/target/assets/alias-only.png', await png());
+  await fixture.document(
+    'notes/source.md',
+    { title: '来源', draft: false },
+    '![规范](/content-assets/notes/target/assets/photo.png) ![别名](/content-assets/notes/old/assets/alias-only.png) [规范下载](/content-assets/notes/target/assets/photo.png) [别名下载](/content-assets/notes/old/assets/photo.png) [别名页面](/notes/old)'
+  );
+  const health = await getContentHealth(fixture.root);
+  expect(health.available).toBe(true);
+  expect(health.counts).toMatchObject({ brokenImages: 1, brokenLinks: 1, orphanAssets: 1 });
+  expect(health.issues.brokenImages[0].detail).toBe('/content-assets/notes/old/assets/alias-only.png');
+  expect(health.issues.brokenLinks[0].detail).toContain('/content-assets/notes/old/assets/photo.png');
+  expect(health.issues.orphanAssets[0].path).toBe('notes/target/assets/alias-only.png');
+});
+
+it.each([5, 9])('accounts for all %i animation frames when suggesting a smaller image', async (pages) => {
+  const fixture = await fileContentFixture();
+  const width = 1000,
+    height = 1000;
+  const frames = Buffer.alloc(width * height * pages * 3);
+  for (let frame = 0; frame < pages; frame++)
+    frames.fill(frame * 20, frame * width * height * 3, (frame + 1) * width * height * 3);
+  await fixture.put(
+    'notes/motion.gif',
+    await sharp(frames, { raw: { width, height: height * pages, channels: 3, pageHeight: height } })
+      .gif({ delay: Array<number>(pages).fill(100), loop: 0 })
+      .toBuffer()
+  );
+  const health = await getContentHealth(fixture.root);
+  expect(health.counts).toMatchObject({ largeImages: 1, invalidImages: 0 });
+  const issue = health.issues.largeImages[0];
+  expect(issue).toMatchObject({ width, height });
+  expect(issue.suggestedWidth).toBeLessThan(width);
+  expect(issue.suggestedWidth! ** 2 * pages).toBeLessThan(4_000_000);
+  expect(issue.detail).toContain(`${pages} 帧`);
+  expect(issue.detail).toContain(`${width * height * pages} 总像素`);
+  expect(issue.detail).toContain('精简帧数或改用静态封面');
+  if (pages === 9) expect(issue.detail).toContain('总像素超过 800 万，无法公开读取');
+});
+
 it('suspends orphan checks across directories when any source cannot supply its references', async () => {
   const fixture = await fileContentFixture();
   await fixture.document('notes/broken.md', { title: '错误', draft: 'true' }, 'unreadable references');

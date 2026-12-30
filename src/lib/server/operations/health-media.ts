@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import { MAX_SERVED_IMAGE_BYTES } from '../content/image-processing.js';
 
 /** Reject every linked component and mount boundary; never turn a content URL into an absolute path. */
@@ -57,31 +57,58 @@ export async function walkHealthFiles(root: string, directories: string[], devic
 export async function inspectHealthBitmap(path: string, device: number) {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    const before = await handle.stat(),
-      current = await lstat(path);
-    if (!before.isFile() || before.dev !== device || before.ino !== current.ino || (await realpath(path)) !== path)
-      throw new Error('资源已变更');
-    // Metadata inspection never decodes pixels. Oversized unservable files get only a bounded header probe.
-    const length = before.size > MAX_SERVED_IMAGE_BYTES ? Math.min(before.size, 256 * 1024) : before.size;
-    const body = Buffer.alloc(length);
-    let offset = 0;
-    while (offset < length) {
-      const { bytesRead } = await handle.read(body, offset, length - offset, offset);
-      if (!bytesRead) throw new Error('资源已变更');
-      offset += bytesRead;
+    const before = await handle.stat();
+    async function unchanged() {
+      for (const current of [await handle.stat(), await lstat(path)]) {
+        if (
+          !current.isFile() ||
+          current.dev !== device ||
+          before.ino !== current.ino ||
+          before.size !== current.size ||
+          before.mtimeMs !== current.mtimeMs ||
+          before.ctimeMs !== current.ctimeMs
+        )
+          throw new Error('资源已变更');
+      }
+      if ((await realpath(path)) !== path) throw new Error('资源已变更');
     }
-    const after = await handle.stat();
-    if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs)
-      throw new Error('资源已变更');
-    const meta = await sharp(body, { limitInputPixels: false }).metadata();
-    if (!meta.width || !meta.height || !['jpeg', 'png', 'webp', 'gif', 'avif', 'heif'].includes(meta.format ?? ''))
-      throw new Error('无效位图');
-    const rotate = meta.orientation && meta.orientation >= 5;
-    return {
-      width: rotate ? meta.height : meta.width,
-      height: rotate ? meta.width : meta.height,
-      pixels: (meta.pageHeight ?? meta.height) * meta.width * (meta.pages ?? 1)
-    };
+    await unchanged();
+    // Metadata never decodes pixels. Most images need only this bounded header, regardless of file size.
+    let body = Buffer.alloc(Math.min(before.size, 256 * 1024)),
+      offset = 0;
+    for (;;) {
+      while (offset < body.length) {
+        const { bytesRead } = await handle.read(body, offset, body.length - offset, offset);
+        if (!bytesRead) throw new Error('资源已变更');
+        offset += bytesRead;
+      }
+      await unchanged();
+      let meta: Metadata;
+      try {
+        meta = await sharp(body, { limitInputPixels: false }).metadata();
+        // A truncated GIF can parse successfully while silently omitting the remaining frames.
+        if (meta.format === 'gif' && body.length < before.size) throw new Error('位图帧信息不完整');
+      } catch (error) {
+        await unchanged();
+        if (before.size > MAX_SERVED_IMAGE_BYTES || body.length === before.size) throw error;
+        const next = Buffer.alloc(Math.min(before.size, body.length * 2));
+        body.copy(next);
+        body = next;
+        continue;
+      }
+      await unchanged();
+      if (!meta.width || !meta.height || !['jpeg', 'png', 'webp', 'gif', 'avif', 'heif'].includes(meta.format ?? ''))
+        throw new Error('无效位图');
+      const rotate = meta.orientation && meta.orientation >= 5,
+        height = meta.pageHeight ?? meta.height,
+        pages = meta.pages ?? 1;
+      return {
+        width: rotate ? height : meta.width,
+        height: rotate ? meta.width : height,
+        pages,
+        pixels: height * meta.width * pages
+      };
+    }
   } finally {
     await handle.close();
   }

@@ -125,7 +125,7 @@ async function scanHealth(root: string, now: Date, staticRoot: string): Promise<
     for (const warning of scan.warnings)
       warn(`${contentRelative(scan.physicalRoot, warning.path)}：${warning.message}`);
     const documents: HealthDocument[] = [],
-      routes = new Map<string, HealthDocument>(),
+      canonicalRoutes = new Map<string, HealthDocument>(),
       sourcePaths = new Map<string, HealthDocument>();
     let referencesComplete = !scan.warnings.some(
       (warning) => warning.path.endsWith('.md') || /slug|冲突/.test(warning.message)
@@ -191,7 +191,7 @@ async function scanHealth(root: string, now: Date, staticRoot: string): Promise<
           };
           documents.push(document);
           sourcePaths.set(path, document);
-          routes.set(document.route, document);
+          canonicalRoutes.set(document.route, document);
         } catch (error) {
           if (error instanceof HealthScanLimit) throw error;
           result.available = false;
@@ -200,6 +200,7 @@ async function scanHealth(root: string, now: Date, staticRoot: string): Promise<
         }
       }
     }
+    const routes = new Map(canonicalRoutes);
     for (const doc of documents)
       for (const alias of doc.attributes.aliases) {
         const route = `/${doc.route.split('/')[1]}/${alias}`;
@@ -227,7 +228,7 @@ async function scanHealth(root: string, now: Date, staticRoot: string): Promise<
         } catch {
           return null;
         }
-        const target = routes.get(`/${match[1] ?? 'clippings'}/${slug}`);
+        const target = canonicalRoutes.get(`/${match[1] ?? 'clippings'}/${slug}`);
         if (!target || (!target.file.bundle && !match[3].startsWith('assets/'))) return null;
         const path = await healthFile(
           scan.physicalRoot,
@@ -327,7 +328,7 @@ async function scanHealth(root: string, now: Date, staticRoot: string): Promise<
           ? Math.min(
               1600,
               dimensions.width,
-              Math.max(1, Math.floor(Math.sqrt((HIGH_PIXEL_WARNING_PIXELS * dimensions.width) / dimensions.height)))
+              Math.max(1, Math.floor(dimensions.width * Math.sqrt((HIGH_PIXEL_WARNING_PIXELS - 1) / dimensions.pixels)))
             )
           : 1600;
         const limit =
@@ -338,10 +339,14 @@ async function scanHealth(root: string, now: Date, staticRoot: string): Promise<
               : dimensions && dimensions.pixels > MAX_IMAGE_PIXELS
                 ? '总像素超过 800 万，无法公开读取'
                 : '建议压缩为 WebP / AVIF';
+        const size = dimensions
+          ? `${dimensions.width} × ${dimensions.height} 像素${dimensions.pages > 1 ? ` / 帧 · ${dimensions.pages} 帧 · ${dimensions.pixels} 总像素` : ''}`
+          : '尺寸不可读';
+        const animationAdvice = dimensions && dimensions.pages > 1 ? '（按帧数折算），也可精简帧数或改用静态封面' : '';
         add(
           'largeImages',
           path,
-          `${file.bytes} 字节 · ${dimensions ? `${dimensions.width} × ${dimensions.height} 像素` : '尺寸不可读'} · ${limit} · 建议宽度 ≤ ${suggestedWidth}px`,
+          `${file.bytes} 字节 · ${size} · ${limit} · 建议宽度 ≤ ${suggestedWidth}px${animationAdvice}`,
           {
             bytes: file.bytes,
             ...(dimensions ? { width: dimensions.width, height: dimensions.height } : {}),
