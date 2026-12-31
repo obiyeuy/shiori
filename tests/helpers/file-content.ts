@@ -5,7 +5,7 @@ import { ClippingFsStore } from '../../src/lib/server/clippings/fs-store.js';
 import { serializeFrontmatter } from '../../src/lib/server/content/frontmatter.js';
 
 export async function fileContentFixture() {
-  const base = resolve('.local/verification');
+  const base = resolve(process.env.SITE_VERIFY_ROOT ?? '.local/verification');
   await mkdir(base, { recursive: true });
   const root = await mkdtemp(resolve(base, 'file-content-'));
   const store = new ContentStore(root, { debounceMs: 0 });

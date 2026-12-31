@@ -39,6 +39,31 @@ export async function renderMarkdown(
   if (Buffer.byteLength(source) > 1024 * 1024) throw new Error('正文超过 1 MiB');
   const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
   const tree = parser.parse(source) as Root;
+  // Bound amplification before KaTeX, highlighting or recursive tree transforms run.
+  const stack: { node: Root | RootContent; depth: number }[] = [{ node: tree, depth: 0 }];
+  let nodes = 0,
+    mathBytes = 0,
+    mathCount = 0,
+    codeBytes = 0,
+    codeCount = 0,
+    diagramCount = 0;
+  while (stack.length) {
+    const { node, depth } = stack.pop()!;
+    if (++nodes > 20000 || depth > 64) throw new Error('正文结构过于复杂');
+    if (node.type === 'math' || node.type === 'inlineMath') {
+      const size = Buffer.byteLength(node.value);
+      mathBytes += size;
+      if (size > 8192 || mathBytes > 32768 || ++mathCount > 128) throw new Error('公式超过渲染预算');
+    }
+    if (node.type === 'code') {
+      const size = Buffer.byteLength(node.value);
+      codeBytes += size;
+      if (size > 65536 || codeBytes > 131072 || ++codeCount > 64) throw new Error('代码超过渲染预算');
+      if (node.lang === 'mermaid' && (size > 16384 || ++diagramCount > 16)) throw new Error('图表超过渲染预算');
+    }
+    if ('children' in node)
+      for (const child of node.children) stack.push({ node: child as RootContent, depth: depth + 1 });
+  }
   const result: RenderedDocument = {
     html: '',
     text: '',
@@ -142,9 +167,9 @@ export async function renderMarkdown(
     })
     .run(html)) as HtmlRoot;
   const math = (await unified()
-    .use(rehypeKatex, { trust: false, strict: 'error', maxExpand: 1000 })
+    .use(rehypeKatex, { trust: false, strict: 'error', maxExpand: 1000, maxSize: 20 })
     .run(sanitized)) as HtmlRoot;
-  const jobs: Promise<void>[] = [];
+  const jobs: (() => Promise<void>)[] = [];
   visit(math, 'element', (node, index, parent) => {
     if (node.tagName === 'img') {
       const size = sizes.get(String(node.properties.src));
@@ -208,9 +233,9 @@ export async function renderMarkdown(
         ]
       };
     } else
-      jobs.push(
+      jobs.push(() =>
         codeToHtml(source, {
-          lang: lang in bundledLanguages ? lang : 'text',
+          lang: Object.hasOwn(bundledLanguages, lang) ? lang : 'text',
           theme: 'github-light',
           transformers: []
         }).then((value) => {
@@ -218,7 +243,8 @@ export async function renderMarkdown(
         })
       );
   });
-  await Promise.all(jobs);
+  for (const job of jobs) await job();
   result.html = unified().use(rehypeStringify, { allowDangerousHtml: true }).stringify(math);
+  if (Buffer.byteLength(result.html) > 4 * 1024 * 1024) throw new Error('渲染结果超过 4 MiB');
   return result;
 }

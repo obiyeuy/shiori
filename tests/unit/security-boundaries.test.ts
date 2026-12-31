@@ -52,3 +52,13 @@ it('rejects unknown and type-inapplicable fields without rejecting incomplete dr
   expect(validateDraft({ type: 'article', toolUrl: 'https://example.com' } as any, 'draft').ok).toBe(false);
   expect(validateDraft({ type: 'tool', title: '' }, 'draft').ok).toBe(true);
 });
+
+it.each([
+  'null',
+  'https://site.test/path',
+  'https://site.test#fragment',
+  'https://user@site.test',
+  'https://site.test, https://evil.test'
+])('rejects malformed serialized CSRF origins: %s', (origin) => {
+  expect(verifyCsrf(origin, 'https://site.test')).toBe(false);
+});

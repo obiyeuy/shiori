@@ -7,7 +7,7 @@ import { ByteCache } from '../byte-cache.js';
 export const MAX_SERVED_IMAGE_BYTES = 25 * 1024 * 1024;
 export const MAX_IMAGE_PIXELS = 8_000_000;
 export const IMAGE_CACHE_BYTES = 12 * 1024 * 1024;
-const MAX_TRANSFORM_INPUT = 12 * 1024 * 1024;
+export const MAX_TRANSFORM_INPUT = 12 * 1024 * 1024;
 // Only one decode/resize can run at a time, in addition to the bounded encoded-image caches.
 // Disable libvips' separate working-set cache on the small production container.
 sharp.cache(false);
@@ -27,11 +27,29 @@ const mimes: Record<string, string> = {
 };
 
 export class ImageBusyError extends Error {}
+export const MAX_IMAGE_QUEUE = 8;
+
+/** Positional reads stay bounded even when a source grows after its initial stat. */
+export async function readImageSource(handle: FileHandle, limit: number): Promise<Buffer> {
+  const before = await handle.stat();
+  if (!before.isFile() || before.size <= 0 || before.size > limit) throw new Error('无效位图');
+  const body = Buffer.alloc(before.size);
+  let offset = 0;
+  while (offset < body.length) {
+    const { bytesRead } = await handle.read(body, offset, body.length - offset, offset);
+    if (!bytesRead) throw new Error('图片已变更');
+    offset += bytesRead;
+  }
+  const after = await handle.stat();
+  if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs)
+    throw new Error('图片已变更');
+  return body;
+}
 let processing = false;
 const waiting: (() => void)[] = [];
 async function processImage<T>(job: () => Promise<T>): Promise<T> {
   if (processing) {
-    if (waiting.length >= 8) throw new ImageBusyError('图片处理繁忙');
+    if (waiting.length >= MAX_IMAGE_QUEUE) throw new ImageBusyError('图片处理繁忙');
     await new Promise<void>((resolve) => waiting.push(resolve));
   } else processing = true;
   try {
@@ -56,11 +74,15 @@ export async function imageInfo(path: string, source?: FileHandle): Promise<Imag
       return cached.info;
     }
     return await processImage(async () => {
-      const body = await handle.readFile();
-      if (body.byteLength > MAX_SERVED_IMAGE_BYTES) throw new Error('图片过大');
+      const body = await readImageSource(handle, MAX_SERVED_IMAGE_BYTES);
       const detail = await sharp(body, { limitInputPixels: MAX_IMAGE_PIXELS }).metadata();
       const mime = mimes[detail.format ?? ''];
-      if (!mime || !detail.width || !detail.height || detail.width * detail.height > MAX_IMAGE_PIXELS)
+      if (
+        !mime ||
+        !detail.width ||
+        !detail.height ||
+        (detail.pageHeight ?? detail.height) * detail.width * (detail.pages ?? 1) > MAX_IMAGE_PIXELS
+      )
         throw new Error('无效位图');
       const rotated = detail.orientation && detail.orientation >= 5;
       const result = {
@@ -87,15 +109,7 @@ export async function resizedImage(handle: FileHandle, info: ImageInfo, width: n
   const existing = pending.get(key);
   if (existing) return existing;
   const result = processImage(async () => {
-    if ((await handle.stat()).size > MAX_TRANSFORM_INPUT) throw new Error('图片过大');
-    // readFile may have been used for metadata; positional reads keep this independent of its file offset.
-    const source = Buffer.alloc((await handle.stat()).size);
-    let offset = 0;
-    while (offset < source.length) {
-      const { bytesRead } = await handle.read(source, offset, source.length - offset, offset);
-      if (!bytesRead) throw new Error('图片已变更');
-      offset += bytesRead;
-    }
+    const source = await readImageSource(handle, MAX_TRANSFORM_INPUT);
     if (createHash('sha256').update(source).digest('hex').slice(0, 24) !== info.hash) throw new Error('图片已变更');
     const body = await sharp(source, { limitInputPixels: MAX_IMAGE_PIXELS })
       .rotate()

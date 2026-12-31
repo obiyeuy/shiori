@@ -48,6 +48,18 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.owner = null;
   const config = runtimeConfigFromEnv();
   const privateOrigin = isPrivateOrigin(config, event.url.origin);
+  // The proxy must overwrite forwarding headers. Reject conflicting authorities before reading cookies.
+  const authorityMatches = ['host', 'x-forwarded-host'].every((name) => {
+    const value = event.request.headers.get(name);
+    if (value === null) return true;
+    try {
+      return new URL(`${event.url.protocol}//${value}`).host === event.url.host && !/[\s,/@?#\\]/.test(value);
+    } catch {
+      return false;
+    }
+  });
+  if ((privatePath || authPath) && !authorityMatches)
+    return new Response('Not Found', { status: 404, headers: privateHeaders });
   if ((privatePath || authPath) && !privateOrigin)
     return new Response('Not Found', { status: 404, headers: privateHeaders });
   if (!privateOrigin)

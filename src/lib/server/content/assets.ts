@@ -125,6 +125,8 @@ export async function imageResponse(
     'X-Content-Type-Options': 'nosniff',
     ...(privateAsset ? { 'Referrer-Policy': 'same-origin' } : {})
   });
+  const failureHeaders = new Headers(headers);
+  failureHeaders.set('Cache-Control', 'private, no-store');
   const query = new URL(request.url).searchParams;
   const widths = query.getAll('w'),
     versions = query.getAll('v');
@@ -136,7 +138,7 @@ export async function imageResponse(
     (width !== undefined && (!IMAGE_WIDTHS.some((value) => value === width) || String(width) !== widths[0])) ||
     (versions.length && !/^[a-f0-9]{24}$/.test(versions[0]))
   )
-    return new Response('无效图片参数', { status: 400, headers: { 'Cache-Control': 'private, no-store' } });
+    return new Response('无效图片参数', { status: 400, headers: failureHeaders });
   const path = await assetPath(document, raw);
   if (!path) return new Response('Not Found', { status: 404, headers });
   let handle: Awaited<ReturnType<typeof open>> | null = null;
@@ -150,7 +152,7 @@ export async function imageResponse(
 
     const image = await imageInfo(path, handle);
     if (versions.length && versions[0] !== image.hash)
-      return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
+      return new Response('Not Found', { status: 404, headers: failureHeaders });
     if (!privateAsset && versions.length) headers.set('Cache-Control', 'public, max-age=31536000, immutable');
     const variant = width && !image.animated ? await resizedImage(handle, image, width) : null;
     const etag = variant?.etag ?? `"${image.hash}"`;
@@ -168,9 +170,9 @@ export async function imageResponse(
     if (error instanceof ImageBusyError)
       return new Response('图片处理繁忙', {
         status: 503,
-        headers: { 'Cache-Control': 'no-store', 'Retry-After': '1' }
+        headers: { ...Object.fromEntries(failureHeaders), 'Retry-After': '1' }
       });
-    return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    return new Response('Not Found', { status: 404, headers: failureHeaders });
   } finally {
     if (handle && !streamOwnsHandle) {
       await handle.close().catch(() => undefined);

@@ -98,3 +98,24 @@ describe('private route hiding', () => {
     expect((await request(PUBLIC, '/articles')).response.status).toBe(200);
   });
 });
+
+it.each<Record<string, string>>([
+  { host: 'site.example:80', 'x-forwarded-host': '100.64.0.10:5180' },
+  { host: '100.64.0.10:5180', 'x-forwarded-host': 'site.example:80' },
+  { 'x-forwarded-host': '100.64.0.10:5180, evil.test' },
+  { host: '100.64.0.10:5180@evil.test' }
+])('rejects conflicting authorities before reading session cookies', async (headers) => {
+  const { response, event, resolve } = await request(PRIVATE, '/workspace/operations', 'GET', headers);
+  expect(response.status).toBe(404);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(event.cookies.get).not.toHaveBeenCalled();
+  expect(resolve).not.toHaveBeenCalled();
+});
+it('does not trust forged private forwarding headers on the public entrance', async () => {
+  const { response, event } = await request(PUBLIC, '/workspace/operations/__data.json', 'GET', {
+    'x-forwarded-host': '100.64.0.10:5180',
+    host: 'site.example:80'
+  });
+  expect(response.status).toBe(404);
+  expect(event.cookies.get).not.toHaveBeenCalled();
+});

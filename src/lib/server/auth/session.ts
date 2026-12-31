@@ -18,7 +18,7 @@ export function isSessionFresh(session: { createdAt: Date; lastSeenAt: Date }, n
 export function verifyCsrf(origin: string | null, trustedOrigin: string | null): boolean {
   if (!origin || !trustedOrigin) return false;
   try {
-    return new URL(origin).origin === new URL(trustedOrigin).origin;
+    return origin === new URL(origin).origin && origin === new URL(trustedOrigin).origin;
   } catch {
     return false;
   }

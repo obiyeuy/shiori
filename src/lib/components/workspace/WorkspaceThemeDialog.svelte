@@ -1,6 +1,7 @@
 <script lang="ts">
   // Command-bar theme controls: the pack/appearance popover and the quick light/dark cycle button.
   import NavIcon from '$lib/components/public/NavIcon.svelte';
+  import { trapFocus } from '$lib/actions/trap-focus';
   import { FONT_OPTIONS, THEME_OPTIONS } from '$lib/theme/display-preferences';
   import { WORKSPACE_BACKDROP_OPTIONS, optimizedImage } from '$lib/theme/packs';
   import type { WorkspacePreferences } from './workspace-preferences.svelte';
@@ -8,11 +9,21 @@
   let { prefs }: { prefs: WorkspacePreferences } = $props();
 
   let open = $state(false);
-  let region: HTMLDivElement | undefined = $state();
+  let dialog: HTMLDialogElement | undefined = $state();
   let triggerButton: HTMLButtonElement | undefined = $state();
 
-  function handleWindowClick(event: MouseEvent) {
-    if (open && region && !region.contains(event.target as Node)) open = false;
+  function toggle() {
+    if (!dialog || !triggerButton) return;
+    if (dialog.open) {
+      dialog.close();
+      return;
+    }
+    dialog.showModal();
+    open = true;
+    const trigger = triggerButton.getBoundingClientRect(),
+      panel = dialog.getBoundingClientRect();
+    dialog.style.left = Math.max(16, Math.min(innerWidth - panel.width - 16, trigger.right - panel.width)) + 'px';
+    dialog.style.top = Math.max(16, Math.min(innerHeight - panel.height - 16, trigger.bottom + 10)) + 'px';
   }
   function closeAndFocus() {
     open = false;
@@ -20,126 +31,133 @@
   }
 </script>
 
-<svelte:window
-  onclick={handleWindowClick}
-  onkeydown={(e) => {
-    if (e.key === 'Escape' && open) closeAndFocus();
-  }}
-/>
-
-<div class="workspace-theme-menu" bind:this={region}>
+<div class="workspace-theme-menu">
   <button
     bind:this={triggerButton}
     class="command-pill theme-trigger"
     type="button"
     aria-expanded={open}
     aria-controls="workspace-theme-popover"
-    onclick={(e) => {
-      e.stopPropagation();
-      open = !open;
-    }}
+    aria-haspopup="dialog"
+    onclick={toggle}
   >
     <span class="theme-swatch" aria-hidden="true"></span>
     <span>{prefs.activePack.name}</span>
     <NavIcon name="palette" />
   </button>
 
-  {#if open}
-    <div id="workspace-theme-popover" class="theme-popover" role="dialog" aria-label="切换工作台主题与外观">
-      <div class="popover-head">
-        <div>
-          <strong>二次元主题切换</strong>
-          <p>一键更换背景插画与主题配色</p>
-        </div>
-        <a href="/workspace/appearance" onclick={() => (open = false)}>自定义管理 →</a>
+  <dialog
+    id="workspace-theme-popover"
+    class="theme-popover"
+    aria-label="切换工作台主题与外观"
+    bind:this={dialog}
+    use:trapFocus
+    onclose={closeAndFocus}
+    onclick={(event) => {
+      if (event.target !== dialog || !dialog) return;
+      const box = dialog.getBoundingClientRect();
+      if (
+        event.clientX < box.left ||
+        event.clientX > box.right ||
+        event.clientY < box.top ||
+        event.clientY > box.bottom
+      )
+        dialog.close();
+    }}
+  >
+    <div class="popover-head">
+      <div>
+        <strong>二次元主题切换</strong>
+        <p>一键更换背景插画与主题配色</p>
       </div>
+      <a href="/workspace/appearance" onclick={() => dialog?.close()}>自定义管理 →</a>
+    </div>
 
-      <div class="pack-grid">
-        {#each prefs.packs as pack (pack.id)}
+    <div class="pack-grid">
+      {#each prefs.packs as pack (pack.id)}
+        <button
+          type="button"
+          class="pack-card"
+          class:selected={pack.id === prefs.activePack.id}
+          aria-pressed={pack.id === prefs.activePack.id}
+          onclick={() => prefs.selectPack(pack)}
+        >
+          <span class="pack-thumb">
+            <img src={optimizedImage(pack.images.workspaceBg, 120)} alt="" loading="lazy" />
+          </span>
+          <span class="pack-meta">
+            <strong>{pack.name}</strong>
+            <small>{pack.tagline}</small>
+          </span>
+        </button>
+      {/each}
+    </div>
+
+    <div class="popover-row">
+      <span class="popover-label">背景氛围</span>
+      <div class="segmented" role="group" aria-label="背景氛围强度">
+        {#each WORKSPACE_BACKDROP_OPTIONS as opt (opt.value)}
           <button
             type="button"
-            class="pack-card"
-            class:selected={pack.id === prefs.activePack.id}
-            aria-pressed={pack.id === prefs.activePack.id}
-            onclick={() => prefs.selectPack(pack)}
+            class:active={prefs.backdropStrength === opt.value}
+            aria-pressed={prefs.backdropStrength === opt.value}
+            onclick={() => prefs.setBackdropStrength(opt.value)}
           >
-            <span class="pack-thumb">
-              <img src={optimizedImage(pack.images.workspaceBg, 120)} alt="" loading="lazy" />
-            </span>
-            <span class="pack-meta">
-              <strong>{pack.name}</strong>
-              <small>{pack.tagline}</small>
-            </span>
+            {opt.label}
           </button>
         {/each}
       </div>
+    </div>
 
-      <div class="popover-row">
-        <span class="popover-label">背景氛围</span>
-        <div class="segmented" role="group" aria-label="背景氛围强度">
-          {#each WORKSPACE_BACKDROP_OPTIONS as opt (opt.value)}
-            <button
-              type="button"
-              class:active={prefs.backdropStrength === opt.value}
-              aria-pressed={prefs.backdropStrength === opt.value}
-              onclick={() => prefs.setBackdropStrength(opt.value)}
-            >
-              {opt.label}
-            </button>
-          {/each}
-        </div>
-      </div>
-
-      <div class="popover-row">
-        <span class="popover-label">明暗模式</span>
-        <div class="segmented" role="group" aria-label="明暗模式">
-          {#each THEME_OPTIONS as opt (opt.value)}
-            <button
-              type="button"
-              class:active={prefs.theme === opt.value}
-              aria-pressed={prefs.theme === opt.value}
-              onclick={() => prefs.setTheme(opt.value)}
-            >
-              {opt.label}
-            </button>
-          {/each}
-        </div>
-      </div>
-
-      <div class="popover-row">
-        <span class="popover-label">文字大小</span>
-        <div class="segmented" role="group" aria-label="文字大小">
-          {#each FONT_OPTIONS as opt (opt.value)}
-            <button
-              type="button"
-              class:active={prefs.fontSize === opt.value}
-              aria-pressed={prefs.fontSize === opt.value}
-              onclick={() => prefs.setFontSize(opt.value)}
-            >
-              {opt.label}
-            </button>
-          {/each}
-        </div>
-      </div>
-
-      <div class="popover-hue">
-        <div>
-          <label for="workspace-hue">微调主题色相</label>
-          <output>{prefs.hue}°</output>
-        </div>
-        <input
-          id="workspace-hue"
-          type="range"
-          min="0"
-          max="360"
-          step="1"
-          value={prefs.hue}
-          aria-label="主题色相"
-          oninput={(event) => prefs.setHue(Number(event.currentTarget.value))}
-        />
+    <div class="popover-row">
+      <span class="popover-label">明暗模式</span>
+      <div class="segmented" role="group" aria-label="明暗模式">
+        {#each THEME_OPTIONS as opt (opt.value)}
+          <button
+            type="button"
+            class:active={prefs.theme === opt.value}
+            aria-pressed={prefs.theme === opt.value}
+            onclick={() => prefs.setTheme(opt.value)}
+          >
+            {opt.label}
+          </button>
+        {/each}
       </div>
     </div>
-  {/if}
+
+    <div class="popover-row">
+      <span class="popover-label">文字大小</span>
+      <div class="segmented" role="group" aria-label="文字大小">
+        {#each FONT_OPTIONS as opt (opt.value)}
+          <button
+            type="button"
+            class:active={prefs.fontSize === opt.value}
+            aria-pressed={prefs.fontSize === opt.value}
+            onclick={() => prefs.setFontSize(opt.value)}
+          >
+            {opt.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="popover-hue">
+      <div>
+        <label for="workspace-hue">微调主题色相</label>
+        <output>{prefs.hue}°</output>
+      </div>
+      <input
+        id="workspace-hue"
+        type="range"
+        min="0"
+        max="360"
+        step="1"
+        value={prefs.hue}
+        aria-label="主题色相"
+        oninput={(event) => prefs.setHue(Number(event.currentTarget.value))}
+      />
+    </div>
+  </dialog>
 </div>
 
 <button
@@ -193,19 +211,27 @@
   }
 
   .theme-popover {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 10px);
+    position: fixed;
+    inset: 60px 16px auto auto;
+    margin: 0;
     z-index: 40;
     width: min(370px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
     padding: 16px;
     border: 1px solid var(--glass-border);
     border-radius: 20px;
     background: var(--surface-raised);
     box-shadow: var(--shadow-md);
     color: var(--text);
-    display: grid;
     gap: 14px;
+  }
+
+  .theme-popover[open] {
+    display: grid;
+  }
+  .theme-popover::backdrop {
+    background: transparent;
   }
 
   .popover-head {

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import sharp from 'sharp';
 import { open, stat, symlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileContentFixture } from '../helpers/file-content';
@@ -24,8 +25,11 @@ it('reports drafts, future schedules, article metadata, image limits and broken 
     { title: '完整', summary: '摘要', tags: ['标签'] },
     '![图](assets/ok.png) ![丢失][pic]\n\n[pic]: missing.png'
   );
-  await fixture.put('articles/complete/cover.png', 'cover');
-  await fixture.put('articles/complete/assets/ok.png', 'ok');
+  const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } })
+    .png()
+    .toBuffer();
+  await fixture.put('articles/complete/cover.png', png);
+  await fixture.put('articles/complete/assets/ok.png', png);
   await fixture.document(
     'articles/draft.md',
     { title: '私有草稿', draft: true, date: '2099-01-01' },
@@ -46,12 +50,13 @@ it('reports drafts, future schedules, article metadata, image limits and broken 
     ['small', LARGE_IMAGE_WARNING_BYTES - 1]
   ] as const) {
     const file = await open(resolve(fixture.root, `articles/${name}.png`), 'w');
+    await file.write(png);
     await file.truncate(bytes);
     await file.close();
   }
   const before = await stat(resolve(fixture.root, 'articles/draft.md'));
   const health = await getContentHealth(fixture.root, new Date('2026-12-29T00:00:00Z'));
-  expect(health.available).toBe(true);
+  expect(health.available).toBe(false);
   expect(health.scanned).toBe(4);
   expect(health.counts).toEqual({
     drafts: 1,
@@ -60,10 +65,14 @@ it('reports drafts, future schedules, article metadata, image limits and broken 
     missingTags: 2,
     missingCover: 2,
     largeImages: 3,
-    brokenImages: 2
+    brokenImages: 2,
+    missingDraft: 3,
+    invalidImages: 0,
+    orphanAssets: 0,
+    brokenLinks: 0
   });
   expect(health.issues.largeImages.filter((issue) => issue.detail.includes('超过'))).toHaveLength(1);
-  expect(health.warnings).toEqual(['articles/invalid.md：无法读取或解析，未计入完整统计']);
+  expect(health.warnings).toEqual(['articles/invalid.md：无法读取或解析，未计入完整统计；本次不判定孤儿资源']);
   expect((await stat(resolve(fixture.root, 'articles/draft.md'))).mtimeMs).toBe(before.mtimeMs);
   const snapshot = await fixture.store.getSnapshot();
   expect(JSON.stringify(snapshot.documents)).not.toContain('私有草稿');

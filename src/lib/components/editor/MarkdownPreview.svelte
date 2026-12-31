@@ -1,16 +1,19 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import { trapFocus } from '$lib/actions/trap-focus';
   import 'katex/dist/katex.min.css';
   import './markdown-content.css';
   let { html }: { html: string } = $props();
   let host: HTMLDivElement;
   let dialog: HTMLDialogElement;
+  let imageOpener: HTMLButtonElement | null = null;
   let sequence = 0;
   type LightboxImage = { src: string; alt: string; width: number; height: number };
   let gallery = $state<LightboxImage[]>([]);
   let activeIndex = $state(-1);
   const activeImage = $derived(activeIndex >= 0 ? (gallery[activeIndex] ?? null) : null);
 
-  function openLightbox(target: HTMLImageElement) {
+  async function openLightbox(target: HTMLImageElement) {
     if (!host || !dialog) return;
     const imgs = Array.from(host.querySelectorAll<HTMLImageElement>('img')).filter((img) => {
       if (img.closest('a[href]')) return false;
@@ -26,6 +29,8 @@
       height: img.naturalHeight || Number(img.getAttribute('height')) || 0
     }));
     activeIndex = idx;
+    imageOpener = target.closest('button');
+    await tick();
     if (!dialog.open) dialog.showModal();
   }
 
@@ -41,9 +46,11 @@
 
   function handleContentClick(event: MouseEvent) {
     const target = event.target;
-    if (!(target instanceof HTMLImageElement)) return;
-    if (target.closest('a[href]')) return;
-    openLightbox(target);
+    if (!(target instanceof HTMLElement)) return;
+    const image =
+      target instanceof HTMLImageElement ? target : target.closest('.image-preview-trigger')?.querySelector('img');
+    if (!image || image.closest('a[href]')) return;
+    void openLightbox(image);
   }
 
   function lightboxTrigger(node: HTMLElement) {
@@ -71,6 +78,16 @@
   });
   async function enhance(current: number) {
     if (!host) return;
+    for (const image of host.querySelectorAll<HTMLImageElement>('img')) {
+      if (image.closest('a[href], button')) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'image-preview-trigger';
+      button.setAttribute('aria-label', `放大图片：${image.alt.trim() || '正文图片'}`);
+      button.setAttribute('aria-haspopup', 'dialog');
+      image.before(button);
+      button.append(image);
+    }
     for (const pre of host.querySelectorAll<HTMLPreElement>('pre')) {
       if (pre.closest('.mermaid-block,.code-block')) continue;
       const block = document.createElement('div');
@@ -148,7 +165,8 @@
       securityLevel: 'strict',
       fontFamily: '"LXGW WenKai", serif',
       htmlLabels: false,
-      maxTextSize: 50_000,
+      maxTextSize: 16_384,
+      maxEdges: 500,
       suppressErrorRendering: true,
       flowchart: { htmlLabels: false }
     });
@@ -177,9 +195,13 @@
 
 <dialog
   class="image-lightbox"
+  use:trapFocus
   bind:this={dialog}
   aria-label="图片放大预览"
-  onclose={() => (activeIndex = -1)}
+  onclose={() => {
+    activeIndex = -1;
+    if (imageOpener?.isConnected) imageOpener.focus();
+  }}
   onkeydown={handleDialogKeydown}
   onclick={(event) => {
     if (event.target === dialog) closeLightbox();
@@ -216,6 +238,18 @@
 </dialog>
 
 <style>
+  .markdown :global(.image-preview-trigger) {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+  }
+  .markdown :global(.image-preview-trigger:focus-visible) {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
   .markdown :global(.code-block) {
     position: relative;
     margin: 16px 0 20px;

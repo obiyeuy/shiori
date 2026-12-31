@@ -329,3 +329,23 @@ describe('music proxy stream lifecycle compatibility', () => {
     );
   });
 });
+
+it('cancels unbounded metadata streams and returns no upstream credentials in the failure', async () => {
+  let cancelled = false;
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.enqueue(new Uint8Array(1024 * 1024 + 1));
+          },
+          cancel() {
+            cancelled = true;
+          }
+        })
+      )
+  );
+  await expect(listSongs()).rejects.toMatchObject({ kind: 'invalid-response', message: '音乐服务暂不可用' });
+  expect(cancelled).toBe(true);
+});
