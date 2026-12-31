@@ -82,12 +82,11 @@ describe('private frontend clipping reading', () => {
   });
 
   it('executes forceReload even when a debounced getSnapshot is already in flight', async () => {
-    const { mkdtemp, mkdir, writeFile } = await import('node:fs/promises');
+    const { randomUUID } = await import('node:crypto');
+    const { mkdir, writeFile } = await import('node:fs/promises');
     const { resolve } = await import('node:path');
     const { ClippingFsStore } = await import('../../src/lib/server/clippings/fs-store.js');
-    const base = resolve('.local/verification');
-    await mkdir(base, { recursive: true });
-    const root = await mkdtemp(resolve(base, 'clipping-force-reload-'));
+    const root = resolve('.local/clipping-reading-tests', randomUUID());
     await mkdir(resolve(root, 'clippings/sample'), { recursive: true });
     await writeFile(resolve(root, 'clippings/sample/index.md'), '---\ntitle: "初始标题"\n---\n\n正文一\n');
     const store = new ClippingFsStore(root, { debounceMs: 60_000 });
@@ -99,7 +98,5 @@ describe('private frontend clipping reading', () => {
     const [debounced, forced] = await Promise.all([store.getSnapshot(), store.forceReload()]);
     expect(debounced.documents[0]?.clipping.title).toBe('初始标题');
     expect(forced.documents[0]?.clipping.title).toBe('更新标题');
-    const { rm } = await import('node:fs/promises');
-    await rm(root, { recursive: true, force: true });
   });
 });

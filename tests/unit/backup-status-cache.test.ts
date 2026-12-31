@@ -57,7 +57,7 @@ it('revalidates cached dates for each caller and retries an incomplete record', 
 });
 
 it('rebuilds cache when a status directory is atomically replaced and rejects non-string timestamps', async () => {
-  const { rename, rm } = await import('node:fs/promises');
+  const { rename } = await import('node:fs/promises');
   const root = resolve('.local/status-cache-tests', randomUUID());
   const streamDir = resolve(root, 'content-sync');
   await mkdir(streamDir, { recursive: true });
@@ -76,7 +76,7 @@ it('rebuilds cache when a status directory is atomically replaced and rejects no
     resolve(replacement, filename),
     JSON.stringify({ state: 'failure', eventAt: '2026-10-20T11:00:00Z', collectedAt: '2026-10-20T11:01:00Z' })
   );
-  await rm(streamDir, { recursive: true, force: true });
+  await rename(streamDir, resolve(root, 'content-sync-previous'));
   await rename(replacement, streamDir);
   expect((await readStatus(root, 'content-sync', now)).state).toBe('failure');
 

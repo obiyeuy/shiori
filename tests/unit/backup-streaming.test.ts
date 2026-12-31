@@ -155,11 +155,10 @@ it('resumes a pulled set by streaming hashes of existing payloads', async () => 
 
     // Replacing a local backup artifact with a symlink must be rejected on resume.
     guard.rejectPayloadReads = false;
-    const { symlink, unlink } = await import('node:fs/promises');
+    const { rename, symlink } = await import('node:fs/promises');
     const targetPayload = resolve(destination, fixture.manifest.files[0].name);
     const outside = resolve(fixture.directory, 'outside-copy.enc');
-    await writeFile(outside, await readFile(targetPayload));
-    await unlink(targetPayload);
+    await rename(targetPayload, outside);
     await symlink(outside, targetPayload);
     await expect(pullBackup(input)).rejects.toThrow(/retained|symlink|differs/i);
   } finally {
