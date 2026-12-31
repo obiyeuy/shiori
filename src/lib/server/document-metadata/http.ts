@@ -14,13 +14,21 @@ function checkIpRateLimit(ip: string | undefined): number {
   const cutoff = now - RATE_WINDOW_MS;
   const recent = (rateBuckets.get(ip) ?? []).filter((ts) => ts > cutoff);
   if (recent.length >= RATE_MAX_REQUESTS) {
+    rateBuckets.delete(ip);
     rateBuckets.set(ip, recent);
     return Math.max(1, Math.ceil((recent[0] + RATE_WINDOW_MS - now) / 1000));
   }
   recent.push(now);
-  if (!rateBuckets.has(ip) && rateBuckets.size >= MAX_RATE_KEYS) {
-    const oldest = rateBuckets.keys().next().value;
-    if (oldest) rateBuckets.delete(oldest);
+  rateBuckets.delete(ip);
+  if (rateBuckets.size >= MAX_RATE_KEYS) {
+    for (const [key, timestamps] of rateBuckets) {
+      if (!timestamps.length || timestamps[timestamps.length - 1] <= cutoff) rateBuckets.delete(key);
+    }
+    while (rateBuckets.size >= MAX_RATE_KEYS) {
+      const oldest = rateBuckets.keys().next().value;
+      if (!oldest) break;
+      rateBuckets.delete(oldest);
+    }
   }
   rateBuckets.set(ip, recent);
   return 0;
@@ -55,7 +63,7 @@ async function formData(request: Request) {
   const max = maxDocumentBytes + 1024 * 1024;
   if (Number(request.headers.get('content-length')) > max) throw new RequestFailure(413, '文件不能超过 50 MiB');
   const type = request.headers.get('content-type') ?? '';
-  if (!type.startsWith('multipart/form-data;')) throw new RequestFailure(400, '请使用文件上传表单');
+  if (!/^multipart\/form-data\s*;/i.test(type)) throw new RequestFailure(400, '请使用文件上传表单');
   const reader = request.body?.getReader();
   if (!reader) throw new RequestFailure(400, '请选择文件');
   const chunks: Uint8Array[] = [];
@@ -134,14 +142,17 @@ export async function metadataRequest(
       }
     }
     const result = await processDocument(mode, Buffer.from(await file.arrayBuffer()), file.name, patch);
-    if ('bytes' in result)
+    if ('bytes' in result) {
+      const rawExt = result.name.includes('.') ? (result.name.split('.').at(-1) ?? '') : '';
+      const ext = /^[a-z0-9]{1,10}$/i.test(rawExt) ? rawExt.toLowerCase() : 'bin';
       return new Response(new Uint8Array(result.bytes), {
         headers: {
           ...headers,
           'content-type': result.mime,
-          'content-disposition': `attachment; filename="document-metadata-edited.${result.name.split('.').at(-1)}"; filename*=UTF-8''${encodeURIComponent(result.name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`
+          'content-disposition': `attachment; filename="document-metadata-edited.${ext}"; filename*=UTF-8''${encodeURIComponent(result.name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`
         }
       });
+    }
     return Response.json(result, { headers });
   } catch (error) {
     const message =
