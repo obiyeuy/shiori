@@ -34,6 +34,12 @@ describe('bounded music cover cache', () => {
     expect(head.headers.get('content-length')).toBe(String(body.length));
     expect(await head.text()).toBe('');
     expect(load).toHaveBeenCalledOnce();
+    const parameterized = createCoverCache(
+      async () => new Response(new Uint8Array(body), { headers: { 'content-type': 'Image/PNG; charset=binary' } })
+    );
+    const normalized = await parameterized.response('param', request());
+    expect(normalized.status).toBe(200);
+    expect(normalized.headers.get('content-type')).toBe('image/png');
   });
   it('expires old responses and never caches failures or invalid images', async () => {
     const body = await png();

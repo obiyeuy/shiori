@@ -140,15 +140,16 @@ export async function imageResponse(
   )
     return new Response('无效图片参数', { status: 400, headers: failureHeaders });
   const path = await assetPath(document, raw);
-  if (!path) return new Response('Not Found', { status: 404, headers });
+  if (!path) return new Response('Not Found', { status: 404, headers: failureHeaders });
   let handle: Awaited<ReturnType<typeof open>> | null = null;
   let streamOwnsHandle = false;
   try {
     handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
     const info = await handle.stat();
     if (!info.isFile() || info.size <= 0 || info.size > MAX_SERVED_IMAGE_BYTES)
-      return new Response('Not Found', { status: 404, headers });
-    if ((await assetPath(document, raw)) !== path) return new Response('Not Found', { status: 404, headers });
+      return new Response('Not Found', { status: 404, headers: failureHeaders });
+    if ((await assetPath(document, raw)) !== path)
+      return new Response('Not Found', { status: 404, headers: failureHeaders });
 
     const image = await imageInfo(path, handle);
     if (versions.length && versions[0] !== image.hash)

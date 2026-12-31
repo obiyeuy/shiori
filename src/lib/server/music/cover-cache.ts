@@ -51,7 +51,7 @@ export function createCoverCache(load: (id: string) => Promise<Response> = cover
       (image.pageHeight ?? image.height) * image.width * (image.pages ?? 1) > 4_000_000
     )
       return null;
-    const type = response.headers.get('content-type') ?? '';
+    const type = (response.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
     const formats: Record<string, string> = {
       jpeg: 'image/jpeg',
       png: 'image/png',
