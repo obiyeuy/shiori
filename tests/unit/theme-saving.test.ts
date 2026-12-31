@@ -63,3 +63,20 @@ it('updates the public palette when an active custom pack changes without changi
     sceneBackground: true
   });
 });
+
+it('rejects oversized or malformed appearance form submissions cleanly in development', async () => {
+  const oversizedStudio = new Request('http://127.0.0.1:5173/workspace/appearance?/saveStudio', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'studioConfig=' + 'a'.repeat(300 * 1024)
+  });
+  expect(await actions.saveStudio!({ ...event, request: oversizedStudio } as any)).toMatchObject({ status: 413 });
+
+  const malformedPublic = new Request('http://127.0.0.1:5173/workspace/appearance?/savePublic', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}'
+  });
+  expect(await actions.savePublic!({ ...event, request: malformedPublic } as any)).toMatchObject({ status: 400 });
+  expect(state.writeFile).not.toHaveBeenCalled();
+});

@@ -43,3 +43,31 @@ it('warns and falls back when either theme configuration or service links fail v
   expect(readServices([{ name: 'bad', description: '', url: 'javascript:alert(1)' }])).toEqual([]);
   expect(warning).toHaveBeenCalledTimes(4);
 });
+
+it('sanitizes custom site identity banner URLs, credit links, and social link credentials', () => {
+  const identity = siteIdentity({
+    siteName: '测试站',
+    socialLinks: [
+      { label: '安全', url: 'https://example.com/u' },
+      { label: '含凭据', url: 'https://user:pass@example.com/u' },
+      { label: '控制字符', url: 'https://example.com/\x7f' }
+    ],
+    banner: {
+      desktop: '/images/%2e%2e/secret.png',
+      mobile: 'https://user:pass@img.example/m.png',
+      x: 40,
+      y: 60,
+      credit: '来源',
+      source: 'javascript:alert(1)'
+    }
+  });
+  expect(identity.socialLinks).toEqual([{ label: '安全', url: 'https://example.com/u' }]);
+  expect(identity.banner).toEqual({
+    desktop: null,
+    mobile: null,
+    x: 40,
+    y: 60,
+    credit: '来源',
+    source: ''
+  });
+});

@@ -141,7 +141,7 @@
           <ul class="warning-list">
             {#each data.contentWarnings as warning, index (index)}
               <li>
-                <code title={warning.path}>{shortPath(warning.path)}</code>
+                <code title={shortPath(warning.path)}>{shortPath(warning.path)}</code>
                 <span>{warning.message}</span>
               </li>
             {/each}

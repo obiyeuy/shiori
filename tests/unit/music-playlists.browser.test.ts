@@ -133,3 +133,44 @@ it('waits for idle after page load, then fetches the catalog and queue concurren
   catalog(Response.json(list));
   await vi.waitFor(() => expect(view.querySelector('#music-playlist')?.textContent).toContain('清晨'));
 });
+
+it('ignores aborted or stale catalog responses when retrying playlists concurrently', async () => {
+  let attempt = 0;
+  let releaseThird: ((response: Response) => void) | undefined;
+  let rejectSecond: ((reason?: unknown) => void) | undefined;
+  vi.stubGlobal('fetch', (input: string) => {
+    if (input.endsWith('/playlists')) {
+      attempt++;
+      if (attempt === 1) {
+        return Promise.resolve(Response.json({ error: 'unavailable' }, { status: 503 }));
+      }
+      if (attempt === 2) {
+        return new Promise<Response>((_resolve, reject) => {
+          rejectSecond = reject;
+        });
+      }
+      return new Promise<Response>((resolve) => {
+        releaseThird = resolve;
+      });
+    }
+    return Promise.resolve(Response.json({ items: [first] }));
+  });
+  const view = render(MusicPlayer, {});
+  await vi.waitFor(() => expect(view.querySelector('.compact-copy strong')?.textContent).toBe('曲目一'));
+  view.querySelector<HTMLButtonElement>('[aria-label="打开歌曲列表"]')!.click();
+  await vi.waitFor(() => expect(view.textContent).toContain('重试歌单'));
+
+  const retryBtn = [...view.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+    b.textContent?.includes('重试歌单')
+  )!;
+  retryBtn.click();
+  await vi.waitFor(() => expect(attempt).toBe(2));
+  retryBtn.click();
+  await vi.waitFor(() => expect(attempt).toBe(3));
+  releaseThird!(Response.json(list));
+  await vi.waitFor(() => expect(view.querySelector('#music-playlist')?.textContent).toContain('清晨'));
+  // Even if the superseded attempt rejects after the newer retry already succeeded, it must not restore catalogError.
+  rejectSecond!(new DOMException('aborted', 'AbortError'));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(view.textContent).not.toContain('重试歌单');
+});

@@ -73,11 +73,15 @@
   }
   $effect(() => {
     void html;
+    activeIndex = -1;
+    gallery = [];
+    imageOpener = null;
+    if (dialog?.open) dialog.close();
     const current = ++sequence;
     queueMicrotask(() => void enhance(current));
   });
   async function enhance(current: number) {
-    if (!host) return;
+    if (current !== sequence || !host) return;
     for (const image of host.querySelectorAll<HTMLImageElement>('img')) {
       if (image.closest('a[href], button')) continue;
       const button = document.createElement('button');
@@ -124,6 +128,7 @@
       status.className = 'code-copy-status';
       status.setAttribute('role', 'status');
       status.setAttribute('aria-live', 'polite');
+      let resetTimer: number | undefined;
       copy.onclick = async () => {
         try {
           await navigator.clipboard.writeText(pre.querySelector('code')?.textContent ?? pre.textContent ?? '');
@@ -141,7 +146,8 @@
           copyLabel.textContent = '重试';
           status.textContent = copy.title;
         }
-        window.setTimeout(() => {
+        window.clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(() => {
           if (copy.isConnected) {
             icon.innerHTML = icons.copy;
             delete copy.dataset.state;
@@ -183,9 +189,13 @@
           FORBID_TAGS: ['foreignObject', 'script', 'a']
         });
         block.prepend(wrapper);
-        block.querySelector('figcaption')!.textContent = '图表（下方可查看源码）';
+        const caption = block.querySelector('figcaption');
+        if (caption) caption.textContent = '图表（下方可查看源码）';
       } catch {
-        if (block.isConnected) block.querySelector('figcaption')!.textContent = '图表无法渲染，源码已保留';
+        if (current === sequence && block.isConnected) {
+          const caption = block.querySelector('figcaption');
+          if (caption) caption.textContent = '图表无法渲染，源码已保留';
+        }
       }
     }
   }

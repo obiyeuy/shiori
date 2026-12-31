@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { contextSnippet, highlightSegments } from '../../src/lib/search/text';
 
 describe('plain search highlighting', () => {
@@ -37,5 +37,16 @@ describe('plain search highlighting', () => {
     expect(highlightSegments('<img src=x onerror=alert(1)>', [])).toEqual([
       { text: '<img src=x onerror=alert(1)>', matched: false }
     ]);
+  });
+
+  it('skips full grapheme segmentation when a large document has no matching snippet terms', () => {
+    const spy = vi.spyOn(Intl.Segmenter.prototype, 'segment');
+    try {
+      const large = '正文内容 '.repeat(20_000);
+      expect(contextSnippet(large, ['不存在的关键词'])).toBe('');
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

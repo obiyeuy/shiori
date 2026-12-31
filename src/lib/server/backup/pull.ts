@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { verify, type KeyObject, createHash } from 'node:crypto';
 import { Transform, type Readable } from 'node:stream';
@@ -59,11 +59,13 @@ export async function pullBackup(input: {
     });
   }
   async function retainWrite(name: string, bytes: Buffer) {
+    const target = resolve(local, name);
     try {
-      await writeFile(resolve(local, name), bytes, { flag: 'wx', mode: 0o600 });
+      await writeFile(target, bytes, { flag: 'wx', mode: 0o600 });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      if (!(await readFile(resolve(local, name))).equals(bytes))
+      const info = await lstat(target);
+      if (!info.isFile() || info.size !== bytes.length || !(await readFile(target)).equals(bytes))
         throw new Error('existing transfer differs; retained for inspection', { cause: e });
     }
   }
@@ -82,7 +84,7 @@ export async function pullBackup(input: {
     const path = resolve(local, file.name);
     let exists = false;
     try {
-      const info = await stat(path);
+      const info = await lstat(path);
       if (!info.isFile() || info.size !== file.encryptedBytes)
         throw new Error('existing transfer differs; retained for inspection');
       exists = true;

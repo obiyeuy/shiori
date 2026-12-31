@@ -4,7 +4,7 @@
   import { onMount } from 'svelte';
   import { scenePullState, sceneGesture } from './scene-pull';
   import { shouldTypeHomeTitle, type SceneMode } from './scene-motion';
-  import { optimizedImage, optimizedSrcset } from '$lib/theme/packs';
+  import { isSafeExternalLink, isSafeThemeImageUrl, optimizedImage, optimizedSrcset } from '$lib/theme/packs';
   import { onElementError } from '$lib/actions/media-events';
   export type Banner = {
     desktop: string | null;
@@ -40,13 +40,13 @@
     sectionIcon?: string;
   } = $props();
   let failed = $state(false);
-  // Older settings may still hold media keys (UUIDs); only real image addresses count as a custom banner.
+  // Older settings may still hold media keys (UUIDs); only safe public image addresses count as a custom banner.
   const bannerUrl = (value: string | null | undefined) =>
-    typeof value === 'string' &&
-    !value.includes('..') &&
-    (value.startsWith('/images/') || value.startsWith('/content-assets/') || value.startsWith('https://'))
-      ? value
-      : null;
+    typeof value === 'string' && isSafeThemeImageUrl(value) ? value.trim() : null;
+  const safeCreditHref = (value: string | null | undefined) => {
+    const trimmed = typeof value === 'string' ? value.trim() : '';
+    return trimmed && isSafeExternalLink(trimmed) ? trimmed : null;
+  };
   const custom = $derived(Boolean(bannerUrl(banner?.desktop)));
   const src = $derived(custom ? bannerUrl(banner?.desktop)! : themeBanner?.src || '/images/makeine-img_visual03.jpg');
   $effect(() => {
@@ -65,7 +65,11 @@
         : '©雨森たきび／小学館／マケイン応援委員会'
   );
   const creditHref = $derived(
-    custom ? banner?.source || '/about' : themeBanner ? themeBanner.source || null : 'https://makeine-anime.com/'
+    custom
+      ? (safeCreditHref(banner?.source) ?? '/about')
+      : themeBanner
+        ? safeCreditHref(themeBanner.source)
+        : 'https://makeine-anime.com/'
   );
   const imageSrc = $derived(sizedImage(optimizedImage(src, 800), 1600));
   const srcset = $derived(optimizedSrcset(src) ?? imageSrcset(src));

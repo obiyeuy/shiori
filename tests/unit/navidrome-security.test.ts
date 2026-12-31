@@ -349,3 +349,102 @@ it('cancels unbounded metadata streams and returns no upstream credentials in th
   await expect(listSongs()).rejects.toMatchObject({ kind: 'invalid-response', message: '音乐服务暂不可用' });
   expect(cancelled).toBe(true);
 });
+
+describe('music stream input, range and upstream status boundaries', () => {
+  it.each(['', '   ', 'x'.repeat(257), 'bad\nid', 'bad\x00id'])(
+    'rejects invalid track id %j before calling upstream',
+    async (id) => {
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+      const response = await streamSong(id, request());
+      expect(response.status).toBe(400);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('content-security-policy')).toContain('sandbox');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    'bytes=10-5',
+    'bytes=0-1, 2-3',
+    'bytes=-0',
+    'bytes=-',
+    'items=0-10',
+    'bytes=abc-def',
+    'bytes=0-1' + '0'.repeat(40)
+  ])('rejects invalid or multi-range Range header %j before calling upstream', async (range) => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const response = await streamSong(
+      'song',
+      new Request('http://localhost/api/music/stream/song', { headers: { range } })
+    );
+    expect(response.status).toBe(416);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('content-security-policy')).toContain('sandbox');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['bytes=0-', 'bytes=0-0', 'bytes=-512'])('forwards valid single byte range %s', async (range) => {
+    let forwarded: string | null = null;
+    vi.stubGlobal('fetch', async (_input: string, init?: RequestInit) => {
+      forwarded = new Headers(init?.headers).get('range');
+      return new Response('audio', { status: 206, headers: { 'content-type': 'audio/mpeg' } });
+    });
+    const response = await streamSong(
+      'song',
+      new Request('http://localhost/api/music/stream/song', { headers: { range } })
+    );
+    expect(response.status).toBe(206);
+    expect(forwarded).toBe(range);
+  });
+
+  it('maps upstream 401/403 to authentication error, handles 304/204 safely, and marks 404/416 no-store', async () => {
+    for (const status of [401, 403]) {
+      vi.stubGlobal('fetch', async () => new Response('denied', { status }));
+      await expect(streamSong('song', request())).rejects.toMatchObject({ kind: 'authentication' });
+    }
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 304 }));
+    await expect(streamSong('song', request())).rejects.toMatchObject({ kind: 'unavailable' });
+
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 204, headers: { 'content-type': 'audio/mpeg' } }));
+    await expect(streamSong('song', request())).rejects.toMatchObject({ kind: 'invalid-response' });
+
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('not satisfiable', { status: 416, headers: { 'content-range': 'bytes */1024' } })
+    );
+    const rangeErr = await streamSong('song', request());
+    expect(rangeErr.status).toBe(416);
+    expect(rangeErr.headers.get('cache-control')).toBe('private, no-store');
+    expect(rangeErr.headers.get('content-range')).toBe('bytes */1024');
+  });
+
+  it('validates cover track ids, forwards content-length, and distinguishes upstream cover auth/availability failures', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    for (const id of ['', '   ', 'x'.repeat(257), 'bad\nid']) {
+      const bad = await coverSong(id);
+      expect(bad.status).toBe(400);
+      expect(bad.headers.get('cache-control')).toBe('private, no-store');
+      expect(bad.headers.get('content-security-policy')).toContain('sandbox');
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    for (const status of [401, 403]) {
+      vi.stubGlobal('fetch', async () => new Response('denied', { status }));
+      await expect(coverSong('song')).rejects.toMatchObject({ kind: 'authentication' });
+    }
+    for (const status of [500, 502, 503, 304]) {
+      vi.stubGlobal('fetch', async () => new Response(status === 304 ? null : 'error', { status }));
+      await expect(coverSong('song')).rejects.toMatchObject({ kind: 'unavailable' });
+    }
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('cover', { headers: { 'content-type': 'image/png', 'content-length': '5' } })
+    );
+    const ok = await coverSong('song');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('content-length')).toBe('5');
+  });
+});

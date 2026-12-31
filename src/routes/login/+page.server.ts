@@ -6,37 +6,8 @@ import { siteIdentity } from '$lib/server/workspace/identity.js';
 import { runtimeConfigFromEnv } from '$lib/server/config.js';
 import { safeReturnPath } from '$lib/server/auth/csrf.js';
 import { allowLogin } from '$lib/server/auth/rate-limit.js';
+import { FormBodyTooLargeError, readBoundedForm, readFormText } from '$lib/server/auth/form.js';
 import { readThemeStudio } from '../../lib/server/workspace/themes.js';
-const maxLoginBodyBytes = 8 * 1024;
-class LoginBodyTooLargeError extends Error {}
-async function readLoginForm(request: Request): Promise<FormData> {
-  const declared = request.headers.get('content-length')?.trim();
-  if (declared && /^\d+$/.test(declared) && Number(declared) > maxLoginBodyBytes) {
-    await request.body?.cancel().catch(() => undefined);
-    throw new LoginBodyTooLargeError();
-  }
-  const reader = request.body?.getReader();
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  if (reader)
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        bytes += value.byteLength;
-        if (bytes > maxLoginBodyBytes) {
-          await reader.cancel().catch(() => undefined);
-          throw new LoginBodyTooLargeError();
-        }
-        chunks.push(value);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-  return new Response(Buffer.concat(chunks), {
-    headers: { 'content-type': request.headers.get('content-type') ?? '' }
-  }).formData();
-}
 export const load: PageServerLoad = async () => {
   const studio = readThemeStudio();
   const identity = siteIdentity();
@@ -57,13 +28,13 @@ export const actions: Actions = {
     }
     let form: FormData;
     try {
-      form = await readLoginForm(request);
+      form = await readBoundedForm(request);
     } catch (e) {
-      return e instanceof LoginBodyTooLargeError
+      return e instanceof FormBodyTooLargeError
         ? fail(413, { message: '登录请求超过 8 KiB，请检查输入后重试。' })
         : fail(400, { message: '登录表单无效，请刷新后重试。' });
     }
-    const password = String(form.get('password') ?? '');
+    const password = readFormText(form, 'password');
     try {
       const session = await authenticatePassword(config, password);
       cookies.set(config.sessionCookieName, session.token, sessionCookieOptions(url, session.payload));

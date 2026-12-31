@@ -2,6 +2,7 @@ import { dev } from '$app/environment';
 import { fail } from '@sveltejs/kit';
 import { ZodError } from 'zod';
 import { requireOwner } from '$lib/server/auth/require-owner';
+import { FormBodyTooLargeError, readBoundedForm, readFormText } from '$lib/server/auth/form';
 import { siteIdentity } from '$lib/server/workspace/identity';
 import {
   readThemeStudio,
@@ -10,6 +11,9 @@ import {
   themeStudioConfigSchema
 } from '$lib/server/workspace/themes';
 import type { PageServerLoad, Actions } from './$types';
+
+const MAX_STUDIO_FORM_BYTES = 256 * 1024;
+const MAX_PUBLIC_THEME_FORM_BYTES = 8 * 1024;
 
 export const load: PageServerLoad = async (event) => {
   requireOwner(event);
@@ -20,8 +24,14 @@ export const actions: Actions = {
   saveStudio: async (event) => {
     requireOwner(event);
     if (!dev) return fail(403, { error: '仅开发环境支持保存站点配置' });
-    const f = await event.request.formData();
-    const raw = String(f.get('studioConfig') ?? '');
+    let f: FormData;
+    try {
+      f = await readBoundedForm(event.request, MAX_STUDIO_FORM_BYTES);
+    } catch (e) {
+      if (e instanceof FormBodyTooLargeError) return fail(413, { error: '主题配置表单超过 256 KiB 限制' });
+      return fail(400, { error: '表单数据无效，请重新提交' });
+    }
+    const raw = readFormText(f, 'studioConfig');
     let parsed;
     try {
       parsed = themeStudioConfigSchema.parse(JSON.parse(raw));
@@ -42,12 +52,18 @@ export const actions: Actions = {
   savePublic: async (event) => {
     requireOwner(event);
     if (!dev) return fail(403, { error: '仅开发环境支持保存站点配置' });
-    const f = await event.request.formData();
+    let f: FormData;
+    try {
+      f = await readBoundedForm(event.request, MAX_PUBLIC_THEME_FORM_BYTES);
+    } catch (e) {
+      if (e instanceof FormBodyTooLargeError) return fail(413, { error: '外观设置表单超过 8 KiB 限制' });
+      return fail(400, { error: '表单数据无效，请重新提交' });
+    }
     const input = {
-      accent: String(f.get('publicAccent') ?? 'purple'),
-      hue: Number(f.get('publicHue') ?? 275),
-      mode: String(f.get('publicMode') ?? 'system'),
-      sceneBackground: f.get('sceneBackground') === 'yes'
+      accent: readFormText(f, 'publicAccent') || 'purple',
+      hue: Number(readFormText(f, 'publicHue') || 275),
+      mode: readFormText(f, 'publicMode') || 'system',
+      sceneBackground: readFormText(f, 'sceneBackground') === 'yes'
     };
     try {
       await savePublicTheme(input);

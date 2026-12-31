@@ -268,14 +268,19 @@ def safe_public_https_url(raw: str) -> bool:
     if parsed.scheme != "https":
         return False
     host = (parsed.hostname or "").lower()
-    if host in ("localhost",) or host.endswith(".local"):
+    if host in ("localhost",) or host.endswith(".localhost") or host.endswith(".local"):
         return False
     try:
         ip = ipaddress.ip_address(host)
         if not is_public_ip(ip):
             return False
     except ValueError:
-        pass
+        try:
+            packed = socket.inet_aton(host)
+        except OSError:
+            packed = None
+        if packed is not None and not is_public_ip(ipaddress.IPv4Address(packed)):
+            return False
     return not LEGACY_MEDIA_RE.search(raw)
 
 
@@ -442,20 +447,24 @@ def extract_image_urls_from_html(html: str, base_url: str) -> list[str]:
             super().__init__(convert_charrefs=True)
             self.lightbox_hrefs: list[str] = []
             self.skip_depth = 0
+            self.lightbox_depth = 0
 
         def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
             t = tag.lower()
             attr = {k.lower(): (v or "") for k, v in attrs}
             classes = set(attr.get("class", "").split())
-            if t in ("script", "style", "iframe", "object", "embed", "svg", "canvas", "noscript"):
+            if t in ("script", "style", "iframe", "object", "svg", "canvas", "noscript"):
                 self.skip_depth += 1
                 return
-            if self.skip_depth:
+            if t == "embed" or self.skip_depth:
+                return
+            if t == "div" and "lightbox-wrapper" in classes:
+                self.lightbox_depth += 1
                 return
             if t == "a" and "lightbox" in classes and attr.get("href"):
                 self.lightbox_hrefs.append(attr["href"])
             elif t == "img":
-                if "emoji" in classes:
+                if "emoji" in classes or "site-icon" in classes or ("meta" in classes and self.lightbox_depth > 0):
                     return
                 raw = (
                     (self.lightbox_hrefs[-1] if self.lightbox_hrefs else "")
@@ -477,9 +486,11 @@ def extract_image_urls_from_html(html: str, base_url: str) -> list[str]:
 
         def handle_endtag(self, tag: str) -> None:
             t = tag.lower()
-            if t in ("script", "style", "iframe", "object", "embed", "svg", "canvas", "noscript"):
+            if t in ("script", "style", "iframe", "object", "svg", "canvas", "noscript"):
                 if self.skip_depth > 0:
                     self.skip_depth -= 1
+            elif t == "div" and self.lightbox_depth > 0:
+                self.lightbox_depth -= 1
             elif t == "a" and self.lightbox_hrefs:
                 self.lightbox_hrefs.pop()
 
@@ -491,7 +502,7 @@ class DiscourseHtmlToMarkdown(HTMLParser):
     """Converts Discourse cooked HTML to clean GFM Markdown compatible with personal-site."""
 
     SKIP_TAGS = {"script", "style", "iframe", "object", "embed", "form", "input", "button", "svg", "canvas", "noscript"}
-    VOID_TAGS = {"br", "hr", "img", "input", "meta", "link", "source", "wbr"}
+    VOID_TAGS = {"br", "hr", "img", "input", "meta", "link", "source", "wbr", "embed"}
 
     def __init__(self, base_url: str, image_resolver: Any) -> None:
         super().__init__(convert_charrefs=True)
@@ -595,7 +606,8 @@ class DiscourseHtmlToMarkdown(HTMLParser):
         if ("meta" in classes and self.lightbox_depth > 0) or (
             classes.intersection({"site-icon"}) or (t == "header" and "source" in classes)
         ):
-            self.skip_stack.append(t)
+            if t not in self.VOID_TAGS:
+                self.skip_stack.append(t)
             return
         if t == "div" and "lightbox-wrapper" in classes:
             self.lightbox_depth += 1
@@ -1083,7 +1095,13 @@ class UploadStore:
         self.root = root
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
 
-    def _metadata(self, uid: str, token_hash: str) -> dict[str, Any]:
+    def _metadata(
+        self,
+        uid: str,
+        token_hash: str,
+        expected_source: str | None = None,
+        expected_sha256: str | None = None,
+    ) -> dict[str, Any] | None:
         if not isinstance(uid, str) or not UUID_RE.fullmatch(uid):
             raise HttpError(400, "图片上传凭证格式无效")
         try:
@@ -1093,11 +1111,15 @@ class UploadStore:
                     or type(created) not in (int, float) or not math.isfinite(created)
                     or not 0 <= time.time() - created <= UPLOAD_TTL_SECONDS):
                 raise ValueError('Receipt')
+            source = urllib.parse.urlunsplit(validate_source_url(meta['source']))
+            if expected_source is not None and source != expected_source:
+                return None
+            if expected_sha256 is not None and meta.get('sha256') != expected_sha256:
+                return None
             data = read_file(self.root / f"{uid}.bin", MAX_IMAGE_BYTES, self.root)
             if (not data or meta['bytes'] != len(data) or hashlib.sha256(data).hexdigest() != meta['sha256']
                     or detect_bitmap_ext(data) != meta['ext'] or meta['ext'] not in ('.png', '.jpg', '.webp', '.gif', '.avif')):
                 raise ValueError('Image')
-            source = urllib.parse.urlunsplit(validate_source_url(meta['source']))
             return {**meta, 'source': source, 'data': data}
         except (OSError, ValueError, KeyError, TypeError, AttributeError, HttpError, UnicodeError) as exc:
             raise HttpError(400, "部分图片上传凭证无效或已过期，请重新保存") from exc
@@ -1121,8 +1143,13 @@ class UploadStore:
                     total += entry.stat().st_size
                 if entry.suffix == '.json' and UUID_RE.fullmatch(entry.stem):
                     try:
-                        meta = self._metadata(entry.stem, token_hash)
-                        if meta['source'] == normalized_source and meta['sha256'] == digest:
+                        meta = self._metadata(
+                            entry.stem,
+                            token_hash,
+                            expected_source=normalized_source,
+                            expected_sha256=digest,
+                        )
+                        if meta is not None:
                             return {'id': entry.stem, 'url': f"assets/{digest}{ext}"}
                     except HttpError:
                         continue
@@ -1142,6 +1169,7 @@ class UploadStore:
         with exclusive_lock(self.root / '.upload.lock'):
             for uid in dict.fromkeys(upload_ids):
                 meta = self._metadata(uid, token_hash)
+                assert meta is not None
                 total += len(meta['data'])
                 if total > MAX_BUNDLE_IMAGE_BYTES:
                     raise HttpError(413, "单次导入图片总量超过 100 MiB")
@@ -1459,9 +1487,12 @@ class GitContentPublisher:
             return not self.require_deploy_marker
         try:
             current = self.content_root / 'current'
-            if not current.is_symlink() or os.readlink(current) not in ('slot-a', 'slot-b'):
+            if not current.is_symlink():
                 return False
-            slot = self.content_root / os.readlink(current)
+            target = os.readlink(current)
+            if target not in ('slot-a', 'slot-b'):
+                return False
+            slot = self.content_root / target
             check_path(slot, self.content_root)
             listing = self._run_git(['ls-tree', '-r', '-z', revision, '--', f'clippings/{slug}']).stdout
             entries = [item.split('\t', 1) for item in listing.split('\x00') if item]
@@ -1473,7 +1504,7 @@ class GitContentPublisher:
                     return False
                 file = slot / relative
                 check_path(file, slot)
-                if not file.is_file() or self._run_git(['hash-object', str(file)]).stdout.strip() != oid:
+                if not file.is_file() or self._run_git(['hash-object', '--', str(file)]).stdout.strip() != oid:
                     return False
             return True
         except (HttpError, OSError, ValueError):
@@ -1692,16 +1723,19 @@ def create_handler(allowed_token_hashes: list[str], upload_store: UploadStore,
                 raise HttpError(413, "上传内容超过大小限制")
             chunks, remaining = [], length
             deadline = time.monotonic() + 15
-            while remaining:
-                timeout = deadline - time.monotonic()
-                if timeout <= 0:
-                    raise HttpError(408, "读取请求正文超时")
-                self.connection.settimeout(timeout)
-                part = self.rfile.read1(min(remaining, 65536))
-                if not part:
-                    raise HttpError(400, "请求正文不完整")
-                chunks.append(part)
-                remaining -= len(part)
+            try:
+                while remaining:
+                    timeout = deadline - time.monotonic()
+                    if timeout <= 0:
+                        raise HttpError(408, "读取请求正文超时")
+                    self.connection.settimeout(timeout)
+                    part = self.rfile.read1(min(remaining, 65536))
+                    if not part:
+                        raise HttpError(400, "请求正文不完整")
+                    chunks.append(part)
+                    remaining -= len(part)
+            finally:
+                self.connection.settimeout(15)
             return b''.join(chunks)
 
         def do_GET(self) -> None:

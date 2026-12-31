@@ -44,10 +44,13 @@ export class ContentStore {
   readonly root: string;
   private snapshot?: ContentSnapshot;
   private pending?: Promise<ContentSnapshot>;
-  private bgRefresh?: Promise<ContentSnapshot>;
+  private pendingForce = false;
+  private queuedForce?: Promise<ContentSnapshot>;
+  private loadInFlight?: Promise<ContentSnapshot>;
   private identity = '';
   private fingerprint = '';
   private lastCheck = -Infinity;
+  private nextScheduledAt = Number.POSITIVE_INFINITY;
   private present: string[] = [];
   private physicalRoot = '';
   private readonly debounceMs: number;
@@ -61,46 +64,67 @@ export class ContentStore {
   forceReload(): Promise<ContentSnapshot> {
     return this.refresh(true);
   }
-  private refresh(force: boolean): Promise<ContentSnapshot> {
-    if (this.pending) return this.pending;
-    if (!force && this.snapshot && this.debounceMs > 0) {
-      const due = Date.now() - this.lastCheck >= this.debounceMs;
-      const promise = this.checkIdentityOrStale(due).finally(() => {
-        if (this.pending === promise) this.pending = undefined;
+  private runLoad(force: boolean): Promise<ContentSnapshot> {
+    const previous = this.loadInFlight;
+    const work = (previous ? previous.catch(() => undefined) : Promise.resolve())
+      .then(() => this.load(force))
+      .finally(() => {
+        if (this.loadInFlight === work) this.loadInFlight = undefined;
       });
-      this.pending = promise;
-      return promise;
+    this.loadInFlight = work;
+    return work;
+  }
+  private refresh(force: boolean): Promise<ContentSnapshot> {
+    if (this.pending) {
+      if (!force || this.pendingForce) return this.pending;
+      return (this.queuedForce ??= this.pending
+        .catch(() => undefined)
+        .then(() => this.refresh(true))
+        .finally(() => {
+          this.queuedForce = undefined;
+        }));
     }
-    const promise = this.load(force).finally(() => {
-      if (this.pending === promise) this.pending = undefined;
+    this.pendingForce = force;
+    const promise = (
+      !force && this.snapshot && this.debounceMs > 0
+        ? this.checkIdentityOrStale(Date.now() - this.lastCheck >= this.debounceMs)
+        : this.runLoad(force)
+    ).finally(() => {
+      if (this.pending === promise) {
+        this.pending = undefined;
+        this.pendingForce = false;
+      }
     });
     this.pending = promise;
     return promise;
   }
   private async checkIdentityOrStale(revalidate = false): Promise<ContentSnapshot> {
+    const scheduleDue = Date.now() >= this.nextScheduledAt;
     try {
       const identity = await rootIdentity(this.root);
-      if (identity !== this.identity || this.snapshot?.warnings.some((warning) => warning.path === this.root)) {
-        return await this.load(false);
+      if (
+        scheduleDue ||
+        identity !== this.identity ||
+        this.snapshot?.warnings.some((warning) => warning.path === this.root)
+      ) {
+        return await this.runLoad(scheduleDue);
       }
     } catch {
-      return await this.load(false);
+      return await this.runLoad(false);
     }
-    if (revalidate && !this.bgRefresh) {
-      this.bgRefresh = this.load(false)
-        .catch(() => this.snapshot!)
-        .finally(() => {
-          this.bgRefresh = undefined;
-        });
+    if (revalidate && !this.loadInFlight) {
+      void this.runLoad(false).catch(() => this.snapshot!);
     }
     return this.snapshot!;
   }
   private async load(force: boolean): Promise<ContentSnapshot> {
     try {
       // Inspect the link on every read, independently of the directory scan debounce.
+      const now = Date.now();
+      const scheduleDue = now >= this.nextScheduledAt;
       const identity = await rootIdentity(this.root);
-      force ||= this.snapshot?.warnings.some((warning) => warning.path === this.root) ?? false;
-      if (!force && this.snapshot && identity === this.identity && Date.now() - this.lastCheck < this.debounceMs)
+      force ||= scheduleDue || (this.snapshot?.warnings.some((warning) => warning.path === this.root) ?? false);
+      if (!force && this.snapshot && identity === this.identity && now - this.lastCheck < this.debounceMs)
         return this.snapshot;
       const scan = await scanContentDirectories(this.root, Object.values(publicPaths));
       this.lastCheck = Date.now();
@@ -115,6 +139,8 @@ export class ContentStore {
       const warnings = [...scan.warnings];
       const documents: ContentDocument[] = [];
       const draftsByType = Object.fromEntries(types.map((type) => [type, 0])) as Record<PublicType, number>;
+      let nextScheduledAt = Number.POSITIVE_INFINITY;
+      const evalNow = Date.now();
       for (const type of types)
         for (const file of scan.files[publicPaths[type]]) {
           try {
@@ -125,7 +151,8 @@ export class ContentStore {
             }
             if (attributes.date) {
               const scheduledMs = new Date(attributes.date).getTime();
-              if (Number.isFinite(scheduledMs) && scheduledMs > Date.now()) {
+              if (Number.isFinite(scheduledMs) && scheduledMs > evalNow) {
+                nextScheduledAt = Math.min(nextScheduledAt, scheduledMs);
                 draftsByType[type]++;
                 continue;
               }
@@ -264,14 +291,13 @@ export class ContentStore {
         ),
         warnings,
         loadedAt: new Date().toISOString(),
-        revisionKey: createHash('sha256')
-          .update(identity + scan.fingerprint)
-          .digest('hex')
+        revisionKey: createHash('sha256').update(`${identity}${scan.fingerprint}:${nextScheduledAt}`).digest('hex')
       });
       this.identity = identity;
       this.fingerprint = scan.fingerprint;
       this.present = scan.present;
       this.physicalRoot = scan.physicalRoot;
+      this.nextScheduledAt = nextScheduledAt;
       return this.snapshot;
     } catch (error) {
       const warning = { path: this.root, message: error instanceof Error ? error.message : '目录读取失败' };

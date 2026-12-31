@@ -87,6 +87,15 @@ describe('theme pack hardening', () => {
     expect(isSafeThemeImageUrl('https://a.example/x (1).png')).toBe(false);
     expect(isSafeThemeImageUrl('https://a.example/x\\y.png')).toBe(false);
     expect(isSafeThemeImageUrl('/media/private/abc?variant=display')).toBe(false);
+    expect(isSafeThemeImageUrl('/images/%2e%2e/clippings-assets/secret/a.png')).toBe(false);
+    expect(isSafeThemeImageUrl('/images/a\x00.png')).toBe(false);
+    expect(isSafeThemeImageUrl('https://user:pass@img.example/a.png')).toBe(false);
+    expect(isSafeExternalLink('/\\evil.test')).toBe(false);
+    expect(isSafeExternalLink('/workspace')).toBe(false);
+    expect(isSafeExternalLink('/clippings/secret')).toBe(false);
+    expect(isSafeExternalLink('/logout')).toBe(false);
+    expect(isSafeExternalLink('https://user:pass@example.com')).toBe(false);
+    expect(isSafeExternalLink('/articles/hello')).toBe(true);
   });
 
   it('repairs a stored pack whose image URLs became invalid instead of dropping it', () => {

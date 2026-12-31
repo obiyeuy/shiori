@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { ByteCache } from '../byte-cache.js';
 import { matchesEtag } from '../http-cache.js';
 import { coverSong, mediaSecurityHeaders } from './navidrome.js';
+import { MusicServiceError } from './playlist.js';
 
 export const COVER_CACHE_BYTES = 8 * 1024 * 1024;
 export const MAX_COVER_BYTES = 1024 * 1024;
@@ -19,7 +20,7 @@ export function createCoverCache(load: (id: string) => Promise<Response> = cover
   async function read(id: string): Promise<Cover | null> {
     const response = await load(id);
     if (!response.ok || Number(response.headers.get('content-length')) > MAX_COVER_BYTES) {
-      await response.body?.cancel();
+      await response.body?.cancel().catch(() => undefined);
       return null;
     }
     const reader = response.body?.getReader();
@@ -92,8 +93,8 @@ export function createCoverCache(load: (id: string) => Promise<Response> = cover
         return new Response(request.method === 'HEAD' ? null : cover.body, {
           headers: { ...headers, 'content-length': String(cover.body.byteLength) }
         });
-      } catch {
-        return failure(503);
+      } catch (error) {
+        return failure(error instanceof MusicServiceError && error.kind === 'authentication' ? 502 : 503);
       }
     }
   };

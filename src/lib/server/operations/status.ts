@@ -20,13 +20,16 @@ export function summarizeOperation(record: unknown, now = new Date(), freshForMs
     detail: null
   };
   if (record === null) return empty;
-  if (typeof record !== 'object' || !record) return { ...empty, state: 'read-failure' };
+  if (typeof record !== 'object' || !record || Array.isArray(record) || !Number.isFinite(+now))
+    return { ...empty, state: 'read-failure' };
   const value = record as Record<string, unknown>;
   if (!states.includes(value.state as OperationalState)) return { ...empty, state: 'read-failure' };
   const result: OperationalStatus = { ...empty, state: value.state as OperationalState };
   for (const key of ['eventAt', 'collectedAt', 'lastSuccessAt', 'lastFailureAt'] as const) {
-    if (value[key] != null) {
-      const date = new Date(String(value[key]));
+    const raw = value[key];
+    if (raw != null) {
+      if (typeof raw !== 'string' && !(raw instanceof Date)) return { ...empty, state: 'read-failure' };
+      const date = raw instanceof Date ? new Date(raw.getTime()) : new Date(raw);
       if (!Number.isFinite(+date) || +date > +now) return { ...empty, state: 'read-failure' };
       result[key] = date;
     }

@@ -26,5 +26,6 @@ describe('workspace dashboard information architecture', () => {
     expect(overview).toContain('data.contentWarnings');
     expect(overview).toContain('data.contentSync');
     expect(overview).not.toContain('/workspace/content');
+    expect(overview).not.toContain('title={warning.path}');
   });
 });

@@ -41,11 +41,29 @@ export function highlightSegments(text: string, terms: readonly string[]): Searc
 }
 
 export function contextSnippet(text: string, terms: readonly string[], requireMatch = true): string {
-  const { characters, offsets, normalized } = searchableText(text.replace(/\s+/gu, ' ').trim());
-  const matches = terms
-    .filter(Boolean)
-    .map((term) => normalized.indexOf(term.normalize('NFKC').toLowerCase()))
-    .filter((index) => index >= 0);
+  const collapsed = text.replace(/\s+/gu, ' ').trim();
+  if (!collapsed) return '';
+  const normalizedTerms = [
+    ...new Set(terms.filter(Boolean).map((term) => term.normalize('NFKC').toLowerCase()))
+  ].filter(Boolean);
+  if (requireMatch) {
+    if (!normalizedTerms.length) return '';
+    const folded = collapsed.normalize('NFKC').toLowerCase();
+    if (!normalizedTerms.some((term) => folded.includes(term))) return '';
+  } else if (!normalizedTerms.length) {
+    const head: string[] = [];
+    let truncated = false;
+    for (const part of segmenter.segment(collapsed)) {
+      if (head.length >= 160) {
+        truncated = true;
+        break;
+      }
+      head.push(part.segment);
+    }
+    return head.join('') + (truncated ? '…' : '');
+  }
+  const { characters, offsets, normalized } = searchableText(collapsed);
+  const matches = normalizedTerms.map((term) => normalized.indexOf(term)).filter((index) => index >= 0);
   if (!matches.length && requireMatch) return '';
   const at = matches.length ? offsets[Math.min(...matches)] : 0;
   const start = Math.max(0, at - 60);

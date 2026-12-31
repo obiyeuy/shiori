@@ -33,3 +33,14 @@ it('keeps OAuth and password account budgets separate and isolates signing keys'
   expect(limiter.allow('password-device', 'owner')).toBe(true);
   expect(limiter.allow('new-oauth', 'github', 10, 'rotated')).toBe(true);
 });
+
+it('caps source map size without evicting the shared account ceiling under distributed floods', () => {
+  let now = 1000;
+  const limiter = new LoginRateLimiter(() => now, 32);
+  for (let i = 0; i < 100; i++) expect(limiter.allow(`src-${i}`, 'owner', 10, 'sec')).toBe(true);
+  expect(limiter.allow('src-100', 'owner', 10, 'sec')).toBe(false);
+  for (let i = 101; i < 200; i++) expect(limiter.allow(`src-${i}`, 'owner', 10, 'sec')).toBe(false);
+  expect(limiter.size).toBeLessThanOrEqual(33);
+  now += 15 * 60_000;
+  expect(limiter.allow('owner-device', 'owner', 10, 'sec')).toBe(true);
+});

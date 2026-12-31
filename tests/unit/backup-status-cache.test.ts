@@ -55,3 +55,37 @@ it('revalidates cached dates for each caller and retries an incomplete record', 
   );
   expect((await readStatus(root, 'giscus-export', new Date('2026-10-20T10:00:00Z'))).state).toBe('success');
 });
+
+it('rebuilds cache when a status directory is atomically replaced and rejects non-string timestamps', async () => {
+  const { rename } = await import('node:fs/promises');
+  const root = resolve('.local/status-cache-tests', randomUUID());
+  const streamDir = resolve(root, 'content-sync');
+  await mkdir(streamDir, { recursive: true });
+  const filename = `100-${randomUUID()}.json`;
+  await writeFile(
+    resolve(streamDir, filename),
+    JSON.stringify({ state: 'success', eventAt: '2026-10-20T10:00:00Z', collectedAt: '2026-10-20T10:01:00Z' })
+  );
+  const now = new Date('2026-10-20T12:00:00Z');
+  expect((await readStatus(root, 'content-sync', now)).state).toBe('success');
+
+  // Replace the stream directory with a brand-new inode containing the same filename.
+  const replacement = resolve(root, 'content-sync-next');
+  await mkdir(replacement, { recursive: true });
+  await writeFile(
+    resolve(replacement, filename),
+    JSON.stringify({ state: 'failure', eventAt: '2026-10-20T11:00:00Z', collectedAt: '2026-10-20T11:01:00Z' })
+  );
+  await rename(streamDir, resolve(root, 'content-sync-previous'));
+  await rename(replacement, streamDir);
+  expect((await readStatus(root, 'content-sync', now)).state).toBe('failure');
+
+  const malformedRoot = resolve('.local/status-cache-tests', randomUUID());
+  const malformedDir = resolve(malformedRoot, 'storage');
+  await mkdir(malformedDir, { recursive: true });
+  await writeFile(
+    resolve(malformedDir, `200-${randomUUID()}.json`),
+    JSON.stringify({ state: 'success', eventAt: 123, collectedAt: '2026-10-20T10:00:00Z' })
+  );
+  expect((await readStatus(malformedRoot, 'storage', now)).state).toBe('read-failure');
+});

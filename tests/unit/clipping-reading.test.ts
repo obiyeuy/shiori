@@ -80,4 +80,23 @@ describe('private frontend clipping reading', () => {
     for (const url of ['//evil.example', '/clippings-evil', '/%2fexample.com', '/clippings/../articles'])
       expect(safeReturnPath(url)).toBe('/workspace');
   });
+
+  it('executes forceReload even when a debounced getSnapshot is already in flight', async () => {
+    const { randomUUID } = await import('node:crypto');
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    const { resolve } = await import('node:path');
+    const { ClippingFsStore } = await import('../../src/lib/server/clippings/fs-store.js');
+    const root = resolve('.local/clipping-reading-tests', randomUUID());
+    await mkdir(resolve(root, 'clippings/sample'), { recursive: true });
+    await writeFile(resolve(root, 'clippings/sample/index.md'), '---\ntitle: "初始标题"\n---\n\n正文一\n');
+    const store = new ClippingFsStore(root, { debounceMs: 60_000 });
+    const first = await store.getSnapshot();
+    expect(first.documents[0]?.clipping.title).toBe('初始标题');
+
+    await writeFile(resolve(root, 'clippings/sample/index.md'), '---\ntitle: "更新标题"\n---\n\n正文二\n');
+    // Start a debounced getSnapshot() and concurrently trigger forceReload()
+    const [debounced, forced] = await Promise.all([store.getSnapshot(), store.forceReload()]);
+    expect(debounced.documents[0]?.clipping.title).toBe('初始标题');
+    expect(forced.documents[0]?.clipping.title).toBe('更新标题');
+  });
 });

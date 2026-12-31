@@ -72,6 +72,8 @@ export class ClippingFsStore {
   readonly root: string;
   private snapshot?: ClippingFsSnapshot;
   private pending?: Promise<ClippingFsSnapshot>;
+  private pendingForce = false;
+  private queuedForce?: Promise<ClippingFsSnapshot>;
   private identity = '';
   private fingerprint = '';
   private lastCheck = -Infinity;
@@ -89,9 +91,18 @@ export class ClippingFsStore {
     return this.refresh(true);
   }
   private refresh(force: boolean): Promise<ClippingFsSnapshot> {
-    if (this.pending) return this.pending;
+    if (this.pending) {
+      if (!force || this.pendingForce) return this.pending;
+      return (this.queuedForce ??= this.pending
+        .then(() => this.refresh(true))
+        .finally(() => {
+          this.queuedForce = undefined;
+        }));
+    }
+    this.pendingForce = force;
     this.pending = this.load(force).finally(() => {
       this.pending = undefined;
+      this.pendingForce = false;
     });
     return this.pending;
   }

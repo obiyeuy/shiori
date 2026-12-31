@@ -88,3 +88,73 @@ it('leaves image discovery ahead of hydration hints without weakening security r
   expect(response.headers.get('x-frame-options')).toBe('DENY');
   expect(response.headers.get('strict-transport-security')).toBe('max-age=31536000');
 });
+
+it('keeps owner responses unframeable, prevents Set-Cookie on public cache, ignores conflicting authority cookies and secures malformed path 400s', async () => {
+  config();
+  vi.stubEnv('FRAME_ANCESTORS', 'https://dashboard.test');
+  const secret = 'x'.repeat(32);
+
+  // Owner response on a non-private route on privateOrigin must remain unframeable.
+  const freshToken = newSession(secret).token;
+  const ownerHtml = await handle({
+    event: request('/articles', freshToken),
+    resolve: async () =>
+      new Response('<html></html>', {
+        headers: {
+          'content-type': 'text/html',
+          'content-security-policy': "default-src 'self'; frame-ancestors 'none'"
+        }
+      })
+  } as unknown as Parameters<Handle>[0]);
+  expect(ownerHtml.headers.get('x-frame-options')).toBe('DENY');
+  expect(ownerHtml.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+
+  // Session renewal on a public-cacheable route must force private, no-store so Set-Cookie is never publicly cached.
+  const staleToken = newSession(secret, Date.now() - 3600_000).token;
+  const renewedAsset = await handle({
+    event: request('/content-assets/articles/live/a.png', staleToken),
+    resolve: async () =>
+      new Response('img', {
+        headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable' }
+      })
+  } as unknown as Parameters<Handle>[0]);
+  expect(renewedAsset.headers.get('cache-control')).toBe('private, no-store');
+
+  // Invalid cookie deletion on a public-cacheable route must also force private, no-store.
+  const deletedAsset = await handle({
+    event: request('/content-assets/articles/live/a.png', 'invalid.token'),
+    resolve: async () =>
+      new Response('img', {
+        headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable' }
+      })
+  } as unknown as Parameters<Handle>[0]);
+  expect(deletedAsset.headers.get('cache-control')).toBe('private, no-store');
+
+  // Conflicting Host / X-Forwarded-Host on privateOrigin non-private path must not authenticate or renew cookies.
+  const conflictingUrl = new URL('/articles', 'https://site.test');
+  const conflictingEvent = {
+    url: conflictingUrl,
+    route: { id: '/articles' },
+    request: new Request(conflictingUrl, { headers: { 'x-forwarded-host': 'evil.test' } }),
+    locals: { owner: null },
+    cookies: { get: vi.fn(() => staleToken), set: vi.fn(), delete: vi.fn() }
+  } as unknown as Parameters<Handle>[0]['event'];
+  await handle({
+    event: conflictingEvent,
+    resolve: async () => new Response('ok')
+  } as unknown as Parameters<Handle>[0]);
+  expect(conflictingEvent.locals.owner).toBeNull();
+  expect(conflictingEvent.cookies.get).not.toHaveBeenCalled();
+  expect(conflictingEvent.cookies.set).not.toHaveBeenCalled();
+
+  // Malformed percent-encoding in pathname returns 400 with full security headers.
+  const malformed = await handle({
+    event: request('/%E0%A4%A'),
+    resolve: vi.fn(async () => new Response('ok'))
+  } as unknown as Parameters<Handle>[0]);
+  expect(malformed.status).toBe(400);
+  expect(malformed.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(malformed.headers.get('x-frame-options')).toBe('DENY');
+  expect(malformed.headers.get('cache-control')).toBe('private, no-store');
+  expect(malformed.headers.get('strict-transport-security')).toBe('max-age=31536000');
+});

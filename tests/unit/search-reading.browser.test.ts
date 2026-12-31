@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { flushSync } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
 import SearchHighlight from '$lib/components/public/SearchHighlight.svelte';
 import MarkdownPreview from '$lib/components/editor/MarkdownPreview.svelte';
 import ReadingContext from '$lib/components/public/ReadingContext.svelte';
+import SceneBanner from '$lib/components/public/SceneBanner.svelte';
 import { focusSearchShortcut } from '$lib/components/public/search-shortcut';
 import { render } from '../helpers/render';
 
@@ -87,5 +89,61 @@ describe('search and reading interactions', () => {
       body.remove();
       window.scrollTo(0, 0);
     }
+  });
+
+  it('closes and clears an open image lightbox when MarkdownPreview html changes', async () => {
+    const target = document.createElement('div');
+    document.body.append(target);
+    const state = new SvelteMap([['html', '<p><img src="/images/makeine-anna.png" alt="旧图"></p>']]);
+    const instance = mount(MarkdownPreview, {
+      target,
+      props: {
+        get html() {
+          return state.get('html')!;
+        }
+      }
+    });
+    flushSync();
+    try {
+      await vi.waitFor(() => expect(target.querySelector('.image-preview-trigger')).not.toBeNull());
+      target.querySelector<HTMLButtonElement>('.image-preview-trigger')!.click();
+      await vi.waitFor(() => expect(target.querySelector<HTMLDialogElement>('dialog.image-lightbox')?.open).toBe(true));
+      expect(target.querySelector('dialog.image-lightbox img')?.getAttribute('alt')).toBe('旧图');
+
+      state.set('html', '<p>新文章无图片</p>');
+      flushSync();
+      await vi.waitFor(() =>
+        expect(target.querySelector<HTMLDialogElement>('dialog.image-lightbox')?.open).toBe(false)
+      );
+      expect(target.querySelector('dialog.image-lightbox img')).toBeNull();
+    } finally {
+      unmount(instance);
+      target.remove();
+    }
+  });
+
+  it('sanitizes unsafe SceneBanner image URLs and credit links before rendering', () => {
+    const view = render(SceneBanner, {
+      siteName: '测试站点',
+      banner: {
+        desktop: '/images/%2e%2e/clippings-assets/secret/a.png',
+        mobile: 'https://user:pass@evil.test/a.png',
+        x: 50,
+        y: 50,
+        credit: '恶意来源',
+        source: 'javascript:alert(1)'
+      },
+      themeBanner: {
+        src: '/images/makeine-img_visual03.jpg',
+        credit: '安全主题',
+        source: 'javascript:alert(2)'
+      },
+      mode: 'section'
+    });
+    const creditLink = view.querySelector<HTMLAnchorElement>('a.credit');
+    expect(creditLink).toBeNull();
+    expect(view.querySelector('span.credit')?.textContent).toBe('安全主题');
+    expect(view.querySelector('img')?.getAttribute('src')).not.toContain('clippings-assets');
+    expect(view.querySelector('source')).toBeNull();
   });
 });
