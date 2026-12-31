@@ -4,12 +4,17 @@
  */
 export function allowFraming(response: Response, ancestors: string[]): Response {
   if (!ancestors.length) return response;
-  response.headers.delete('x-frame-options');
+  const type = (response.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
+  if (type !== 'text/html') return response;
   const csp = response.headers.get('content-security-policy');
-  if (csp)
-    response.headers.set(
-      'content-security-policy',
-      csp.replace(/frame-ancestors [^;]*/, `frame-ancestors ${ancestors.join(' ')}`)
-    );
+  if (!csp || /(?:^|;\s*)sandbox\b/i.test(csp)) return response;
+  response.headers.delete('x-frame-options');
+  const directive = `frame-ancestors ${ancestors.join(' ')}`;
+  response.headers.set(
+    'content-security-policy',
+    /(?:^|;\s*)frame-ancestors\b[^;]*/i.test(csp)
+      ? csp.replace(/(^|;\s*)frame-ancestors\b[^;]*/i, `$1${directive}`)
+      : `${csp}; ${directive}`
+  );
   return response;
 }

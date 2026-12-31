@@ -164,9 +164,10 @@ export async function imageResponse(
     if (request.method === 'HEAD') return new Response(null, { headers });
     if (variant) return new Response(new Uint8Array(variant.body), { headers });
 
-    streamOwnsHandle = true;
     const nodeStream = handle.createReadStream({ autoClose: true, start: 0 });
-    return new Response(Readable.toWeb(nodeStream) as ReadableStream, { headers });
+    const webStream = Readable.toWeb(nodeStream) as ReadableStream;
+    streamOwnsHandle = true;
+    return new Response(webStream, { headers });
   } catch (error) {
     if (error instanceof ImageBusyError)
       return new Response('图片处理繁忙', {

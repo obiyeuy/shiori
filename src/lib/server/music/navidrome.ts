@@ -150,11 +150,49 @@ export async function playlistSongs(id: string): Promise<TrackSummary[]> {
   return parseSavedPlaylistResponse(await call('getPlaylist', { id }), id);
 }
 
+function validTrackId(id: string): boolean {
+  return Boolean(id.trim()) && id.length <= 256 && !/[\u0000-\u001f\u007f]/.test(id);
+}
+
+function parseSingleByteRange(raw: string): string | null {
+  const value = raw.trim();
+  if (!value || value.length > 64) return null;
+  const match = /^bytes=(?:(\d{1,15})-(\d{0,15})|-(\d{1,15}))$/i.exec(value);
+  if (!match) return null;
+  if (match[3] !== undefined) {
+    const suffix = Number(match[3]);
+    return Number.isSafeInteger(suffix) && suffix > 0 ? `bytes=-${match[3]}` : null;
+  }
+  const start = Number(match[1]);
+  if (!Number.isSafeInteger(start) || start < 0) return null;
+  if (match[2]) {
+    const end = Number(match[2]);
+    if (!Number.isSafeInteger(end) || end < start) return null;
+    return `bytes=${match[1]}-${match[2]}`;
+  }
+  return `bytes=${match[1]}-`;
+}
+
 export async function streamSong(id: string, request: Request): Promise<Response> {
-  const url = upstreamUrl('stream', { id });
-  const headers = new Headers({ 'accept-encoding': 'identity' });
+  if (!validTrackId(id)) {
+    return new Response(JSON.stringify({ error: '无效曲目编号' }), {
+      status: 400,
+      headers: { 'content-type': 'application/json', 'cache-control': 'private, no-store', ...mediaSecurityHeaders }
+    });
+  }
   const range = request.headers.get('range');
-  if (range) headers.set('range', range);
+  const headers = new Headers({ 'accept-encoding': 'identity' });
+  if (range !== null) {
+    const normalizedRange = parseSingleByteRange(range);
+    if (!normalizedRange) {
+      return new Response(JSON.stringify({ error: '无效的字节范围请求' }), {
+        status: 416,
+        headers: { 'content-type': 'application/json', 'cache-control': 'private, no-store', ...mediaSecurityHeaders }
+      });
+    }
+    headers.set('range', normalizedRange);
+  }
+  const url = upstreamUrl('stream', { id });
   let response: Response;
   try {
     response = await fetchStreamResponse(url, { headers, signal: request.signal, redirect: 'error' });
@@ -163,10 +201,27 @@ export async function streamSong(id: string, request: Request): Promise<Response
   }
   if (!response.ok) {
     await discard(response);
-    return new Response(JSON.stringify({ error: '曲目暂不可播放' }), {
-      status: response.status,
-      headers: { 'content-type': 'application/json', ...mediaSecurityHeaders }
-    });
+    if (response.status === 401 || response.status === 403) throw new MusicServiceError('authentication');
+    if (response.status === 404 || response.status === 416) {
+      const errorHeaders = new Headers({
+        'content-type': 'application/json',
+        'cache-control': 'private, no-store',
+        ...mediaSecurityHeaders
+      });
+      const contentRange = response.headers.get('content-range');
+      if (response.status === 416 && contentRange && /^bytes \*\/\d{1,20}$/i.test(contentRange.trim())) {
+        errorHeaders.set('content-range', contentRange.trim());
+      }
+      return new Response(JSON.stringify({ error: '曲目暂不可播放' }), {
+        status: response.status,
+        headers: errorHeaders
+      });
+    }
+    throw new MusicServiceError('unavailable');
+  }
+  if (response.status !== 200 && response.status !== 206) {
+    await discard(response);
+    throw new MusicServiceError('invalid-response');
   }
   const type = mediaType(response);
   if (!audioTypes.has(type)) {

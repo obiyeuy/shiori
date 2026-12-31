@@ -431,4 +431,95 @@ describe('review regression guards', () => {
       404
     );
   });
+
+  it('executes ContentStore.forceReload even when a debounced getSnapshot is already in flight', async () => {
+    const root = await fixture();
+    await put(root, 'articles/live.md', '# 初始版本\n\n正文');
+    const store = new ContentStore(root, { debounceMs: 60_000 });
+    expect((await store.getSnapshot()).documents[0].row.title).toBe('初始版本');
+
+    await put(root, 'articles/live.md', '# 强制刷新版本\n\n正文');
+    const [, forced] = await Promise.all([store.getSnapshot(), store.forceReload()]);
+    expect(forced.documents[0].row.title).toBe('强制刷新版本');
+  });
+
+  it('prevents a stale background revalidation from overwriting a newer forceReload snapshot', async () => {
+    const root = await fixture();
+    await put(root, 'articles/live.md', '# 第一版\n\n正文');
+    const store = new ContentStore(root, { debounceMs: 1 });
+    expect((await store.getSnapshot()).documents[0].row.title).toBe('第一版');
+
+    await new Promise((r) => setTimeout(r, 15));
+    await put(root, 'articles/live.md', '# 中间版\n\n正文');
+    // Triggers background revalidation while returning the stale snapshot immediately.
+    await store.getSnapshot();
+    await put(root, 'articles/live.md', '# 最终版\n\n正文');
+    const forced = await store.forceReload();
+    expect(forced.documents[0].row.title).toBe('最终版');
+    // Wait briefly so any background work has settled, then confirm snapshot was not rolled back.
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await store.getSnapshot()).documents[0].row.title).toBe('最终版');
+  });
+
+  it('publishes scheduled content automatically once its publish timestamp passes without file edits', async () => {
+    const root = await fixture();
+    const publishAt = new Date(Date.now() + 60_000).toISOString();
+    await put(root, 'articles/scheduled.md', `---\ndate: "${publishAt}"\n---\n# 定时文章\n\n正文`);
+    const baseNow = Date.now();
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(baseNow);
+    try {
+      const store = new ContentStore(root, { debounceMs: 0 });
+      const before = await store.getSnapshot();
+      expect(before.documents).toHaveLength(0);
+      expect(before.drafts).toBe(1);
+
+      nowSpy.mockReturnValue(baseNow + 120_000);
+      const after = await store.getSnapshot();
+      expect(after.documents).toHaveLength(1);
+      expect(after.documents[0].row.title).toBe('定时文章');
+      expect(after.drafts).toBe(0);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('strips XML 1.0 illegal control characters in RSS and sitemap, normalizes origin and deduplicates URLs', async () => {
+    const { DOMParser } = await import('@xmldom/xmldom');
+    const root = await fixture();
+    await put(
+      root,
+      'articles/ctrl.md',
+      '---\ntitle: "标题\\u0000\\u000b\\u001b正常"\nsummary: "摘\\u0001要"\nrssId: "urn:test:\\u0002id"\ntags: ["标\\u0008签"]\n---\n# 正文'
+    );
+    await put(root, 'tools/metadata-editor.md', '---\ntitle: 元数据工具\n---\n正文');
+    const store = new ContentStore(root, { debounceMs: 0 });
+    const rss = await rssDocument('https://site.test/', store);
+    const sitemap = await sitemapDocument('https://site.test/', store);
+    expect(rss).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/);
+    expect(rss).toContain('<link>https://site.test/articles/ctrl</link>');
+    expect(sitemap).not.toContain('https://site.test//');
+    expect(sitemap.match(/<loc>https:\/\/site\.test\/tools\/metadata-editor<\/loc>/g)).toHaveLength(1);
+    const strictParse = (xml: string) =>
+      new DOMParser({
+        onError: (level, message) => {
+          throw new Error(`${level}: ${message}`);
+        }
+      }).parseFromString(xml, 'application/xml');
+    expect(() => strictParse(rss)).not.toThrow();
+    expect(() => strictParse(sitemap)).not.toThrow();
+  });
+
+  it('marks early content-assets 404 responses as private, no-store with nosniff', async () => {
+    const root = await fixture();
+    vi.stubEnv('CONTENT_ROOT', root);
+    for (const params of [
+      { type: 'invalid', slug: 'live', file: 'a.png' },
+      { type: 'articles', slug: 'missing-doc', file: 'a.png' }
+    ]) {
+      const response = await contentGet(event(params));
+      expect(response.status).toBe(404);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+  });
 });

@@ -26,6 +26,53 @@ describe('frame ancestors', () => {
     );
   });
 
+  it('keeps non-HTML responses and responses without CSP unframeable when FRAME_ANCESTORS is set', () => {
+    const json = allowFraming(
+      new Response('{"items":[]}', {
+        headers: { 'content-type': 'application/json', 'x-frame-options': 'DENY' }
+      }),
+      ['http://100.64.0.10:8080']
+    );
+    expect(json.headers.get('x-frame-options')).toBe('DENY');
+    expect(json.headers.get('content-security-policy')).toBeNull();
+
+    const media = allowFraming(
+      new Response(new Uint8Array([1, 2, 3]), {
+        headers: {
+          'content-type': 'image/png',
+          'x-frame-options': 'DENY',
+          'content-security-policy': "sandbox; default-src 'none'; frame-ancestors 'none'"
+        }
+      }),
+      ['http://100.64.0.10:8080']
+    );
+    expect(media.headers.get('x-frame-options')).toBe('DENY');
+    expect(media.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+
+    const htmlNoCsp = allowFraming(
+      new Response('<html></html>', {
+        headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY' }
+      }),
+      ['http://100.64.0.10:8080']
+    );
+    expect(htmlNoCsp.headers.get('x-frame-options')).toBe('DENY');
+
+    const htmlCspWithoutDirective = allowFraming(
+      new Response('<html></html>', {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'x-frame-options': 'DENY',
+          'content-security-policy': "default-src 'self'"
+        }
+      }),
+      ['http://100.64.0.10:8080']
+    );
+    expect(htmlCspWithoutDirective.headers.has('x-frame-options')).toBe(false);
+    expect(htmlCspWithoutDirective.headers.get('content-security-policy')).toBe(
+      "default-src 'self'; frame-ancestors http://100.64.0.10:8080"
+    );
+  });
+
   it('parses and validates FRAME_ANCESTORS as origins', () => {
     const base = {
       SESSION_SECRET: 'x'.repeat(32),

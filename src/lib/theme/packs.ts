@@ -137,15 +137,32 @@ export const WORKSPACE_BACKDROP_OPTIONS: {
 
 // Theme images are rendered for anonymous visitors and interpolated into CSS `url("…")`, so only
 // public locations are allowed and characters that could end the url()/attribute are rejected.
-const UNSAFE_URL_CHARS = /[\s"'<>()\\]/;
+const UNSAFE_URL_CHARS = /[\s"'<>()\\\u0000-\u001f\u007f]/;
+const PRIVATE_PATH_PATTERN =
+  /^\/(?:workspace|login|logout|auth|preview|api|media\/private|clippings|clippings-assets)(?:\/|$)/i;
 
 export function isSafeThemeImageUrl(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed || UNSAFE_URL_CHARS.test(trimmed)) return false;
-  if (trimmed.startsWith('/images/') || trimmed.startsWith('/content-assets/')) return !trimmed.includes('..');
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//')) return false;
+    try {
+      const url = new URL(trimmed, 'https://local.invalid');
+      const decoded = decodeURIComponent(url.pathname);
+      if (
+        url.origin !== 'https://local.invalid' ||
+        /[\\\u0000-\u001f\u007f%]/.test(decoded) ||
+        decoded.split('/').includes('..')
+      )
+        return false;
+      return decoded.startsWith('/images/') || decoded.startsWith('/content-assets/');
+    } catch {
+      return false;
+    }
+  }
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:';
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
   } catch {
     return false;
   }
@@ -154,10 +171,24 @@ export function isSafeThemeImageUrl(value: string): boolean {
 export function isSafeExternalLink(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return true;
-  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  if (/[\s\\\u0000-\u001f\u007f]/.test(trimmed)) return false;
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//')) return false;
+    try {
+      const url = new URL(trimmed, 'https://local.invalid');
+      const decoded = decodeURIComponent(url.pathname);
+      return (
+        url.origin === 'https://local.invalid' &&
+        !/[\\\u0000-\u001f\u007f%]/.test(decoded) &&
+        !PRIVATE_PATH_PATTERN.test(decoded)
+      );
+    } catch {
+      return false;
+    }
+  }
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password;
   } catch {
     return false;
   }

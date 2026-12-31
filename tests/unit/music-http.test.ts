@@ -93,3 +93,15 @@ it('retains the media sandbox through the cover and stream routes', async () => 
   } as Parameters<typeof stream>[0]);
   expect(audio.headers.get('content-security-policy')).toContain('sandbox');
 });
+
+it('returns 502 with no-store and media sandbox headers when upstream stream auth fails', async () => {
+  vi.stubGlobal('fetch', async () => new Response('unauthorized', { status: 401 }));
+  const audio = await stream({
+    params: { id: 'a' },
+    request: new Request('http://localhost/api/music/stream/a')
+  } as Parameters<typeof stream>[0]);
+  expect(audio.status).toBe(502);
+  expect(audio.headers.get('cache-control')).toBe('private, no-store');
+  expect(audio.headers.get('content-security-policy')).toContain('sandbox');
+  expect(audio.headers.get('x-content-type-options')).toBe('nosniff');
+});
