@@ -9,7 +9,7 @@ export function safePublicUrl(value: string, tool = false): boolean {
       return (
         url.origin === 'https://local.invalid' &&
         !/%|\\/.test(path) &&
-        !/^\/(workspace|login|logout|auth|preview|api|media\/private)(\/|$)/i.test(path)
+        !/^\/(workspace|login|logout|auth|preview|api|media\/private|clippings|clippings-assets)(\/|$)/i.test(path)
       );
     }
     const url = new URL(value);

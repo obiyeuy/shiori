@@ -426,6 +426,36 @@ class ValidationTests(IsolatedCase):
         urls = ci.extract_image_urls_from_html('<script><img src="/hidden.png"></script><img src="/a.png"><img src="/a.png"><img class="emoji" src="/emoji.png">', SOURCE)
         self.assertEqual(urls, ['https://example.com/a.png'])
 
+    def test_void_tags_and_site_icon_do_not_truncate_post_or_orphan_images(self):
+        html = (
+            '<p>前文</p>'
+            '<img class="site-icon" src="https://example.com/favicon.png">'
+            '<p>中段正文</p>'
+            '<embed src="https://example.com/widget.swf">'
+            '<p>尾段正文<img src="https://example.com/real.png" alt="正文图"></p>'
+            '<div class="lightbox-wrapper"><img class="meta" src="https://example.com/m.png"></div>'
+            '<p>结语</p>'
+        )
+        md = ci.convert_html_to_markdown(html, SOURCE, lambda src, alt: f'![{alt}]({src})')
+        self.assertIn('前文', md)
+        self.assertIn('中段正文', md)
+        self.assertIn('尾段正文', md)
+        self.assertIn('![正文图](https://example.com/real.png)', md)
+        self.assertIn('结语', md)
+        urls = ci.extract_image_urls_from_html(html, SOURCE)
+        self.assertEqual(urls, ['https://example.com/real.png'])
+
+    def test_safe_public_https_url_rejects_localhost_subdomains_and_shorthand_ipv4(self):
+        for bad in (
+            'https://sub.localhost/a.png',
+            'https://127.1/a.png',
+            'https://2130706433/a.png',
+            'https://0x7f000001/a.png',
+        ):
+            with self.subTest(url=bad):
+                self.assertFalse(ci.safe_public_https_url(bad))
+        self.assertTrue(ci.safe_public_https_url('https://cdn.example.com/a.png'))
+
     def test_bitmap_boundaries(self):
         self.assertIsNone(ci.detect_bitmap_ext(b'\x89PNG\r\n\x1a\n' + b'\x00' * 20))
         png = bytearray(make_tiny_png())
@@ -546,6 +576,21 @@ class StorageTests(IsolatedCase):
         uid = self.stage()
         with mock.patch.object(ci, 'MAX_BUNDLE_IMAGE_BYTES', 1):
             self.assert_http_error(413, self.store.resolve_for_token, TOKEN_HASH, [uid])
+
+    def test_stage_skips_unrelated_blob_reads_during_dedup_scan(self):
+        first = self.stage(source=SOURCE + '/1')
+        original_read = ci.read_file
+        bin_reads = []
+
+        def tracked_read(path, limit, root):
+            if path.suffix == '.bin':
+                bin_reads.append(path.name)
+            return original_read(path, limit, root)
+
+        with mock.patch.object(ci, 'read_file', side_effect=tracked_read):
+            second = self.stage(source=SOURCE + '/2')
+        self.assertNotEqual(first, second)
+        self.assertEqual(bin_reads, [])
 
 
 class FetchTests(IsolatedCase):

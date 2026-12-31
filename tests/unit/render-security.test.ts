@@ -5,6 +5,7 @@ import { highlightSegments } from '../../src/lib/search/text';
 describe('bounded Markdown rendering', () => {
   it.each([
     ['$' + 'x'.repeat(8193) + '$', '公式超过渲染预算'],
+    ['```math\n' + 'x'.repeat(8193) + '\n```', '公式超过渲染预算'],
     [Array.from({ length: 129 }, () => '$x$').join('\n\n'), '公式超过渲染预算'],
     ['```text\n' + 'x'.repeat(65537) + '\n```', '代码超过渲染预算'],
     ['```mermaid\n' + 'A-->B;'.repeat(3000) + '\n```', '图表超过渲染预算'],

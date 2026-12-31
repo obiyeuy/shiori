@@ -25,7 +25,7 @@ describe('shared Markdown pipeline', () => {
   });
   it('rejects retired media references and blocks private routes in public HTML', async () => {
     const r = await renderMarkdown(
-      '![说明](media:01234567-89ab-4def-8123-456789abcdef)\n\n[secret](/workspace) ![x](/media/private/key)',
+      '![说明](media:01234567-89ab-4def-8123-456789abcdef)\n\n[secret](/workspace) [clip](/clippings/private) [clip-asset](/clippings-assets/private/a.png) [encoded](/%63lippings/private) ![x](/media/private/key)',
       'public'
     );
     expect(r.media).toEqual([]);
@@ -33,6 +33,9 @@ describe('shared Markdown pipeline', () => {
     expect(r.html).not.toContain('/media/public/');
     expect(r.html).not.toContain('/media/private/');
     expect(r.html).not.toContain('href="/workspace"');
+    expect(r.html).not.toContain('href="/clippings/private"');
+    expect(r.html).not.toContain('href="/clippings-assets/private/a.png"');
+    expect(r.html).not.toContain('href="/%63lippings/private"');
   });
   it('keeps Mermaid source per block for strict client rendering and excludes source from summary', async () => {
     const r = await renderMarkdown(

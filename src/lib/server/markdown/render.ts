@@ -31,6 +31,20 @@ export type RenderedDocument = {
   unresolved: string[];
   extractedTitle?: string;
 };
+function safeLocalAssetSrc(value: string): boolean {
+  if (/[\s\\\u0000-\u001f]/u.test(value) || !value.startsWith('/') || value.startsWith('//')) return false;
+  try {
+    const url = new URL(value, 'https://local.invalid');
+    const path = decodeURIComponent(url.pathname);
+    return (
+      url.origin === 'https://local.invalid' &&
+      !/%|\\/.test(path) &&
+      /^\/(?:content-assets|clippings-assets)\//.test(path)
+    );
+  } catch {
+    return false;
+  }
+}
 export async function renderMarkdown(
   source: string,
   options: RenderMarkdownOptions | 'public' | 'preview' = {}
@@ -50,7 +64,7 @@ export async function renderMarkdown(
   while (stack.length) {
     const { node, depth } = stack.pop()!;
     if (++nodes > 20000 || depth > 64) throw new Error('正文结构过于复杂');
-    if (node.type === 'math' || node.type === 'inlineMath') {
+    if (node.type === 'math' || node.type === 'inlineMath' || (node.type === 'code' && node.lang === 'math')) {
       const size = Buffer.byteLength(node.value);
       mathBytes += size;
       if (size > 8192 || mathBytes > 32768 || ++mathCount > 128) throw new Error('公式超过渲染预算');
@@ -118,8 +132,7 @@ export async function renderMarkdown(
       const resolved = node.type === 'image' ? settings.resolveImage?.(node.url) : null;
       const safeResolved =
         resolved &&
-        ((/^\/(?:content-assets|clippings-assets)\//.test(resolved.src) && safePublicUrl(resolved.src, true)) ||
-          (resolved.src.startsWith('https://') && safePublicUrl(resolved.src)));
+        (safeLocalAssetSrc(resolved.src) || (resolved.src.startsWith('https://') && safePublicUrl(resolved.src)));
       if (
         node.type === 'image' &&
         (safeResolved ||

@@ -21,7 +21,7 @@ export async function writeStatus(root: string, stream: StatusStream, record: St
   });
 }
 type Summary = { newest?: StatusRecord; success?: StatusRecord; failure?: StatusRecord; maxTimestamp: number };
-type CachedHistory = { signature: string; scannedAt: number; files: Set<string>; summary: Summary };
+type CachedHistory = { dirId: string; signature: string; scannedAt: number; files: Set<string>; summary: Summary };
 // Collectors append immutable wx files. Directory metadata avoids rescanning history
 // on every workspace visit; periodically rebuild to notice out-of-band file edits.
 const histories = new Map<string, CachedHistory>();
@@ -43,7 +43,8 @@ function include(summary: Summary, record: StatusRecord) {
 }
 async function history(directory: string): Promise<Summary> {
   const metadata = await stat(directory, { bigint: true });
-  const signature = `${metadata.dev}:${metadata.ino}:${metadata.mtimeNs}:${metadata.ctimeNs}`;
+  const dirId = `${metadata.dev}:${metadata.ino}`;
+  const signature = `${dirId}:${metadata.mtimeNs}:${metadata.ctimeNs}`;
   const previous = histories.get(directory),
     clock = Date.now();
   if (previous && previous.signature === signature && clock - previous.scannedAt < rebuildAfterMs)
@@ -51,14 +52,21 @@ async function history(directory: string): Promise<Summary> {
   const names = (await readdir(directory)).filter((name) => /^[0-9]+-[a-f0-9-]+\.json$/.test(name));
   const files = new Set(names);
   const incremental =
-    previous && clock - previous.scannedAt < rebuildAfterMs && [...previous.files].every((name) => files.has(name));
+    previous &&
+    previous.dirId === dirId &&
+    clock - previous.scannedAt < rebuildAfterMs &&
+    [...previous.files].every((name) => files.has(name));
   const summary: Summary = incremental ? { ...previous.summary } : { maxTimestamp: -Infinity };
   for (const name of names) {
     if (incremental && previous.files.has(name)) continue;
     const raw = JSON.parse(await readFile(resolve(directory, name), 'utf8')) as StatusRecord;
     if (
       !raw ||
+      typeof raw !== 'object' ||
+      Array.isArray(raw) ||
       !['running', 'success', 'failure'].includes(raw.state) ||
+      typeof raw.eventAt !== 'string' ||
+      typeof raw.collectedAt !== 'string' ||
       !Number.isFinite(Date.parse(raw.eventAt)) ||
       !Number.isFinite(Date.parse(raw.collectedAt))
     )
@@ -66,7 +74,7 @@ async function history(directory: string): Promise<Summary> {
     include(summary, raw);
   }
   histories.delete(directory);
-  histories.set(directory, { signature, scannedAt: incremental ? previous.scannedAt : clock, files, summary });
+  histories.set(directory, { dirId, signature, scannedAt: incremental ? previous.scannedAt : clock, files, summary });
   if (histories.size > 32) histories.delete(histories.keys().next().value!);
   return summary;
 }
