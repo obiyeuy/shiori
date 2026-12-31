@@ -79,7 +79,21 @@ describe('responsive content images', () => {
     }
     const stale = await imageResponse(asset, 'photo.png', new Request('https://site.test/image?v=' + '0'.repeat(24)));
     expect(stale.status).toBe(404);
-    expect(stale.headers.get('cache-control')).not.toContain('immutable');
+    expect(stale.headers.get('cache-control')).toBe('private, no-store');
+    const missing = await imageResponse(asset, 'absent.png', new Request('https://site.test/image'));
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('cache-control')).toBe('private, no-store');
+    const { fixture } = await bitmap();
+    await fixture.put('articles/pictures/empty.png', '');
+    const emptyAsset = {
+      directory: resolve(fixture.root, 'articles/pictures'),
+      bundle: true,
+      slug: 'pictures',
+      type: 'article' as const
+    };
+    const empty = await imageResponse(emptyAsset, 'empty.png', new Request('https://site.test/image'));
+    expect(empty.status).toBe(404);
+    expect(empty.headers.get('cache-control')).toBe('private, no-store');
   });
   it('changes the content version when a source changes and keeps originals available without immutable caching', async () => {
     const { asset, fixture, resolved } = await bitmap();

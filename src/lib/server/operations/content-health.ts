@@ -308,7 +308,12 @@ async function scanHealth(root: string, now: Date, staticRoot: string): Promise<
       ...(await Promise.all(
         [...staticFiles]
           .filter((path) => Object.hasOwn(bitmapTypes, extname(path).toLowerCase()))
-          .map(async (path) => ({ path, bytes: (await lstat(path)).size }))
+          .map(async (path) => ({
+            path,
+            bytes: await lstat(path)
+              .then((info) => info.size)
+              .catch(() => 0)
+          }))
       ))
     ];
     for (const file of bitmaps) {
