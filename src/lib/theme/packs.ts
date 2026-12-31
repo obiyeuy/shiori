@@ -147,6 +147,8 @@ export function isSafeThemeImageUrl(value: string): boolean {
   if (trimmed.startsWith('/')) {
     if (trimmed.startsWith('//')) return false;
     try {
+      const rawPath = decodeURIComponent(trimmed.split(/[?#]/, 1)[0]);
+      if (/[\\\u0000-\u001f\u007f%]/.test(rawPath) || rawPath.split('/').includes('..')) return false;
       const url = new URL(trimmed, 'https://local.invalid');
       const decoded = decodeURIComponent(url.pathname);
       if (

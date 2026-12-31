@@ -30,4 +30,18 @@ $\href{javascript:alert(1)}{x}$ $\htmlClass{attack}{x}$ $\includegraphics{https:
     expect(parts[0]).toEqual({ text: 'a'.repeat(20000) + '<script>', matched: true });
     expect(parts.filter((part) => part.matched).map((part) => part.text)).toContain('(a+)+$');
   });
+
+  it('rejects resolved local image paths with encoded traversal or control characters', async () => {
+    for (const bad of [
+      '/content-assets/articles/a/%2e%2e/b.png',
+      '/content-assets/articles/a/%00.png',
+      '/content-assets/articles/a/\x7f.png'
+    ]) {
+      const rendered = await renderMarkdown('![图](pic.png)', {
+        resolveImage: () => ({ src: bad })
+      });
+      expect(rendered.html).not.toContain('<img');
+      expect(rendered.unresolved).toEqual(['pic.png']);
+    }
+  });
 });

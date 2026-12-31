@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
 import { COVER_CACHE_BYTES, MAX_COVER_BYTES, createCoverCache } from '../../src/lib/server/music/cover-cache';
+import { MusicServiceError } from '../../src/lib/server/music/playlist';
 import { IMAGE_CACHE_BYTES } from '../../src/lib/server/content/image-processing';
 
 const request = (headers?: HeadersInit, method = 'GET') =>
@@ -146,4 +147,14 @@ it('rejects bitmap magic inconsistent with the declared MIME and recovers after 
   expect((await service.response('retry', request())).status).toBe(503);
   expect((await service.response('retry', request())).status).toBe(200);
   expect(attempts).toBe(2);
+});
+
+it('maps upstream authentication errors to 502 with sandbox and no-store headers', async () => {
+  const authFail = createCoverCache(async () => {
+    throw new MusicServiceError('authentication');
+  });
+  const response = await authFail.response('auth-err', request());
+  expect(response.status).toBe(502);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('content-security-policy')).toContain('sandbox');
 });

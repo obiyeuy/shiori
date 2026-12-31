@@ -41,13 +41,14 @@
     ready = false,
     opener: HTMLElement | null = null,
     playbackGeneration = 0,
-    activePlaybackGeneration = 0;
+    activePlaybackGeneration = -1;
   let playlistError = $state('');
   let playlists = $state<PlaylistSummary[]>([randomPlaylist]);
   let playlistId = $state(RANDOM_PLAYLIST_ID);
   let playlistChoice = $state(RANDOM_PLAYLIST_ID);
   let catalogError = $state('');
   let requestGeneration = 0;
+  let catalogGeneration = 0;
   let queueRequest: AbortController | undefined;
   let catalogRequest: AbortController | undefined;
   let startMusic: (() => void) | undefined;
@@ -115,7 +116,7 @@
     try {
       if (sourceId !== current.id) {
         sourceId = current.id;
-        activePlaybackGeneration = 0;
+        activePlaybackGeneration = -1;
         await tick();
         audio.load();
       }
@@ -218,16 +219,20 @@
     }
   }
   async function loadCatalog() {
+    const generation = ++catalogGeneration;
     catalogRequest?.abort();
     catalogRequest = new AbortController();
     try {
       const response = await fetch('/api/music/playlists', { signal: catalogRequest.signal });
       const body: unknown = await response.json();
       if (!response.ok) throw new Error(playlistFailureMessage(body));
-      playlists = parsePlaylistsResponse(body);
+      const incoming = parsePlaylistsResponse(body);
+      if (generation !== catalogGeneration) return false;
+      playlists = incoming;
       catalogError = '';
       return true;
     } catch {
+      if (generation !== catalogGeneration) return false;
       catalogError = '歌单暂不可用，仍可尝试随心听。';
       return false;
     }
@@ -299,6 +304,7 @@
       ready = false;
       cancelStartup();
       startMusic = undefined;
+      catalogGeneration++;
       catalogRequest?.abort();
       requestGeneration++;
       queueRequest?.abort();

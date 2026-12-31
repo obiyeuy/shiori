@@ -32,13 +32,16 @@ export type RenderedDocument = {
   extractedTitle?: string;
 };
 function safeLocalAssetSrc(value: string): boolean {
-  if (/[\s\\\u0000-\u001f]/u.test(value) || !value.startsWith('/') || value.startsWith('//')) return false;
+  if (/[\s\\\u0000-\u001f\u007f]/u.test(value) || !value.startsWith('/') || value.startsWith('//')) return false;
   try {
+    const rawPath = decodeURIComponent(value.split(/[?#]/, 1)[0]);
+    if (/[%\\\u0000-\u001f\u007f]/.test(rawPath) || rawPath.split('/').includes('..')) return false;
     const url = new URL(value, 'https://local.invalid');
     const path = decodeURIComponent(url.pathname);
     return (
       url.origin === 'https://local.invalid' &&
-      !/%|\\/.test(path) &&
+      !/[%\\\u0000-\u001f\u007f]/.test(path) &&
+      !path.split('/').includes('..') &&
       /^\/(?:content-assets|clippings-assets)\//.test(path)
     );
   } catch {

@@ -419,4 +419,32 @@ describe('music stream input, range and upstream status boundaries', () => {
     expect(rangeErr.headers.get('cache-control')).toBe('private, no-store');
     expect(rangeErr.headers.get('content-range')).toBe('bytes */1024');
   });
+
+  it('validates cover track ids, forwards content-length, and distinguishes upstream cover auth/availability failures', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    for (const id of ['', '   ', 'x'.repeat(257), 'bad\nid']) {
+      const bad = await coverSong(id);
+      expect(bad.status).toBe(400);
+      expect(bad.headers.get('cache-control')).toBe('private, no-store');
+      expect(bad.headers.get('content-security-policy')).toContain('sandbox');
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    for (const status of [401, 403]) {
+      vi.stubGlobal('fetch', async () => new Response('denied', { status }));
+      await expect(coverSong('song')).rejects.toMatchObject({ kind: 'authentication' });
+    }
+    for (const status of [500, 502, 503, 304]) {
+      vi.stubGlobal('fetch', async () => new Response(status === 304 ? null : 'error', { status }));
+      await expect(coverSong('song')).rejects.toMatchObject({ kind: 'unavailable' });
+    }
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('cover', { headers: { 'content-type': 'image/png', 'content-length': '5' } })
+    );
+    const ok = await coverSong('song');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('content-length')).toBe('5');
+  });
 });

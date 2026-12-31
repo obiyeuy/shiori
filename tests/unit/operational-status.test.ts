@@ -44,3 +44,27 @@ it('marks stale collection independently of the event and preserves safe detail'
     ).state
   ).toBe('unknown');
 });
+
+it('rejects non-string timestamps, array records, and invalid reference dates', () => {
+  const now = new Date('2026-09-27T12:00:00Z');
+  expect(status.summarizeOperation({ state: 'success', eventAt: 0, collectedAt: 0 }, now).state).toBe('read-failure');
+  expect(
+    status.summarizeOperation(
+      { state: 'success', eventAt: ['2026-09-27T11:00:00Z'], collectedAt: ['2026-09-27T11:59:00Z'] },
+      now
+    ).state
+  ).toBe('read-failure');
+  expect(
+    status.summarizeOperation(
+      { state: 'success', eventAt: '2026-09-27T11:00:00Z', collectedAt: '2026-09-27T11:59:00Z', lastSuccessAt: 2026 },
+      now
+    ).state
+  ).toBe('read-failure');
+  expect(status.summarizeOperation([] as unknown, now).state).toBe('read-failure');
+  expect(
+    status.summarizeOperation(
+      { state: 'success', eventAt: '2099-01-01T00:00:00Z', collectedAt: '2099-01-01T00:00:00Z' },
+      new Date('invalid')
+    ).state
+  ).toBe('read-failure');
+});

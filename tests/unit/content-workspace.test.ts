@@ -56,3 +56,23 @@ it('combines immutable content statistics, private clipping counts and file stat
   expect(overview.contentLoadedAt).toBeTruthy();
   expect(overview.services[0]).toMatchObject({ name: 'Termix', url: 'http://100.64.0.10:8080/' });
 });
+
+it('sanitizes absolute server filesystem paths out of workspace content warnings', async () => {
+  const root = await fixture();
+  await writeFile(resolve(root, 'articles/broken.md'), '---\ndraft: "bad"\n---\n# 损坏');
+  await writeFile(resolve(root, 'clippings/bad-clip.md'), '---\narchived: "bad"\n---\n# 坏收藏');
+  const overview = await getWorkspaceOverview(
+    new Date('2026-12-12T00:00:00Z'),
+    new ContentStore(root),
+    new ClippingFsStore(root)
+  );
+  expect(overview.contentWarnings.length).toBeGreaterThanOrEqual(2);
+  for (const warning of overview.contentWarnings) {
+    expect(warning.path).not.toContain(root);
+    expect(warning.path.startsWith('/')).toBe(false);
+    expect(warning.path).not.toContain('..');
+  }
+  expect(overview.contentWarnings.map((w) => w.path)).toEqual(
+    expect.arrayContaining(['articles/broken.md', 'clippings/bad-clip.md'])
+  );
+});

@@ -244,13 +244,40 @@ export async function streamSong(id: string, request: Request): Promise<Response
 }
 
 export async function coverSong(id: string): Promise<Response> {
-  const response = await metadataResponse(upstreamUrl('getCoverArt', { id, size: '240' }));
-  const type = mediaType(response);
-  if (!response.ok || !coverTypes.has(type)) {
-    await discard(response);
-    return new Response(null, { status: 404, headers: mediaSecurityHeaders });
+  if (!validTrackId(id)) {
+    return new Response(null, {
+      status: 400,
+      headers: { 'cache-control': 'private, no-store', ...mediaSecurityHeaders }
+    });
   }
-  return new Response(response.body, {
-    headers: { 'content-type': type, 'cache-control': 'private, max-age=3600', ...mediaSecurityHeaders }
+  const response = await metadataResponse(upstreamUrl('getCoverArt', { id, size: '240' }));
+  if (!response.ok) {
+    await discard(response);
+    if (response.status === 401 || response.status === 403) throw new MusicServiceError('authentication');
+    if (response.status === 404) {
+      return new Response(null, {
+        status: 404,
+        headers: { 'cache-control': 'private, no-store', ...mediaSecurityHeaders }
+      });
+    }
+    throw new MusicServiceError('unavailable');
+  }
+  const type = mediaType(response);
+  if (!coverTypes.has(type)) {
+    await discard(response);
+    return new Response(null, {
+      status: 404,
+      headers: { 'cache-control': 'private, no-store', ...mediaSecurityHeaders }
+    });
+  }
+  const headers = new Headers({
+    'content-type': type,
+    'cache-control': 'private, max-age=3600',
+    ...mediaSecurityHeaders
   });
+  const encoding = response.headers.get('content-encoding')?.trim().toLowerCase();
+  const encoded = Boolean(encoding) && encoding !== 'identity';
+  const length = response.headers.get('content-length')?.trim();
+  if (!encoded && length && /^\d+$/.test(length)) headers.set('content-length', length);
+  return new Response(response.body, { headers });
 }

@@ -1,14 +1,17 @@
 import { contentTypes, type DraftInput, type DraftValidationResult } from './types.js';
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export function safePublicUrl(value: string, tool = false): boolean {
-  if (/[\s\\\u0000-\u001f]/u.test(value)) return false;
+  if (/[\s\\\u0000-\u001f\u007f]/u.test(value)) return false;
   try {
     if (tool && value.startsWith('/') && !value.startsWith('//')) {
+      const rawPath = decodeURIComponent(value.split(/[?#]/, 1)[0]);
+      if (/[%\\\u0000-\u001f\u007f]/.test(rawPath) || rawPath.split('/').includes('..')) return false;
       const url = new URL(value, 'https://local.invalid');
       const path = decodeURIComponent(url.pathname);
       return (
         url.origin === 'https://local.invalid' &&
-        !/%|\\/.test(path) &&
+        !/[%\\\u0000-\u001f\u007f]/.test(path) &&
+        !path.split('/').includes('..') &&
         !/^\/(workspace|login|logout|auth|preview|api|media\/private|clippings|clippings-assets)(\/|$)/i.test(path)
       );
     }
