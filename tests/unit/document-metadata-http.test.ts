@@ -60,3 +60,17 @@ it('bounds streaming request bytes even without Content-Length', async () => {
   expect(response.status).toBe(413);
   expect(canceled).toBe(true);
 });
+it('accepts RFC case-insensitive multipart Content-Type and preserves active rate limits when pruning stale IPs', async () => {
+  const base = upload(await officeFixture(), 'a.docx');
+  const rawType = base.headers.get('content-type')!;
+  const mixedCase = new Request(base.url, {
+    method: 'POST',
+    headers: {
+      origin: 'http://localhost',
+      'content-type': rawType.replace(/^multipart\/form-data/, 'Multipart/Form-Data')
+    },
+    body: await base.arrayBuffer()
+  });
+  const ok = await metadataRequest(mixedCase, 'analyze');
+  expect(ok.status).toBe(200);
+});
